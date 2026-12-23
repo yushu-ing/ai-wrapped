@@ -34,13 +34,15 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "2.0.0"
+SCRIPT_VERSION = "3.0.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
 # ---------------------------------------------------------------------------
 
 SECRET_PATTERNS: List[Tuple[re.Pattern, str]] = [
+    # Imported snippets may end in a partial credential after a full-width colon.
+    (re.compile(r"""(?i)((?:api(?:[_ -]?key)?|secret[_ -]?key|access[_ -]?token)\s*[:：=]\s*["']?)[a-z0-9_.+/=-]{12,}"""), r"\1[REDACTED_SECRET]"),
     (re.compile(r"-----BEGIN [A-Z0-9 ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+ PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
     (re.compile(r"\b(sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_\-]{16,})\b"), "[REDACTED_API_KEY]"),
     (re.compile(r"\b(nvapi-[A-Za-z0-9_\-]{16,})\b"), "[REDACTED_API_KEY]"),
@@ -1983,6 +1985,7 @@ def aggregate_year(
             "projects": collections.Counter(),
             "hourly": [0] * 24,
             "late_night_count": 0,
+            "night_messages": 0,
             "user_texts": [],
             "candidates": [],
             "longest_session": {"turns": 0},
@@ -2035,6 +2038,9 @@ def aggregate_year(
             mb["tokens_out"] += m.tokens_out
             mb["apps"][s.source_id] += 1
             mb["hourly"][loc.hour] += 1
+            is_late = (loc.hour, loc.minute) <= (5, 30)
+            if loc.hour >= 22 or is_late:
+                mb["night_messages"] += 1
 
             sb["messages"] += 1
             sb["apps"][s.source_id] += 1
@@ -2077,9 +2083,10 @@ def aggregate_year(
                 if is_opener:
                     first_user_clean = safe_txt[:140]
                     if s.title or s.project or first_user_clean:
-                        daily_topics[day_s].append(s.title or s.project or first_user_clean[:60])
+                        daily_topics[day_s].append(redact_text(s.title or s.project or first_user_clean[:60], redact_pii))
 
-                if len(safe_txt) >= 4:
+                # A short greeting can be the genuine first message of the year.
+                if safe_txt.strip():
                     if opening_chat is None or loc.timestamp() < opening_chat["ts"]:
                         opening_chat = {
                             "ts": loc.timestamp(),
@@ -2097,7 +2104,6 @@ def aggregate_year(
                 mb["user_texts"].append(safe_txt)
                 sb["keywords"].append(safe_txt)
 
-                is_late = 0 <= loc.hour <= 5 and (loc.hour < 5 or loc.minute <= 30)
                 if is_late:
                     sess_has_late = True
                     mb["late_night_count"] += 1
@@ -2127,6 +2133,7 @@ def aggregate_year(
                     }
                 )
             else:
+                mb["assistant_messages"] += 1
                 global_asst_msgs += 1
 
         # Track longest marathon session globally, per month, per season & in mixtape catalog
@@ -2135,6 +2142,7 @@ def aggregate_year(
         clean_title = redact_text(s.title, redact_pii=redact_pii)[:90] or first_user_clean.replace("\n", " ")[:70]
         sess_summary = {
             "date": y_msgs[0][0].strftime("%Y-%m-%d"),
+            "time": y_msgs[0][0].strftime("%H:%M"),
             "month": y_msgs[0][0].month,
             "turns": sess_user_turns,
             "messages": len(y_msgs),
@@ -2188,6 +2196,7 @@ def aggregate_year(
             "label": app_labels.get(sid, sid),
             "messages": cnt,
             "sessions": app_sess_counter[sid],
+            "active_months": sorted(app_months[sid]),
             "share": round(cnt / total_messages, 4) if total_messages else 0.0,
         }
         for sid, cnt in app_msg_counter.most_common(10)
@@ -2282,6 +2291,7 @@ def aggregate_year(
                 "peak_day": m_peak_day,
                 "peak_hour": m_peak_hour,
                 "late_night_count": mb["late_night_count"],
+                "night_messages": mb["night_messages"],
                 "top_apps": m_apps,
                 "top_models": m_models,
                 "top_projects": m_projects,
@@ -2296,7 +2306,7 @@ def aggregate_year(
     weekday_names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
     peak_weekday_idx = max(range(7), key=lambda w: weekday_msgs[w]) if total_messages else 0
 
-    # --- v2.0 Kugou × Spotify Storytelling Metrics (A/B Side, Seasons, Hidden Loyalist, Reunion, Mixtape) ---
+    # Story metrics retain the v2 keys for existing editorial files.
     # 1. First Obsession (Side B of Opening Chat): earliest project revisited across >= 2 days (or top multi-day project)
     first_obsession: Dict[str, Any] = {}
     multi_day_projs = [
@@ -2320,7 +2330,7 @@ def aggregate_year(
         first_obsession = {
             "name": longest_session_global.get("project") or longest_session_global.get("title", "")[:32],
             "first_date": longest_session_global.get("date", ""),
-            "first_time": "",
+            "first_time": longest_session_global["time"],
             "app": longest_session_global.get("app", ""),
             "days": 1,
             "messages": longest_session_global.get("messages", 0),
@@ -2329,11 +2339,12 @@ def aggregate_year(
     # 2. Hidden Companion (Monthly Side B): app or model that was NEVER #1 in any active month, yet appeared in the most months/days
     monthly_champions: Set[str] = set()
     monthly_model_champions: Set[str] = set()
-    for m in months_out:
-        if m["active"] and m["top_apps"]:
-            monthly_champions.add(m["top_apps"][0]["id"])
-        if m["active"] and m["top_models"]:
-            monthly_model_champions.add(m["top_models"][0]["model"])
+    # Include ties, even if more than five apps shared the top spot.
+    for bucket in m_buckets.values():
+        for field, champions in (("apps", monthly_champions), ("models", monthly_model_champions)):
+            counts = bucket[field]
+            maximum = max(counts.values(), default=0)
+            champions.update(item for item, count in counts.items() if count == maximum)
 
     hidden_companion: Dict[str, Any] = {}
     non_champ_apps = [
@@ -2373,13 +2384,11 @@ def aggregate_year(
         e_apps: collections.Counter = collections.Counter()
         l_apps: collections.Counter = collections.Counter()
         for m in early_ms:
-            for a in m["top_apps"]:
-                e_apps[a["id"]] += a["messages"]
+            e_apps.update(m_buckets[m["key"]]["apps"])
         for m in late_ms:
-            for a in m["top_apps"]:
-                l_apps[a["id"]] += a["messages"]
-        best_gain = -1.0
-        for sid in set(e_apps) | set(l_apps):
+            l_apps.update(m_buckets[m["key"]]["apps"])
+        best_gain = 0.0
+        for sid in sorted(l_apps):
             es = e_apps[sid] / e_tot
             ls = l_apps[sid] / l_tot
             gain = ls - es
@@ -2393,7 +2402,7 @@ def aggregate_year(
                     "late_span": f"{late_ms[0]['key']}–{late_ms[-1]['key']}月",
                 }
 
-    # 4. Four Seasons Tapes (Spring / Summer / Autumn / Winter)
+    # 4. Four seasons (Spring / Summer / Autumn / Winter)
     seasons_out: List[Dict[str, Any]] = []
     for s_id, s_cn, s_en, _ in season_defs:
         sb = s_buckets[s_id]
@@ -2434,7 +2443,7 @@ def aggregate_year(
                     "total_messages": project_msg_counter[pname],
                 }
 
-    # 6. Top 10 Mixtape Sessions (for stacked cassette spine playlist!)
+    # 6. Top 10 sessions by total messages. The poster displays the first eight.
     session_catalog.sort(key=lambda x: (-x["messages"], -x["turns"]))
     mixtape_top10: List[Dict[str, Any]] = []
     seen_mt: Set[str] = set()
@@ -2485,7 +2494,7 @@ def aggregate_year(
             "estimated_tokens": est_tokens,
             "active_days": active_days_count,
             "active_months": active_months_count,
-            "ai_apps_used": len(top_apps),
+            "ai_apps_used": len(app_msg_counter),
             "models_used": len(model_counter),
             "subagent_sessions": subagent_sessions_total,
             "avg_user_chars": round(avg_user_chars, 1),
@@ -2533,7 +2542,7 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
         f"- **最长连续打卡**: {metrics['streak']['days']} 天（{metrics['streak']['start']} → {metrics['streak']['end']}）",
         f"- **年度爆肝日**: {metrics['busiest_day']['date']}（{metrics['busiest_day']['messages']} 条消息，主力 {metrics['busiest_day']['top_app']}，主题：{', '.join(metrics['busiest_day']['topics'][:4]) or '多主题'}）",
         f"- **最长深度对话**: {metrics['longest_session'].get('date', '')} · {metrics['longest_session'].get('turns', 0)} 轮 · {metrics['longest_session'].get('app', '')} · {metrics['longest_session'].get('title', '')}",
-        f"- **高频时段**: 每日 {metrics['clock']['peak_hour']:02d}:00 最活跃 · {metrics['clock']['peak_weekday']} 最猛 · 凌晨 00:00–05:00 共发 {metrics['clock']['late_night_total']} 条消息",
+        f"- **高频时段**: 每日 {metrics['clock']['peak_hour']:02d}:00 最活跃 · {metrics['clock']['peak_weekday']} 最猛 · 凌晨 00:00–05:30 有 {sum(m['late_night_count'] for m in metrics['months'])} 次用户提问",
         f"- **自动计算人格**: `{metrics['personality']['code']}` · {metrics['personality']['title_cn']} ({metrics['personality']['title_en']})",
         f"- **Top AI 软件**: " + " / ".join(f"{a['label']} ({round(a['share']*100)}%)" for a in metrics["top_apps"][:5]),
         f"- **Top 模型**: " + " / ".join(f"{m['model']} ({round(m['share']*100)}%)" for m in metrics["top_models"][:5]),
@@ -2551,7 +2560,7 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
     if hc.get("name"):
         lines.append(f"- **隐藏常客 (未拿月冠却陪你最久)**: {hc['kind']} `{hc['name']}`（跨越 {hc['months']} 个月 / {hc['days']} 天）")
     rs = metrics.get("rising_shift") or {}
-    if rs.get("name"):
+    if rs.get("name") and rs["late_pct"] > rs["early_pct"]:
         lines.append(f"- **趋势飙升 (B 面洞察)**: `{rs['name']}` 从 {rs['early_span']} 的 {rs['early_pct']}% 升至 {rs['late_span']} 的 {rs['late_pct']}%")
     reun = metrics.get("reunion") or {}
     if reun.get("name"):
@@ -2580,7 +2589,7 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
             f"### {mk}月 · {m['sessions']} 段对话 / {m['total_messages']} 条消息 / {m['active_days']} 活跃天"
         )
         lines.append(
-            f"- **主力 AI**: {apps_s} | **主要项目**: {proj_s} | **峰值日**: {m['peak_day']['date']} ({m['peak_day']['messages']}条) | **深夜消息**: {m['late_night_count']}"
+            f"- **主力 AI**: {apps_s} | **主要项目**: {proj_s} | **峰值日**: {m['peak_day']['date']} ({m['peak_day']['messages']}条) | **凌晨提问**: {m['late_night_count']}"
         )
         if m["longest_session"].get("turns"):
             ls = m["longest_session"]
@@ -2605,6 +2614,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="AI Wrapped Multi-AI Chat Collector & Monthly Analytics Engine")
     parser.add_argument("--year", default="auto", help="Target year: e.g. 2026, 2025, 'auto' (default), or 'all'")
     parser.add_argument("--tz", default=None, help="IANA timezone (default: system local timezone)")
+    parser.add_argument("--as-of", type=dt.datetime.fromisoformat, help="Include messages up to this ISO timestamp (default: no cutoff)")
     parser.add_argument("--out", default=None, help="Output directory (default: ./ai-wrapped-<year>)")
     parser.add_argument("-i", "--import", dest="imports", action="append", default=[], help="Path to exported AI chat file/zip/folder (repeatable)")
     parser.add_argument("--scan-downloads", action="store_true", help="Also scan ~/Downloads for ChatGPT/Claude/DeepSeek conversations.json or export zips")
@@ -2697,6 +2707,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 enriched += 1
         inventory.append({"source_id": "t3-code-titles", "label": "T3 Code (标题增强)", "files_found": 1, "available": True, "titles_enriched": enriched})
 
+    if args.as_of:
+        cutoff = (args.as_of if args.as_of.tzinfo else args.as_of.replace(tzinfo=tz)).timestamp()
+        for session in all_sessions:
+            session.messages = [m for m in session.messages if m.ts <= cutoff]
+        all_sessions = [s for s in all_sessions if s.messages]
+
     # Deduplicate sessions by (source_id, session_id)
     deduped: Dict[Tuple[str, str], SessionRec] = {}
     for s in all_sessions:
@@ -2716,6 +2732,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         user_name=args.name,
     )
 
+    if args.as_of:
+        metrics["as_of"] = dt.datetime.fromtimestamp(cutoff, tz=tz).isoformat()
     out_dir = pathlib.Path(args.out).expanduser() if args.out else pathlib.Path(f"./ai-wrapped-{metrics['year']}")
     out_dir.mkdir(parents=True, exist_ok=True)
 

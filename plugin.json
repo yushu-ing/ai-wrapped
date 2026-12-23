@@ -1,7 +1,7 @@
 {
   "name": "ai-wrapped",
-  "version": "2.0.0",
-  "description": "Spotify Wrapped styled monthly & yearly AI Year-in-Review skill across all local AI software chat histories and web AI exports.",
+  "version": "3.0.0",
+  "description": "Offline monthly and yearly AI stories, with a NetEase-inspired editorial report, interactive charts and shareable posters for local and imported chat histories.",
   "skills": [
     "skills/ai-wrapped"
   ]

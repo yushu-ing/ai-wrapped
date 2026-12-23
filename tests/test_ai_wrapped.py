@@ -3,18 +3,25 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
 import json
 import pathlib
+import re
+import struct
 import sys
 import tempfile
 import unittest
 import zipfile
+import zlib
+from unittest import mock
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent / "skills/ai-wrapped/scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import collect_chats as cc  # noqa: E402
+import export_cards as ec  # noqa: E402
 import render_wrapped as rw  # noqa: E402
 
 
@@ -130,7 +137,7 @@ class TestWebExportParsers(unittest.TestCase):
 
 
 class TestEndToEndAggregationAndRender(unittest.TestCase):
-    def test_12_month_pipeline_and_spotify_render(self) -> None:
+    def test_12_month_pipeline_and_editorial_render(self) -> None:
         tz = dt.timezone(dt.timedelta(hours=8))
         sessions = []
         # Populate months 1, 3, 7, 11, 12 across multiple AI tools (leaving other months empty to verify graceful offline handling)
@@ -209,10 +216,228 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn('id="month-12"', html_doc)
         self.assertIn("intro-theater", html_doc)
         self.assertIn("flip-card", html_doc)
-        self.assertIn("torn-edge", html_doc)
+        self.assertIn('class="matrix rise"', html_doc)
+        self.assertIn('class="skyline"', html_doc)
+        self.assertIn("星海蓝", html_doc)
+        self.assertIn('class="flip-toggle rise"', html_doc)
+        self.assertIn("森林绿", html_doc)
+        self.assertIn("晚霞红", html_doc)
+        self.assertIn("data-count=", html_doc)
+        self.assertIn("较上个活跃月", html_doc)
+        self.assertIn("年度硬核深聊索引", html_doc)
+        self.assertEqual(html_doc.count('class="tower"'), 12)
+        self.assertEqual(html_doc.count('class="disc"'), 4)
+        self.assertEqual(html_doc.count('class="trait rise"'), 4)
+        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 4)
+        self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
+        self.assertFalse("setInterval(" in html_doc or "https://fonts." in html_doc)
+        self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
+        index = ec.CardIndex()
+        index.feed(html_doc)
+        self.assertEqual(len(index.ids), 24)
+        self.assertEqual(index.ids[9:21], ec.ALL_MONTH_CARDS)
+        self.assertEqual(index.ids[-3:], ["mixtape", "persona", "finale"])
         self.assertIn("story-mode", html_doc)
         self.assertIn("OFFLINE", html_doc)
         self.assertIn("## 12 个月逐月年终总结", md_doc)
+
+
+class TestV3Data(unittest.TestCase):
+    @staticmethod
+    def series(messages, year="2026", name="Tester"):
+        session = cc.SessionRec("codex", "Codex", "s0", messages=messages, project="light-trails")
+        return cc.aggregate_year([session], year, dt.timezone.utc, [], user_name=name)
+
+    @staticmethod
+    def msg(stamp, role="user", text="请看看这盏灯亮了吗"):
+        ts = dt.datetime.fromisoformat(stamp).replace(tzinfo=dt.timezone.utc).timestamp()
+        return cc.MessageRec(ts=ts, role=role, text=text)
+
+    def test_night_towers_and_prompt_quotes_have_distinct_units(self):
+        metrics = self.series([
+            self.msg("2026-01-31T21:59"), self.msg("2026-01-31T22:00"),
+            self.msg("2026-02-01T00:00", "assistant"),
+            self.msg("2026-02-01T05:30"), self.msg("2026-02-01T05:31"),
+        ])
+        jan, feb = metrics["months"][:2]
+        self.assertEqual((jan["night_messages"], feb["night_messages"]), (1, 2))
+        self.assertEqual((jan["late_night_count"], feb["late_night_count"]), (0, 1))
+        self.assertEqual((feb["assistant_messages"], feb["user_messages"]), (1, 2))
+        self.assertEqual(metrics["top_apps"][0]["active_months"], [1, 2])
+        self.assertEqual([q["time"] for q in metrics["clock"]["late_night_moments"]], ["05:30"])
+        self.assertIn("凌晨 00:00–05:30 有 1 次用户提问", cc.build_prompt_digest(metrics))
+        self.assertIn("还有 <em>3</em> 条消息", rw.clock_card(metrics, rw.build_default_editorial(metrics)))
+        tallies = re.findall(r'class="tower".*?<title>(.*?)</title>', rw.night_city(metrics))
+        self.assertEqual(tallies[:3], ["1 月 · 1 条", "2 月 · 2 条", "3 月 · 0 条"])
+        # A v2 report has only prompt counts. Never re-label those as evening messages.
+        for month in metrics["months"]:
+            month.pop("night_messages")
+        metrics["top_apps"][0].pop("active_months")
+        ed = rw.build_default_editorial(metrics)
+        self.assertIn("00:00–05:30 的提问", rw.clock_card(metrics, ed))
+        self.assertIn("首次相遇于 1 月", rw.apps_card(metrics, ed))
+
+    def test_short_first_message_and_single_session_back(self):
+        data = self.series([self.msg("2026-05-01T10:42", text="你好"),
+                            self.msg("2026-05-01T11:13", text="接下来我们能做些什么？")])
+        card = rw.opening_card(data)
+        self.assertIn("“你好”", card)
+        self.assertEqual(data["first_obsession"]["first_time"], "10:42")
+        self.assertIn("记得那段最长的对话吗", card)
+        self.assertNotIn("反复回头", card)
+
+    def test_rankings_keep_ties_and_count_beyond_the_display_limit(self):
+        sessions = [
+            cc.SessionRec(str(i), "App " + str(i), str(i), messages=[
+                self.msg(f"2026-{m:02d}-01T12:00") for m in (1, 2, 3)])
+            for i in range(12)
+        ]
+        data = cc.aggregate_year(sessions, "2026", dt.timezone.utc, [], user_name="Tester")
+        self.assertEqual(data["totals"]["ai_apps_used"], 12)
+        self.assertEqual(len(data["top_apps"]), 10)
+        self.assertFalse(data["hidden_companion"])
+        self.assertFalse(data["rising_shift"])
+
+    def test_rising_share_uses_full_counts_beyond_monthly_top_five(self):
+        sessions = []
+        for i in range(6):
+            msgs = [self.msg("2026-01-01T13:00")] * (10 if i < 5 else 5)
+            if i == 5:
+                msgs += [self.msg("2026-02-01T13:00")] * 10
+            sessions.append(cc.SessionRec(str(i), "App " + str(i), str(i), messages=msgs))
+        data = cc.aggregate_year(sessions, "2026", dt.timezone.utc, [], user_name="Tester")
+        self.assertEqual(data["rising_shift"]["early_pct"], 9.1)
+        self.assertEqual(data["rising_shift"]["late_pct"], 100.0)
+
+    def test_leap_year_heatmap_and_last_day_of_each_month(self):
+        data = self.series([self.msg("2024-02-29T11:00"), self.msg("2024-12-31T18:12")], "2024")
+        chart = rw.render_heatmap_svg(data)
+        self.assertEqual(chart.count("<rect "), 366)
+        self.assertEqual(re.findall(r'>([A-Z]{3})</text>', chart), rw.MONTH_NAMES_SHORT)
+        self.assertIn("2024-02-29 · 1 条消息", chart)
+        self.assertIn("2024-12-31 · 1 条消息", chart)
+        tracks = rw.light_tracks(data)
+        self.assertEqual(tracks.count('class="light"'), 2)
+        self.assertIn("2 月 28–29 日 · 1 条", tracks)
+        self.assertIn("12 月 28–31 日 · 1 条", tracks)
+        self.assertEqual(tracks.count('data-to="month-'), 12)
+
+    def test_all_time_folds_dates_without_losing_leap_day(self):
+        data = self.series([self.msg("2024-02-29T23:00"), self.msg("2024-03-01T11:00"),
+                            self.msg("2025-03-01T15:12")], "all")
+        self.assertEqual(rw.calendar_counts(data), {"02-29": 1, "03-01": 2})
+        self.assertIn("历年同日合计", rw.heatmap_card(data))
+        doc = rw.render_html(data, rw.build_default_editorial(data))
+        self.assertIn("历年 AI 报告", doc)
+        self.assertNotIn("ALL-TIME 年的你", doc)
+        self.assertNotIn("首次相遇于", doc)
+
+    def test_empty_report_and_missing_art(self):
+        data = self.series([])
+        ed = rw.build_default_editorial(data)
+        self.assertEqual(rw.light_tracks(data).count('class="light"'), 0)
+        self.assertEqual(rw.render_heatmap_svg(data).count("<rect "), 365)
+        self.assertIn("等待第一位搭档", rw.apps_card(data, ed))
+        self.assertNotIn(data["personality"]["code"], rw.personality_card(data, ed))
+        self.assertNotIn(data["personality"]["code"], rw.render_markdown(data, ed))
+        self.assertNotIn("0 个日子", ed["year_end_letter"])
+        self.assertEqual(rw.render_html(data, ed).count("本月未检测到本地记录 · 可导入网页端补全"), 12)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(rw, "ASSETS", pathlib.Path(folder)):
+            self.assertEqual(rw.embedded_art(), "")
+
+    def test_sensitive_fragments_and_unsafe_markup_stay_out_of_cards(self):
+        secret = "x" * 16
+        msg = "加上插图，api：" + secret
+        self.assertNotIn(secret, cc.redact_text(msg))
+        data = self.series([self.msg("2026-03-01T21:00", text=msg)], name="</title><script>alert(3)</script>")
+        ed = rw.merge_editorial(rw.build_default_editorial(data), {
+            "months": {"3": {"headline": '<img src=x onerror="bad">'}},
+            "top_topics": ["Tea & coffee", "A < B"],
+        })
+        doc = rw.render_html(data, ed)
+        self.assertEqual(doc.count("<script>"), 1)
+        self.assertTrue("&lt;img src=x" in doc and "Tea &amp; coffee" in doc)
+        self.assertFalse(secret in doc or secret in rw.render_markdown(data, ed))
+        self.assertIn("加上插图", rw.opening_card(data))
+        self.assertNotIn(secret, rw.excerpt(msg))
+
+    def test_cutoff_is_inclusive_and_preserves_editorial(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(cc, "collect_t3_titles", return_value={}):
+            out = pathlib.Path(folder)
+            editorial = out / "editorial.json"
+            editorial.write_text('{"note":"preserve"}', encoding="utf-8")
+            session = cc.SessionRec("test", "Test", "s", messages=[
+                self.msg("2026-08-01T05:29"), self.msg("2026-08-01T05:30"), self.msg("2026-08-01T05:31"),
+            ])
+            src = out / "input.json"
+            src.write_text("[]")
+            with mock.patch.object(cc, "collect_imported_path", return_value=[session]), contextlib.redirect_stdout(io.StringIO()):
+                result = cc.main(["--sources", "none", "--year", "2026", "--tz", "UTC", "--import", str(src),
+                                  "--as-of", "2026-08-01T05:30:00+00:00", "--out", folder])
+            self.assertEqual(result, 0)
+            self.assertEqual(json.loads((out / "raw-metrics.json").read_text(encoding="utf-8"))["totals"]["total_messages"], 2)
+            self.assertEqual(editorial.read_text(encoding="utf-8"), '{"note":"preserve"}')
+
+
+class TestV3Export(unittest.TestCase):
+    def test_layout_attributes_are_not_animated(self):
+        styles = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
+        scripts = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
+        self.assertIn("prefers-reduced-motion", styles)
+        self.assertIn(".export .slide.export-target", styles)
+        self.assertIn("rotateY(180deg)", styles)
+        forbidden = re.compile(r"\b(?:width|height|top|left|margin|padding|filter|all)\b")
+        for rule in re.findall(r"@keyframes.*?\}\s*\}", styles, re.S):
+            self.assertFalse(forbidden.search(rule), rule)
+        for rule in re.findall(r"transition:\s*([^;}]+)", styles):
+            self.assertFalse(forbidden.search(rule), rule)
+        self.assertFalse(re.search(r"style\.(?:width|height|margin|padding|top|left|filter)\s*=", scripts))
+        self.assertIn("Math.pow(1-p, 5)", scripts)
+        self.assertIn("Math.pow(1-t,3)", scripts)
+        self.assertIn("content-visibility: auto", styles)
+        self.assertIn("translate3d", scripts)
+        for frame in ("draw", "record", "frame"):
+            body = re.search(rf"\b{frame}\(\w+\) \{{(.*?)\n +\}}\n", scripts, re.S)
+            self.assertIsNotNone(body, frame)
+            self.assertNotRegex(body.group(), r"\.textContent\s*=|\.offset\w+|\.getBoundingClientRect\(")
+        art = rw.embedded_art()
+        self.assertNotIn(":root", art)
+        self.assertEqual(art.count("data:image/jpeg;base64,"), 4)
+        self.assertEqual(art.count("data:image/webp;base64,"), 3)
+
+    def test_png_verification_rejects_flat_capture(self):
+        def chunk(name, content):
+            return struct.pack(">I", len(content)) + name + content + struct.pack(">I", zlib.crc32(name+content))
+        def picture(row):
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB",4,2,8,2,0,0,0)) +
+                    chunk(b"IDAT", zlib.compress((b"\0"+row)*2)) + chunk(b"IEND",b""))
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "test.png"
+            path.write_bytes(picture(bytes(12)))
+            self.assertEqual(ec.png_size(path), (4, 2))
+            self.assertFalse(ec.has_picture(path))
+            path.write_bytes(picture(bytes(11) + b"\x80"))
+            self.assertTrue(ec.has_picture(path))
+            path.write_bytes(b"bad")
+            self.assertFalse(ec.has_picture(path))
+            self.assertIsNone(ec.png_size(path))
+
+    def test_invalid_selection_stale_images_and_partial_failure(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(ec, "find_browser", return_value="chrome"):
+            source = pathlib.Path(folder) / "index.html"
+            source.write_text('<section id="cover" class="slide"></section><section class="slide" id="finale"></section>')
+            with mock.patch.object(ec, "export_card", side_effect=[True,False]) as render, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(ec.main(["--html", str(source), "--cards", "all", "--preset", "story"]), 1)
+                self.assertEqual(render.call_count, 2)
+                self.assertEqual(json.loads(output.getvalue())["failed"], ["finale"])
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                ec.main(["--html", str(source), "--cards", "missing"])
+            stale = pathlib.Path(folder) / "stale.png"
+            stale.write_bytes(b"old image")
+            with mock.patch.object(ec.subprocess, "run", return_value=mock.Mock(returncode=0)):
+                self.assertFalse(ec.export_card("chrome",source,"cover",stale,(1080,1440)))
+            self.assertEqual(stale.read_bytes(), b"old image")
 
 
 if __name__ == "__main__":
