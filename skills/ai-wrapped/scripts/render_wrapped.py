@@ -536,7 +536,12 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         for i, a in enumerate(top_apps[:5])
     ) or '<li><span>01</span><strong>AI Partner</strong><em>100%</em></li>'
 
-    poster_topics_src = [p["name"] for p in top_projects[:5]] or [k["word"] for k in top_keywords[:5]] or ["AI Exploration"]
+    poster_topics_src = (
+        editorial.get("top_topics")
+        or [p["name"] for p in top_projects[:5]]
+        or [k["word"] for k in top_keywords[:5]]
+        or ["AI Exploration"]
+    )
     poster_topics = "".join(
         f'<li><span>0{i+1}</span><strong>{esc(tp)}</strong></li>'
         for i, tp in enumerate(poster_topics_src[:5])

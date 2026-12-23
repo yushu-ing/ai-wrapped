@@ -63,6 +63,7 @@ python3 <skill_dir>/scripts/collect_chats.py \
   "clock_commentary": "结合最晚深夜高光时刻或作息规律写一句走心/幽默的话",
   "catchphrase_commentary": "点评用户最常对 AI 说的高频口头禅",
   "personality_verdict": "结合真实经历诠释这个 4 字母 AI 人格（2 句）",
+  "top_topics": ["年度核心主题1", "主题2", "主题3", "主题4", "主题5"],
   "year_end_letter": "写给今年自己的 3-4 句年度收尾信，串起上半年到下半年的真实演进",
   "months": {
     "01": {
