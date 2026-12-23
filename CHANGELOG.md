@@ -2,6 +2,28 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [4.0.0] - 2026-12-23
+
+### 更新内容
+- 全面升级至 **AI Wrapped 4.0（网易云真实配色校准 × RTX 4090 Blender Cycles 3D 光追视效）**：
+  - **4 组 Blender 4.3.2 Cycles OptiX 光追 3D 视效与 60fps 无缝循环**：在 RTX 4090 上建模并渲染 4 组 128-sample 静态高精底图与 180 帧 60fps 无缝 H.264 循环（`hero_horizon` 暮海星光地平线、`crystal_vinyl` 180g 网易云黑胶与哑光红标金环、`night_moon_sky` 弦月夜紫星空、`prism_aurora` 液态丝绸极光画框），全部去重内嵌进单个 `index.html`（总计仅 ~1.7 MB，完全离线零外链）。
+  - **全量网易云配色校准 & 清除茶垢色**：彻底移除 10 月与微章/卡片背面的灰褐茶垢色（`#24150d` / `#713a21` / `#775109` / `#fae6cf`），12 个月与所有主题页统一对齐网易云音乐年度报告的星海皇室蓝、哑光松石绿、暮夜紫靛与绒红珠光体系；开场录制黑胶同步升级为 3D 红标黑胶。
+- 新增 `--no-video` 渲染选项：默认内嵌 60fps 光追循环，按需可切纯静态高精图模式。
+
+### 修改内容
+- 新增 `skills/ai-wrapped/assets/cinema3d/{hero_horizon,crystal_vinyl,night_moon_sky,prism_aurora}_loop.mp4`（4 组 60fps 循环合计 353 KB），同步替换 `skills/ai-wrapped/assets/art/` 4 张 128-sample Cycles 光追静帧（合计 122 KB）。
+- `render_wrapped.py`：更新 `MONTH_THEMES`、`APP_COLORS` 与 `embedded_cinema_loops()`；通过单个去重 `<script id="cinema-3d" type="application/json">` 注入循环视频，避免封面与开场重复打包。
+- `report.css` & `report.js`：增加 `.cinema-bg` 零闪烁淡入层与 `IntersectionObserver` 联动 `Blob URL` 懒加载播控（离屏即停、零 GPU 浪费）；`?card=` 导出模式与 `prefers-reduced-motion` 自动隐藏视频并使用 128-sample 光追静帧。
+- `tests/test_ai_wrapped.py` & `plugin.json`：新增茶垢色禁令、去重 3D 视频内嵌与 `--no-video` 断言，版本升至 `4.0.0`。
+
+### 原因与踩坑
+- 早期 3D 试渲偏冷霓虹青、3.0 版 10 月与榜首微章仍带褐色茶垢感；回看网易云十周年实机截图后，改为纯正星海蓝 + 哑光黑胶红标金环 + 夜紫弦月 + 霜雾玫瑰丝绸极光，且画面中心保持大留白不杂乱。
+- 若把同一段 Base64 视频直接塞进多个 `<video src="data:...">`，既翻倍体积又拖慢首屏解码；改为单份 JSON 载荷按需转 `Blob URL` 并随视口启停，兼顾单文件离线与丝滑帧率。
+
+### 验证方式
+- `python3 -m unittest discover -s tests -v` 全部 19 项单测通过；Playwright `tests/check_layout.cjs` 覆盖全部导出尺寸、全景/故事交互与零外链校验。
+- 基于 2026 真实本地记录重渲染 `index.html`（1.7 MB），导出 `cards-v4/` 并逐张目检封面、翻卡背面、榜首 3D 黑胶、星轨、深夜弦月楼群、10 月/12 月与三色尾页海报，验证零茶垢色、零裁切、实机 Chrome 视频无缝 60fps 播放。
+
 ## [3.0.0] - 2026-12-23
 
 ### 更新内容

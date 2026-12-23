@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v3.0 as a standalone HTML report and a Markdown archive."""
+"""Render AI Wrapped v4.0 as a standalone HTML report (NetEase palette + 4090 Cycles 3D) and Markdown archive."""
 
 from __future__ import annotations
 
@@ -34,15 +34,22 @@ MONTH_NAMES_CN = [
 ]
 
 MONTH_THEMES = [
-    # Night sky, horizon, accent
-    ("#081224", "#173d60", "#99dafa"), ("#1c0f20", "#602742", "#ffb5c9"),
-    ("#0b221e", "#145046", "#98e5cb"), ("#11172c", "#3c396e", "#c0bfff"),
-    ("#081e26", "#135362", "#82ebe4"), ("#1a1036", "#483975", "#d3c0ff"),
-    ("#091938", "#1c4187", "#a6d5ff"), ("#230b14", "#7c2935", "#ffbf94"),
-    ("#0e131d", "#2a4855", "#b2d8ee"), ("#24150d", "#713a21", "#ffcb8e"),
-    ("#170e2e", "#453570", "#cfbeff"), ("#230b14", "#6c2138", "#ffbdac"),
+    # Authentic NetEase Cloud Music 2026 luminous night-jewel palette (night sky, horizon, accent)
+    ("#08132b", "#163f7a", "#98dcff"),  # 01 Jan: Starlight Glacier Cobalt
+    ("#190e2b", "#52235c", "#ffb8d6"),  # 02 Feb: Velvet Rose-Plum
+    ("#082220", "#115049", "#94eccb"),  # 03 Mar: Matte Pine-Emerald
+    ("#0f1536", "#313b82", "#c2c8ff"),  # 04 Apr: Starry Iris-Indigo
+    ("#071d28", "#125068", "#84eef0"),  # 05 May: Deep Lagoon-Teal
+    ("#150e34", "#3f2f7c", "#d4c0ff"),  # 06 Jun: Nocturnal Wisteria-Plum
+    ("#091538", "#1d449b", "#a6d8ff"),  # 07 Jul: Royal Starry Cobalt
+    ("#1b0d24", "#6b224b", "#ffc2d4"),  # 08 Aug: Berry Twilight-Crimson
+    ("#0a162d", "#1e4673", "#a8dcff"),  # 09 Sep: Midnight Cerulean-Slate
+    ("#111338", "#352f80", "#ffd994"),  # 10 Oct: Dusk Sapphire-Violet (contrasts golden moon)
+    ("#140d30", "#3d2d75", "#d0bfff"),  # 11 Nov: Deep Amethyst-Indigo
+    ("#1c0a1e", "#6c1d42", "#ffc4d2"),  # 12 Dec: Gala Ruby-Plum
 ]
-APP_COLORS = ["#ffdb8c", "#87dbf2", "#bbacf9", "#f69e99", "#81ceb4", "#b4bbc9"]
+APP_COLORS = ["#f7d97e", "#7ed6fa", "#c4b5ff", "#ff8fa3", "#7ee3be", "#b4c2de"]
+CINEMA_LOOPS = ("hero_horizon", "crystal_vinyl", "night_moon_sky", "prism_aurora")
 
 
 def esc(val: Any) -> str:
@@ -356,12 +363,18 @@ def rhythm(hourly: Sequence[int], peak: int) -> str:
             f'<path d="{curve}" fill="none" stroke="#d4c2ff" stroke-width="1.4"/>{dots}{ticks}</svg>')
 
 
-def app_badge(rank: int, app: Dict[str, Any]) -> str:
+def cinema_video(loop_key: str) -> str:
+    return (f'<video class="cinema-bg" data-loop="{loop_key}" autoplay loop muted '
+            f'playsinline preload="none" aria-hidden="true"></video>')
+
+
+def app_badge(rank: int, app: Dict[str, Any], include_video: bool = True) -> str:
     marks = {"codex": "Terminal", "antigravity": "Orbit", "pi-agent": "Pi",
              "kimi-code": "Moon", "opencode": "SquareTerminal", "claude-code": "Sun"}
     symbol = icon(marks.get(app["id"], "Sparkle"))
     art = landscape([7, 2, 5, 9, 8][rank-1])
-    return f'<span class="emblem">{art}{symbol}</span>'
+    vid = cinema_video("crystal_vinyl") if (rank == 1 and include_video) else ""
+    return f'<span class="emblem">{vid}{art}{symbol}</span>'
 
 
 def app_moment(app: Dict[str, Any], metrics: Dict[str, Any]) -> str:
@@ -400,16 +413,17 @@ def title_lockup(year: str, tag: str = "h1") -> str:
             f'<small>AI<br>WRAPPED</small></span>{edition} AI 报告</{tag}>')
 
 
-def sky() -> str:
+def sky(include_video: bool = True) -> str:
     tiles = "".join(f'<span class="memory">{landscape(i)}</span>' for i in (7, 8, 9, 11, 5, 12))
-    return f'<div class="sky" aria-hidden="true"><div class="aurora"></div><div class="dust"></div>{tiles}</div>'
+    vid = cinema_video("hero_horizon") if include_video else ""
+    return f'<div class="sky" aria-hidden="true">{vid}<div class="aurora"></div><div class="dust"></div>{tiles}</div>'
 
 
-def intro(year: str, username: str) -> str:
+def intro(year: str, username: str, include_video: bool = True) -> str:
     action = "开启历年记忆" if year == "ALL-TIME" else f"开启你的 {year} 记忆"
     return f"""
 <dialog id="intro-theater" aria-label="年度 AI 报告开场" autofocus>
-  {sky()}
+  {sky(include_video)}
   <button id="skip" title="跳过开场">跳过 {icon("ChevronsRight")}</button>
   <div class="recording">
     <div class="record" aria-hidden="true"><i>{landscape(7)}</i></div>
@@ -493,7 +507,7 @@ def numbers_card(metrics: Dict[str, Any]) -> str:
             + note("字里行间", text if t["active_days"] else "还没有可统计的对话。"))
 
 
-def apps_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
+def apps_card(metrics: Dict[str, Any], ed: Dict[str, Any], include_video: bool = True) -> str:
     apps = metrics["top_apps"][:5]
     result = headline("你的最爱 AI 搭档榜")
     if not apps:
@@ -501,7 +515,7 @@ def apps_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
     best = apps[0]
     result += f"""
     <div class="champion rise">
-      {app_badge(1,best)}
+      {app_badge(1, best, include_video)}
       <div class="champion-copy">
         <div class="badge-line"><b>#1</b><small>{app_moment(best, metrics)}</small></div>
         <strong>{esc(best["label"])}</strong>
@@ -758,7 +772,7 @@ def embedded_art() -> str:
     paths = {
         ".sky::before": "art/hero_horizon.jpg",
         ".clock .paper::before": "art/midnight_sky.jpg",
-        ".champion .emblem::before": "art/vinyl_orb.jpg",
+        ".champion .emblem::before,.record": "art/vinyl_orb.jpg",
         ".finale::before": "art/finale_aurora.jpg",
         ".landscape": "almanac.webp",
         ".side-a .print": "dawn.webp",
@@ -776,8 +790,26 @@ def embedded_art() -> str:
     return "\n".join(rules)
 
 
-def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
+def embedded_cinema_loops(include_video: bool = True) -> str:
+    """Embed deduplicated 60fps 4090 Cycles MP4 loops as a JSON payload hydrated on demand."""
+    if not include_video:
+        return ""
+    payload: Dict[str, str] = {}
+    for key in CINEMA_LOOPS:
+        path = ASSETS / "cinema3d" / f"{key}_loop.mp4"
+        try:
+            data = path.read_bytes()
+        except OSError:
+            continue
+        payload[key] = base64.b64encode(data).decode("ascii")
+    if not payload:
+        return ""
+    return '<script id="cinema-3d" type="application/json">' + json.dumps(payload, separators=(",", ":")) + "</script>"
+
+
+def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_video: bool = True) -> str:
     year, username = esc(metrics["year"]), esc(metrics["user_name"])
+    has_loops = include_video and any((ASSETS / "cinema3d" / f"{k}_loop.mp4").exists() for k in CINEMA_LOOPS)
     sections: List[str] = []
 
     def page(key: str, label: str, content: str, month: int = 0, quiet: bool = False) -> None:
@@ -788,11 +820,13 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             top, bottom, accent = MONTH_THEMES[month-1]
             style = f' style="--night:{top};--base:{bottom};--accent:{accent}"'
             mark = f"{month:02d}"
-        art = sky() if key == "cover" else ""
+        art = sky(has_loops) if key == "cover" else (cinema_video("prism_aurora") if (key == "finale" and has_loops) else "")
+        paper_bg = cinema_video("night_moon_sky") if (key == "clock" and has_loops) else ""
         sections.append(f"""
     <section id="{key}" class="slide {classes}" aria-label="{label}"{style}>
       {art}
       <div class="paper">
+        {paper_bg}
         <span class="mark" aria-hidden="true">{mark}</span>
         <article>
           <div class="kicker rise">年度 AI 报告 <i></i> {label}</div>
@@ -805,7 +839,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     page("cover", "珍藏版", cover(metrics, editorial))
     page("opening", "第一次相遇", opening_card(metrics))
     page("numbers", "年度总览", numbers_card(metrics))
-    page("apps", f"你的 {year} 总榜" if metrics.get("target_year_int") else "你的历年总榜", apps_card(metrics, editorial))
+    page("apps", f"你的 {year} 总榜" if metrics.get("target_year_int") else "你的历年总榜", apps_card(metrics, editorial, has_loops))
     page("month-echo", "月份里的回响", echo_card(metrics))
     page("seasons", "春夏秋冬", seasons_card(metrics, editorial))
     page("clock", "深夜亮灯时刻", clock_card(metrics, editorial))
@@ -820,12 +854,13 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     page("finale", "年度分享海报", finale_card(metrics, editorial))
 
     jumps = "".join(f'<button data-to="month-{i:02d}" aria-label="{i} 月">{i:02d}</button>' for i in range(1, 13))
+    cinema_json = embedded_cinema_loops(has_loops)
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090e1c">
+<meta name="theme-color" content="#0a1024">
 <title>{year} 年度 AI 报告 · @{username}</title>
 <style>
 {(ASSETS/"report.css").read_text(encoding="utf-8")}
@@ -834,7 +869,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
 </head>
 <body>
 {(ASSETS/"lucide.svg").read_text(encoding="utf-8")}
-{intro(year, username)}
+{intro(year, username, has_loops)}
 <nav aria-label="阅读模式">
   <div class="toolbar">
     <div class="modes">
@@ -854,6 +889,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
   <span class="location" role="status" aria-live="polite"></span>
   <button id="next" title="下一张" aria-label="下一张">{icon("ChevronRight")}</button>
 </div>
+{cinema_json}
 <script>
 {(ASSETS/"report.js").read_text(encoding="utf-8")}
 </script>
@@ -927,10 +963,11 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v3.0 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v4.0 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
+    parser.add_argument("--no-video", action="store_true", help="Omit embedded 60fps 3D video loops (keep high-res stills)")
     args = parser.parse_args(argv)
 
     m_path = pathlib.Path(args.metrics).expanduser()
@@ -949,10 +986,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     html_path = out_dir / "index.html"
     md_path = out_dir / "wrapped-summary.md"
 
-    html_path.write_text(render_html(metrics, editorial), encoding="utf-8")
+    html_path.write_text(render_html(metrics, editorial, include_video=not args.no_video), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "3.0.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"]}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "4.0.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 

@@ -405,6 +405,28 @@ class TestV3Export(unittest.TestCase):
         self.assertEqual(art.count("data:image/jpeg;base64,"), 4)
         self.assertEqual(art.count("data:image/webp;base64,"), 3)
 
+    def test_v4_netease_palette_and_cinema_loops(self):
+        styles = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
+        # Zero tea-stain brown / murky ochre hexes
+        for bad in ("#24150d", "#713a21", "#775109", "#fae6cf"):
+            self.assertNotIn(bad, styles.lower())
+            self.assertFalse(any(bad in "".join(t).lower() for t in rw.MONTH_THEMES))
+        # Deduplicated 4090 Cycles 60fps loops payload & opt-out
+        loops_tag = rw.embedded_cinema_loops(True)
+        self.assertIn('id="cinema-3d"', loops_tag)
+        payload = json.loads(re.search(r">(\{.*\})<", loops_tag).group(1))
+        self.assertEqual(set(payload.keys()), set(rw.CINEMA_LOOPS))
+        self.assertEqual(rw.embedded_cinema_loops(False), "")
+        data = TestV3Data.series([TestV3Data.msg("2026-10-12T23:30", text="做一个网易云风格年度报告")])
+        ed = rw.build_default_editorial(data)
+        doc_with = rw.render_html(data, ed, include_video=True)
+        doc_without = rw.render_html(data, ed, include_video=False)
+        self.assertIn('id="cinema-3d"', doc_with)
+        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 5)  # intro + cover + apps + clock + finale
+        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 5)
+        self.assertNotIn('id="cinema-3d"', doc_without)
+        self.assertEqual(doc_without.count("<video "), 0)
+
     def test_png_verification_rejects_flat_capture(self):
         def chunk(name, content):
             return struct.pack(">I", len(content)) + name + content + struct.pack(">I", zlib.crc32(name+content))

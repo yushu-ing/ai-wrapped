@@ -153,8 +153,61 @@
     frame(start);
   }
 
+  // Lazily hydrate deduplicated base64 4090 Cycles loops into blob URLs so off-screen slides cost zero GPU.
+  let cinemaPayloads = null;
+  const cinemaUrls = new Map();
+  function getLoopUrl(key) {
+    if (cinemaUrls.has(key)) return cinemaUrls.get(key);
+    if (cinemaPayloads === null) {
+      const node = $('#cinema-3d');
+      try { cinemaPayloads = node ? JSON.parse(node.textContent || '{}') : {}; }
+      catch { cinemaPayloads = {}; }
+    }
+    const b64 = cinemaPayloads[key];
+    if (!b64) return '';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], {type: 'video/mp4'}));
+    cinemaUrls.set(key, url);
+    return url;
+  }
+  function syncVideos(container, shouldPlay) {
+    if (!container) return;
+    const allow = shouldPlay && !reduced.matches;
+    for (const v of container.querySelectorAll('video.cinema-bg')) {
+      if (allow) {
+        v.muted = true;
+        v.loop = true;
+        v.playsInline = true;
+        if (!v.dataset.bound) {
+          v.dataset.bound = '1';
+          v.addEventListener('playing', () => {
+            v.classList.add('is-playing');
+            v.parentElement?.classList.add('has-video');
+          });
+          v.addEventListener('canplay', () => {
+            if (!reduced.matches && v.paused && v.closest('.onstage,dialog[open]')) {
+              v.play().catch(() => {});
+            }
+          });
+        }
+        if (!v.src) {
+          const url = getLoopUrl(v.dataset.loop);
+          if (!url) continue;
+          v.preload = 'auto';
+          v.src = url;
+        }
+        v.play().catch(() => {});
+      } else if (!v.paused) {
+        v.pause();
+      }
+    }
+  }
+
   function reveal(slide) {
     slide.classList.add('onstage');
+    syncVideos(slide, true);
     if (slide.classList.contains('seen')) return;
     slide.classList.add('seen');
     if (!reduced.matches) slide.classList.add('entering');
@@ -162,6 +215,7 @@
   }
   function pause(slide) {
     slide.classList.remove('onstage','entering');
+    syncVideos(slide, false);
     if (slide.id === 'numbers') settleNumbers();
   }
   function highlightMonth() {
@@ -305,6 +359,7 @@
     theater.classList.remove('ready');
     $('.curtain').inert = true;
     if (!theater.open) theater.showModal();
+    syncVideos(theater, true);
     if (reduced.matches) return ready();
     percentDisplay = makeDisplay(percent, '100%');
     const start = performance.now();
@@ -320,6 +375,7 @@
   }
   function dismiss(useStory, n) {
     finishRecording();
+    syncVideos(theater, false);
     theater.close();
     if (!reduced.matches && theater.classList.contains('ready')) {
       // Release modal focus immediately. Only its non-interactive image dissolves.
@@ -386,7 +442,8 @@
     if (!reduced.matches) return;
     resetMotion();
     curtainMotion?.finish();
-    slides.forEach(s => s.classList.remove('entering'));
+    slides.forEach(s => { s.classList.remove('entering'); syncVideos(s, false); });
+    syncVideos(theater, false);
     settleNumbers();
     if (theater.open) ready();
   });
