@@ -20,7 +20,7 @@ import sys
 from typing import List, Optional, Sequence, Tuple
 
 
-DEFAULT_CARDS = ["cover", "numbers", "apps", "clock", "persona", "finale"]
+DEFAULT_CARDS = ["cover", "opening", "numbers", "month-echo", "seasons", "finale"]
 ALL_MONTH_CARDS = [f"month-{m:02d}" for m in range(1, 13)]
 
 ASPECT_PRESETS = {
@@ -105,7 +105,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif args.cards == "months":
         card_ids = ALL_MONTH_CARDS
     elif args.cards == "all":
-        card_ids = ["cover", "numbers", "apps", "clock", "heatmap", "words"] + ALL_MONTH_CARDS + ["persona", "finale"]
+        card_ids = ["cover", "opening", "numbers", "apps", "month-echo", "seasons", "clock", "heatmap", "words"] + ALL_MONTH_CARDS + ["mixtape", "persona", "finale"]
     else:
         card_ids = [c.strip() for c in args.cards.split(",") if c.strip()]
 

@@ -34,7 +34,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "1.0.0"
+SCRIPT_VERSION = "2.0.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -324,7 +324,7 @@ def project_name_from_cwd(cwd: Optional[str]) -> str:
     if m3:
         base = m3.group(1)
     low = base.lower()
-    if len(base) <= 2 or low in NOISY_PROJECTS or re.match(r"^[0-9a-f]{6,}$", low) or low.startswith("new-chat"):
+    if len(base) <= 2 or low in NOISY_PROJECTS or re.match(r"^[0-9a-f]{6,}$", low) or re.match(r"^[a-z](?:-[a-z0-9]){1,3}$", low) or low.startswith("new-chat"):
         return ""
     return base[:36]
 
@@ -1927,6 +1927,39 @@ def aggregate_year(
     all_user_texts: List[str] = []
     late_night_moments: List[Dict[str, Any]] = []
     longest_session_global: Dict[str, Any] = {"turns": 0}
+    opening_chat: Optional[Dict[str, Any]] = None
+    project_days: Dict[str, Set[str]] = collections.defaultdict(set)
+    project_first: Dict[str, Dict[str, Any]] = {}
+    project_dates_sorted: Dict[str, Set[str]] = collections.defaultdict(set)
+    app_months: Dict[str, Set[int]] = collections.defaultdict(set)
+    app_days: Dict[str, Set[str]] = collections.defaultdict(set)
+    model_months: Dict[str, Set[int]] = collections.defaultdict(set)
+    model_days: Dict[str, Set[str]] = collections.defaultdict(set)
+    session_catalog: List[Dict[str, Any]] = []
+
+    # Seasonal buckets: spring(3-5), summer(6-8), autumn(9-11), winter(12,1,2)
+    season_defs = [
+        ("spring", "春天", "SPRING", (3, 4, 5)),
+        ("summer", "夏天", "SUMMER", (6, 7, 8)),
+        ("autumn", "秋天", "AUTUMN", (9, 10, 11)),
+        ("winter", "冬天", "WINTER", (12, 1, 2)),
+    ]
+    month_to_season = {m_i: s_id for s_id, _, _, ms in season_defs for m_i in ms}
+    s_buckets: Dict[str, Dict[str, Any]] = {
+        s_id: {
+            "id": s_id,
+            "label_cn": s_cn,
+            "label_en": s_en,
+            "messages": 0,
+            "sessions": 0,
+            "apps": collections.Counter(),
+            "projects": collections.Counter(),
+            "models": collections.Counter(),
+            "keywords": [],
+            "top_session": {"turns": 0},
+        }
+        for s_id, s_cn, s_en, _ in season_defs
+    }
 
     # Per-month buckets "01" .. "12"
     m_buckets: Dict[str, Dict[str, Any]] = {}
@@ -1973,19 +2006,26 @@ def aggregate_year(
             project_sess_counter[s.project] += 1
 
         sess_months: Set[str] = set()
+        sess_seasons: Set[str] = set()
         sess_user_turns = sum(1 for _, m in y_msgs if m.role == "user")
         sess_duration_min = round((y_msgs[-1][0] - y_msgs[0][0]).total_seconds() / 60.0, 1)
         first_user_clean = ""
+        sess_has_late = False
 
         for idx_m, (loc, m) in enumerate(y_msgs):
             mk = f"{loc.month:02d}"
             mb = m_buckets[mk]
             day_s = loc.strftime("%Y-%m-%d")
             time_s = loc.strftime("%H:%M")
+            sk = month_to_season[loc.month]
+            sb = s_buckets[sk]
 
             if mk not in sess_months:
                 sess_months.add(mk)
                 mb["sessions"] += 1
+            if sk not in sess_seasons:
+                sess_seasons.add(sk)
+                sb["sessions"] += 1
 
             mb["days"].add(day_s)
             mb["daily_msgs"][day_s] += 1
@@ -1995,6 +2035,11 @@ def aggregate_year(
             mb["tokens_out"] += m.tokens_out
             mb["apps"][s.source_id] += 1
             mb["hourly"][loc.hour] += 1
+
+            sb["messages"] += 1
+            sb["apps"][s.source_id] += 1
+            app_months[s.source_id].add(loc.month)
+            app_days[s.source_id].add(day_s)
 
             global_total_chars += m.chars
             global_tokens_in += m.tokens_in
@@ -2009,9 +2054,17 @@ def aggregate_year(
             if s.project:
                 project_msg_counter[s.project] += 1
                 mb["projects"][s.project] += 1
+                sb["projects"][s.project] += 1
+                project_days[s.project].add(day_s)
+                project_dates_sorted[s.project].add(day_s)
+                if s.project not in project_first or loc.timestamp() < project_first[s.project]["ts"]:
+                    project_first[s.project] = {"ts": loc.timestamp(), "date": day_s, "time": time_s, "app": s.source_label}
             if m.model:
                 model_counter[m.model] += 1
                 mb["models"][m.model] += 1
+                sb["models"][m.model] += 1
+                model_months[m.model].add(loc.month)
+                model_days[m.model].add(day_s)
 
             if m.role == "user":
                 global_user_msgs += 1
@@ -2026,11 +2079,27 @@ def aggregate_year(
                     if s.title or s.project or first_user_clean:
                         daily_topics[day_s].append(s.title or s.project or first_user_clean[:60])
 
+                if len(safe_txt) >= 4:
+                    if opening_chat is None or loc.timestamp() < opening_chat["ts"]:
+                        opening_chat = {
+                            "ts": loc.timestamp(),
+                            "date": day_s,
+                            "time": time_s,
+                            "month": loc.month,
+                            "app": s.source_label,
+                            "model": m.model,
+                            "project": s.project,
+                            "title": redact_text(s.title, redact_pii=redact_pii)[:80],
+                            "snippet": safe_txt.replace("\n", " ")[:120],
+                        }
+
                 all_user_texts.append(safe_txt)
                 mb["user_texts"].append(safe_txt)
+                sb["keywords"].append(safe_txt)
 
                 is_late = 0 <= loc.hour <= 5 and (loc.hour < 5 or loc.minute <= 30)
                 if is_late:
+                    sess_has_late = True
                     mb["late_night_count"] += 1
                     late_night_moments.append(
                         {
@@ -2060,21 +2129,29 @@ def aggregate_year(
             else:
                 global_asst_msgs += 1
 
-        # Track longest marathon session globally & per primary month
+        # Track longest marathon session globally, per month, per season & in mixtape catalog
         first_mk = f"{y_msgs[0][0].month:02d}"
+        first_sk = month_to_season[y_msgs[0][0].month]
+        clean_title = redact_text(s.title, redact_pii=redact_pii)[:90] or first_user_clean.replace("\n", " ")[:70]
         sess_summary = {
             "date": y_msgs[0][0].strftime("%Y-%m-%d"),
+            "month": y_msgs[0][0].month,
             "turns": sess_user_turns,
             "messages": len(y_msgs),
             "duration_min": sess_duration_min,
             "app": s.source_label,
             "project": s.project,
-            "title": redact_text(s.title, redact_pii=redact_pii)[:90] or first_user_clean.replace("\n", " ")[:70],
+            "title": clean_title,
+            "is_late": sess_has_late,
         }
         if sess_user_turns > longest_session_global.get("turns", 0):
             longest_session_global = sess_summary
         if sess_user_turns > m_buckets[first_mk]["longest_session"].get("turns", 0):
             m_buckets[first_mk]["longest_session"] = sess_summary
+        if sess_user_turns > s_buckets[first_sk]["top_session"].get("turns", 0):
+            s_buckets[first_sk]["top_session"] = sess_summary
+        if sess_user_turns >= 1 and clean_title:
+            session_catalog.append(sess_summary)
 
     total_messages = global_user_msgs + global_asst_msgs
     est_tokens = (global_tokens_in + global_tokens_out) if (global_tokens_in + global_tokens_out) > 0 else int(global_total_chars * 0.65)
@@ -2219,6 +2296,176 @@ def aggregate_year(
     weekday_names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
     peak_weekday_idx = max(range(7), key=lambda w: weekday_msgs[w]) if total_messages else 0
 
+    # --- v2.0 Kugou × Spotify Storytelling Metrics (A/B Side, Seasons, Hidden Loyalist, Reunion, Mixtape) ---
+    # 1. First Obsession (Side B of Opening Chat): earliest project revisited across >= 2 days (or top multi-day project)
+    first_obsession: Dict[str, Any] = {}
+    multi_day_projs = [
+        (project_first[p]["ts"], p, len(project_days[p]), project_msg_counter[p])
+        for p in project_days
+        if len(project_days[p]) >= 2 and p in project_first
+    ]
+    multi_day_projs.sort(key=lambda x: (x[0], -x[3]))
+    if multi_day_projs:
+        _, fp_name, fp_days, fp_msgs = multi_day_projs[0]
+        pf = project_first[fp_name]
+        first_obsession = {
+            "name": fp_name,
+            "first_date": pf["date"],
+            "first_time": pf["time"],
+            "app": pf["app"],
+            "days": fp_days,
+            "messages": fp_msgs,
+        }
+    elif longest_session_global.get("turns", 0) > 0:
+        first_obsession = {
+            "name": longest_session_global.get("project") or longest_session_global.get("title", "")[:32],
+            "first_date": longest_session_global.get("date", ""),
+            "first_time": "",
+            "app": longest_session_global.get("app", ""),
+            "days": 1,
+            "messages": longest_session_global.get("messages", 0),
+        }
+
+    # 2. Hidden Companion (Monthly Side B): app or model that was NEVER #1 in any active month, yet appeared in the most months/days
+    monthly_champions: Set[str] = set()
+    monthly_model_champions: Set[str] = set()
+    for m in months_out:
+        if m["active"] and m["top_apps"]:
+            monthly_champions.add(m["top_apps"][0]["id"])
+        if m["active"] and m["top_models"]:
+            monthly_model_champions.add(m["top_models"][0]["model"])
+
+    hidden_companion: Dict[str, Any] = {}
+    non_champ_apps = [
+        (len(app_months[sid]), len(app_days[sid]), app_msg_counter[sid], sid)
+        for sid in app_months
+        if sid not in monthly_champions and app_msg_counter[sid] >= 3
+    ]
+    non_champ_apps.sort(reverse=True)
+    if non_champ_apps:
+        hm, hd, hcnt, hsid = non_champ_apps[0]
+        hidden_companion = {
+            "kind": "AI 软件",
+            "name": app_labels.get(hsid, hsid),
+            "months": hm,
+            "days": hd,
+            "messages": hcnt,
+        }
+    else:
+        non_champ_models = [
+            (len(model_months[md]), len(model_days[md]), model_counter[md], md)
+            for md in model_months
+            if md not in monthly_model_champions and model_counter[md] >= 3
+        ]
+        non_champ_models.sort(reverse=True)
+        if non_champ_models:
+            hm, hd, hcnt, hmd = non_champ_models[0]
+            hidden_companion = {"kind": "模型", "name": hmd, "months": hm, "days": hd, "messages": hcnt}
+
+    # 3. Rising Trend (Early vs Late active period share surge — for Top3 Note B-Side)
+    rising_shift: Dict[str, Any] = {}
+    active_ms = [m for m in months_out if m["active"]]
+    if len(active_ms) >= 2:
+        mid = len(active_ms) // 2
+        early_ms, late_ms = active_ms[:mid], active_ms[mid:]
+        e_tot = sum(m["total_messages"] for m in early_ms) or 1
+        l_tot = sum(m["total_messages"] for m in late_ms) or 1
+        e_apps: collections.Counter = collections.Counter()
+        l_apps: collections.Counter = collections.Counter()
+        for m in early_ms:
+            for a in m["top_apps"]:
+                e_apps[a["id"]] += a["messages"]
+        for m in late_ms:
+            for a in m["top_apps"]:
+                l_apps[a["id"]] += a["messages"]
+        best_gain = -1.0
+        for sid in set(e_apps) | set(l_apps):
+            es = e_apps[sid] / e_tot
+            ls = l_apps[sid] / l_tot
+            gain = ls - es
+            if gain > best_gain and l_apps[sid] >= 5:
+                best_gain = gain
+                rising_shift = {
+                    "name": app_labels.get(sid, sid),
+                    "early_pct": round(es * 100, 1),
+                    "late_pct": round(ls * 100, 1),
+                    "early_span": f"{early_ms[0]['key']}–{early_ms[-1]['key']}月",
+                    "late_span": f"{late_ms[0]['key']}–{late_ms[-1]['key']}月",
+                }
+
+    # 4. Four Seasons Tapes (Spring / Summer / Autumn / Winter)
+    seasons_out: List[Dict[str, Any]] = []
+    for s_id, s_cn, s_en, _ in season_defs:
+        sb = s_buckets[s_id]
+        top_a = app_labels.get(sb["apps"].most_common(1)[0][0], "") if sb["apps"] else ""
+        top_p = sb["projects"].most_common(1)[0][0] if sb["projects"] else ""
+        skw, _ = extract_keywords_and_catchphrases(sb["keywords"], top_k_kw=4, top_k_cp=1)
+        seasons_out.append(
+            {
+                "id": s_id,
+                "label_cn": s_cn,
+                "label_en": s_en,
+                "active": sb["messages"] > 0,
+                "messages": sb["messages"],
+                "sessions": sb["sessions"],
+                "top_app": top_a,
+                "top_project": top_p or (skw[0]["word"] if skw else ""),
+                "top_model": sb["models"].most_common(1)[0][0] if sb["models"] else "",
+                "top_session": sb["top_session"],
+            }
+        )
+
+    # 5. Reunion Moment (Calendar B-Side): project with longest quiet gap (>= 10 days) before coming back
+    reunion: Dict[str, Any] = {}
+    best_gap = 0
+    for pname, dset in project_dates_sorted.items():
+        if len(dset) < 2:
+            continue
+        dsorted = sorted(dt.date.fromisoformat(d) for d in dset)
+        for i in range(1, len(dsorted)):
+            gap = (dsorted[i] - dsorted[i - 1]).days
+            if gap > best_gap and gap >= 10:
+                best_gap = gap
+                reunion = {
+                    "name": pname,
+                    "gap_days": gap,
+                    "return_date": dsorted[i].isoformat(),
+                    "after_days": len(dsorted) - i,
+                    "total_messages": project_msg_counter[pname],
+                }
+
+    # 6. Top 10 Mixtape Sessions (for stacked cassette spine playlist!)
+    session_catalog.sort(key=lambda x: (-x["messages"], -x["turns"]))
+    mixtape_top10: List[Dict[str, Any]] = []
+    seen_mt: Set[str] = set()
+    for sc in session_catalog:
+        norm = re.sub(r"\s+", "", sc["title"][:28]).lower()
+        if not norm or norm in seen_mt:
+            continue
+        seen_mt.add(norm)
+        tag = "最长深聊" if len(mixtape_top10) == 0 else (
+            "深夜心流" if sc.get("is_late") else (
+                "爆肝主力" if sc["messages"] >= 40 else "高能对话"
+            )
+        )
+        mixtape_top10.append(
+            {
+                "rank": len(mixtape_top10) + 1,
+                "title": sc["title"][:44],
+                "app": sc["app"],
+                "project": sc["project"],
+                "date": sc["date"],
+                "turns": sc["turns"],
+                "messages": sc["messages"],
+                "tag": tag,
+            }
+        )
+        if len(mixtape_top10) >= 10:
+            break
+
+    if opening_chat:
+        opening_chat = {k: v for k, v in opening_chat.items() if k != "ts"}
+
     return {
         "schema_version": SCRIPT_VERSION,
         "generated_at": dt.datetime.now(tz=tz).isoformat(),
@@ -2243,6 +2490,13 @@ def aggregate_year(
             "subagent_sessions": subagent_sessions_total,
             "avg_user_chars": round(avg_user_chars, 1),
         },
+        "opening_chat": opening_chat or {},
+        "first_obsession": first_obsession,
+        "hidden_companion": hidden_companion,
+        "rising_shift": rising_shift,
+        "seasons": seasons_out,
+        "reunion": reunion,
+        "mixtape_top10": mixtape_top10,
         "streak": streak,
         "peak_month": peak_month,
         "busiest_day": busiest_day,
@@ -2286,8 +2540,23 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
         f"- **Top 项目**: " + " / ".join(f"{p['name']} ({p['messages']})" for p in metrics["top_projects"][:8]),
         f"- **高频口头禅**: " + (" / ".join(f"「{c['phrase']}」×{c['count']}" for c in metrics["top_catchphrases"][:8]) or "暂无显著高频口头禅"),
         f"- **高频关键词**: " + " / ".join(f"{k['word']}({k['count']})" for k in metrics["top_keywords"][:15]),
-        "",
     ]
+    oc = metrics.get("opening_chat") or {}
+    if oc.get("date"):
+        lines.append(f"- **年度开场第一问 (Side A)**: `{oc['date']} {oc['time']}` [{oc['app']}] {oc.get('snippet', '')[:80]}")
+    fo = metrics.get("first_obsession") or {}
+    if fo.get("name"):
+        lines.append(f"- **年度第一个偏爱 (Side B)**: `{fo['name']}`（{fo.get('first_date', '')} 初遇，累计 {fo.get('days', 1)} 天 / {fo.get('messages', 0)} 条消息）")
+    hc = metrics.get("hidden_companion") or {}
+    if hc.get("name"):
+        lines.append(f"- **隐藏常客 (未拿月冠却陪你最久)**: {hc['kind']} `{hc['name']}`（跨越 {hc['months']} 个月 / {hc['days']} 天）")
+    rs = metrics.get("rising_shift") or {}
+    if rs.get("name"):
+        lines.append(f"- **趋势飙升 (B 面洞察)**: `{rs['name']}` 从 {rs['early_span']} 的 {rs['early_pct']}% 升至 {rs['late_span']} 的 {rs['late_pct']}%")
+    reun = metrics.get("reunion") or {}
+    if reun.get("name"):
+        lines.append(f"- **久别重逢**: `{reun['name']}` 间隔 {reun['gap_days']} 天后在 {reun['return_date']} 再次回归")
+    lines.append("")
 
     if metrics["clock"]["late_night_moments"]:
         lines.append("## 深夜高光时刻 (00:00–05:30)")

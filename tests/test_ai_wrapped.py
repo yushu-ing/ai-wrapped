@@ -186,6 +186,11 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertFalse(metrics["months"][1]["active"])  # Feb empty
         self.assertTrue(metrics["months"][6]["active"])   # Jul active
         self.assertEqual(len(metrics["personality"]["code"]), 4)
+        # v2.0 storytelling metrics
+        self.assertEqual(metrics["opening_chat"]["app"], "ChatGPT")
+        self.assertEqual(metrics["first_obsession"]["name"], "token-receipt")
+        self.assertEqual(len(metrics["seasons"]), 4)
+        self.assertTrue(len(metrics["mixtape_top10"]) >= 1)
 
         editorial = rw.merge_editorial(
             rw.build_default_editorial(metrics),
@@ -202,6 +207,9 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn("七月热敏小票大爆发", html_doc)
         self.assertIn('id="month-01"', html_doc)
         self.assertIn('id="month-12"', html_doc)
+        self.assertIn("intro-theater", html_doc)
+        self.assertIn("flip-card", html_doc)
+        self.assertIn("torn-edge", html_doc)
         self.assertIn("story-mode", html_doc)
         self.assertIn("OFFLINE", html_doc)
         self.assertIn("## 12 个月逐月年终总结", md_doc)

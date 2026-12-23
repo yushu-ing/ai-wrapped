@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """
-AI Wrapped — Spotify Wrapped Styled Interactive HTML & Markdown Renderer.
+AI Wrapped v2.0 — Spotify Wrapped × Tactile Cassette A/B-Side Renderer.
 
 Zero third-party dependencies (Python 3.9+).
-Reads `raw-metrics.json` (from `collect_chats.py`) + optional `editorial.json`
-(LLM-crafted monthly themes, highlights, personality copy & year-end letter),
-and outputs:
-  1. `index.html` — Self-contained Spotify Wrapped experience with both
-     Story Mode (swipeable 9:16 cards) and Scroll Magazine Mode (sticky 01–12
-     month jump bar + full-bleed color-blocked poster chapters + export hooks).
-  2. `wrapped-summary.md` — Clean Markdown companion report for Notion/Obsidian.
+Fuses Spotify Wrapped bold color-blocked 12-month editorial posters with tactile
+music-report craft:
+  - Opening dual-reel cassette recording preloader (0% -> 100%) + physics gravity
+    drop & bounce collectible pile (skippable & replayable; auto-hidden in PNG export).
+  - Interactive 3D Side-A / Side-B cassette flip (Opening Prompt <-> First Obsession).
+  - Torn-paper SVG transitions revealing hidden B-Side insights (rising AI shift,
+    hidden loyalist companion, reunion project).
+  - 01–12 Month Echo bar chart + Four Seasons translucent tapes + Calendar grid
+    busiest day + Spinning iridescent vinyl clock + Stacked 10-track Mixtape spines.
+  - 12 full-bleed Spotify Wrapped color-blocked monthly chapters (01–12).
+  - Final glowing translucent Cassette Persona & Share Poster (with shell color switcher).
 """
 
 from __future__ import annotations
 
 import argparse
+import calendar
 import datetime as dt
 import html
 import json
@@ -34,7 +39,6 @@ MONTH_NAMES_CN = [
     "七月", "八月", "九月", "十月", "十一月", "十二月",
 ]
 
-# Authentic Spotify Wrapped bold color-blocked palettes (high contrast!)
 MONTH_THEMES = [
     {"bg": "#1ED760", "fg": "#0B0B0B", "muted": "rgba(11,11,11,0.72)", "card": "rgba(11,11,11,0.10)", "accent": "#0B0B0B", "pill_bg": "#0B0B0B", "pill_fg": "#1ED760", "motif": "waves"},
     {"bg": "#FF2E93", "fg": "#0B0B0B", "muted": "rgba(11,11,11,0.76)", "card": "rgba(11,11,11,0.11)", "accent": "#FFE600", "pill_bg": "#0B0B0B", "pill_fg": "#FF2E93", "motif": "stripes"},
@@ -50,7 +54,23 @@ MONTH_THEMES = [
     {"bg": "#121212", "fg": "#FFFFFF", "muted": "rgba(255,255,255,0.74)", "card": "rgba(255,255,255,0.08)", "accent": "#1ED760", "pill_bg": "#1ED760", "pill_fg": "#0B0B0B", "motif": "rays"},
 ]
 
-APP_BAR_COLORS = ["#1ED760", "#FF2E93", "#00E5FF", "#FFD600", "#FF5722", "#9D4EDD", "#D4FF00"]
+APP_BAR_COLORS = ["#1ED760", "#00E5FF", "#FF2E93", "#FFD600", "#FF5722", "#9D4EDD", "#D4FF00"]
+
+SEASON_STYLES = {
+    "spring": {"grad": "linear-gradient(135deg, rgba(132,204,22,0.34), rgba(16,185,129,0.14))", "border": "#A3E635", "accent": "#D4FF00", "shell": "#22C55E"},
+    "summer": {"grad": "linear-gradient(135deg, rgba(255,46,147,0.34), rgba(168,85,247,0.16))", "border": "#FF2E93", "accent": "#FF5DA8", "shell": "#EC4899"},
+    "autumn": {"grad": "linear-gradient(135deg, rgba(255,122,0,0.36), rgba(234,179,8,0.15))", "border": "#FF8C00", "accent": "#FFB800", "shell": "#F97316"},
+    "winter": {"grad": "linear-gradient(135deg, rgba(0,229,255,0.34), rgba(59,130,246,0.16))", "border": "#00E5FF", "accent": "#38BDF8", "shell": "#06B6D4"},
+}
+
+TORN_EDGE_SVG = (
+    '<svg class="torn-edge" viewBox="0 0 1200 26" preserveAspectRatio="none" aria-hidden="true">'
+    '<path d="M0,26 L0,14 L24,18 L48,9 L76,16 L108,7 L138,15 L170,11 L202,19 L236,8 '
+    'L272,16 L305,10 L342,18 L378,7 L414,15 L452,11 L490,19 L526,8 L562,15 L600,9 '
+    'L636,18 L674,10 L710,16 L748,7 L786,17 L824,9 L862,16 L898,11 L938,18 L974,8 '
+    'L1012,15 L1050,10 L1088,18 L1124,8 L1162,16 L1200,11 L1200,26 Z" fill="currentColor"/>'
+    '</svg>'
+)
 
 
 def esc(val: Any) -> str:
@@ -92,23 +112,15 @@ def svg_motif(kind: str, stroke: str) -> str:
           <circle cx="540" cy="60" r="210" fill="none" stroke="{stroke}" stroke-width="18" opacity="0.07"/>
         </svg>'''
     if kind == "dots":
-        dots = []
-        for r in range(5):
-            for c in range(6):
-                dots.append(f'<circle cx="{420 + c*26}" cy="{24 + r*26}" r="{5.5 - r*0.6:.1f}"/>')
+        dots = [f'<circle cx="{420 + c*26}" cy="{24 + r*26}" r="{5.5 - r*0.6:.1f}"/>' for r in range(5) for c in range(6)]
         return f'''<svg class="bg-motif" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMin meet" aria-hidden="true">
           <g fill="{stroke}" opacity="0.09">{"".join(dots)}</g>
         </svg>'''
     if kind == "checker":
-        rects = []
-        for r in range(4):
-            for c in range(6):
-                if (r + c) % 2 == 0:
-                    rects.append(f'<rect x="{390 + c*36}" y="{r*36}" width="36" height="36"/>')
+        rects = [f'<rect x="{390 + c*36}" y="{r*36}" width="36" height="36"/>' for r in range(4) for c in range(6) if (r + c) % 2 == 0]
         return f'''<svg class="bg-motif" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
           <g fill="{stroke}" opacity="0.10">{"".join(rects)}</g>
         </svg>'''
-    # rays
     return f'''<svg class="bg-motif" viewBox="0 0 600 400" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
       <g stroke="{stroke}" stroke-width="14" opacity="0.11">
         <line x1="560" y1="20" x2="360" y2="120"/><line x1="560" y1="20" x2="410" y2="210"/>
@@ -117,8 +129,80 @@ def svg_motif(kind: str, stroke: str) -> str:
     </svg>'''
 
 
+def cassette_svg(
+    side: str,
+    title: str,
+    subtitle: str,
+    shell_color: str = "#00D8FF",
+    label_bg: str = "#F4F7F9",
+    label_fg: str = "#0B0B0B",
+    accent: str = "#1ED760",
+    spin: bool = True,
+) -> str:
+    """High-craft translucent retro cassette SVG (zero external images)."""
+    spin_cls = " reel-spin" if spin else ""
+    safe_title = esc(title[:16] + ("…" if len(title) > 16 else ""))
+    title_size = 16 if len(title) > 11 else 19
+    safe_sub = esc(subtitle[:30])
+    return f'''<svg class="cassette-svg" viewBox="0 0 460 290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{safe_title}">
+      <defs>
+        <linearGradient id="sh-{esc(side)}-{abs(hash(shell_color))%9999}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="{shell_color}" stop-opacity="0.72"/>
+          <stop offset="55%" stop-color="{shell_color}" stop-opacity="0.44"/>
+          <stop offset="100%" stop-color="#0B1117" stop-opacity="0.78"/>
+        </linearGradient>
+      </defs>
+      <!-- Outer translucent acrylic shell -->
+      <rect x="6" y="6" width="448" height="278" rx="22" fill="url(#sh-{esc(side)}-{abs(hash(shell_color))%9999})" stroke="rgba(255,255,255,0.48)" stroke-width="2.5"/>
+      <rect x="16" y="16" width="428" height="258" rx="15" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+      <!-- Corner screws -->
+      <g fill="rgba(255,255,255,0.55)">
+        <circle cx="26" cy="26" r="5"/><circle cx="434" cy="26" r="5"/>
+        <circle cx="26" cy="264" r="5"/><circle cx="434" cy="264" r="5"/>
+      </g>
+      <!-- Inner paper label -->
+      <rect x="34" y="34" width="392" height="176" rx="10" fill="{label_bg}"/>
+      <rect x="34" y="34" width="392" height="10" rx="4" fill="{accent}"/>
+      <!-- Side stamp -->
+      <text x="52" y="88" fill="{label_fg}" font-size="24" font-weight="900" font-family="Arial Black, sans-serif">{esc(side)}</text>
+      <rect x="48" y="96" width="38" height="14" rx="3" fill="none" stroke="{label_fg}" stroke-width="1.3" opacity="0.65"/>
+      <text x="67" y="106" text-anchor="middle" fill="{label_fg}" font-size="8.5" font-weight="800" font-family="monospace">SIDE</text>
+      <!-- Spec right stamp (bottom-right of white label, never collides with title) -->
+      <text x="412" y="196" text-anchor="end" fill="{label_fg}" font-size="8.5" font-weight="800" font-family="monospace" opacity="0.52">AI-PRO · 2026</text>
+      <!-- Title & subtitle on tape label -->
+      <text x="230" y="76" text-anchor="middle" fill="{label_fg}" font-size="{title_size}" font-weight="900" font-family="PingFang SC, Inter, sans-serif">{safe_title}</text>
+      <text x="52" y="196" text-anchor="start" fill="{label_fg}" font-size="11" font-weight="700" opacity="0.72" font-family="PingFang SC, monospace">{safe_sub}</text>
+      <!-- Center tape window -->
+      <rect x="108" y="106" width="244" height="66" rx="33" fill="{shell_color}" fill-opacity="0.88" stroke="rgba(0,0,0,0.28)" stroke-width="2"/>
+      <rect x="188" y="118" width="84" height="42" rx="6" fill="#0B0F14" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+      <!-- Left spinning reel -->
+      <g class="reel-g{spin_cls}" style="transform-origin:146px 139px">
+        <circle cx="146" cy="139" r="24" fill="#0B0F14" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
+        <circle cx="146" cy="139" r="10" fill="{label_bg}" opacity="0.9"/>
+        <g stroke="{label_bg}" stroke-width="3.2">
+          <line x1="146" y1="119" x2="146" y2="127"/><line x1="146" y1="151" x2="146" y2="159"/>
+          <line x1="126" y1="139" x2="134" y2="139"/><line x1="158" y1="139" x2="166" y2="139"/>
+        </g>
+      </g>
+      <!-- Right spinning reel -->
+      <g class="reel-g{spin_cls}" style="transform-origin:314px 139px">
+        <circle cx="314" cy="139" r="24" fill="#0B0F14" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
+        <circle cx="314" cy="139" r="10" fill="{label_bg}" opacity="0.9"/>
+        <g stroke="{label_bg}" stroke-width="3.2">
+          <line x1="314" y1="119" x2="314" y2="127"/><line x1="314" y1="151" x2="314" y2="159"/>
+          <line x1="294" y1="139" x2="302" y2="139"/><line x1="326" y1="139" x2="334" y2="139"/>
+        </g>
+      </g>
+      <!-- Bottom trapezoid bridge -->
+      <path d="M96,284 L118,228 L342,228 L364,284 Z" fill="rgba(0,0,0,0.36)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+      <circle cx="152" cy="258" r="8" fill="#0B0F14" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
+      <circle cx="308" cy="258" r="8" fill="#0B0F14" stroke="rgba(255,255,255,0.3)" stroke-width="1.5"/>
+      <rect x="206" y="251" width="48" height="14" rx="4" fill="#0B0F14"/>
+    </svg>'''
+
+
 # ---------------------------------------------------------------------------
-# Fallback Editorial Auto-Generator (when editorial.json is omitted or partial)
+# Fallback Editorial Auto-Generator
 # ---------------------------------------------------------------------------
 
 def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
@@ -149,7 +233,7 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
 
         if m["month"] == peak_m and t["active_months"] >= 2:
             headline = f"全年火力峰值 · {topics[0]}大爆发"
-            vibe = "PEAK ENERGY"
+            vibe = "GRAND FINALE"
         elif m["late_night_count"] >= max(8, int(m["user_messages"] * 0.25)):
             headline = f"深夜心流 · 与 {top_a} 并肩攻坚"
             vibe = "NIGHT OWL"
@@ -222,7 +306,7 @@ def merge_editorial(default_ed: Dict[str, Any], custom_ed: Optional[Dict[str, An
 
 
 # ---------------------------------------------------------------------------
-# SVG Charts (Heatmap, 24h Equalizer, Stacked Bars)
+# SVG Charts & Calendar Grid
 # ---------------------------------------------------------------------------
 
 def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
@@ -232,20 +316,15 @@ def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
 
     start = dt.date(year_int, 1, 1)
     end = dt.date(year_int, 12, 31)
-    # Align grid start to Monday on or before Jan 1
     grid_start = start - dt.timedelta(days=start.weekday())
     total_days = (end - grid_start).days + 1
     weeks = (total_days + 6) // 7
 
-    cell = 11
-    gap = 3
+    cell, gap, pad_top = 11, 3, 22
     step = cell + gap
-    pad_top = 22
     w = weeks * step + 12
     h = pad_top + 7 * step + 6
-
-    rects: List[str] = []
-    month_labels: List[str] = []
+    rects, month_labels = [], []
     seen_months = set()
 
     for wk in range(weeks):
@@ -264,28 +343,48 @@ def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
                 fill = "#242424"
             else:
                 ratio = cnt / max_val
-                if ratio < 0.25:
-                    fill = "#0E5A2A"
-                elif ratio < 0.50:
-                    fill = "#159944"
-                elif ratio < 0.78:
-                    fill = "#1ED760"
-                else:
-                    fill = "#D4FF00"
+                fill = "#0E5A2A" if ratio < 0.25 else ("#159944" if ratio < 0.50 else ("#1ED760" if ratio < 0.78 else "#D4FF00"))
             rects.append(
                 f'<rect x="{wk * step}" y="{pad_top + wd * step}" width="{cell}" height="{cell}" rx="2.5" fill="{fill}"><title>{ds}: {cnt} 条消息</title></rect>'
             )
+    return f'<svg class="heatmap-svg" viewBox="0 0 {w} {h}" role="img" aria-label="365天活跃热力图">{"".join(month_labels)}{"".join(rects)}</svg>'
 
-    return f'''<svg class="heatmap-svg" viewBox="0 0 {w} {h}" role="img" aria-label="365天活跃热力图">
-      {"".join(month_labels)}
-      {"".join(rects)}
-    </svg>'''
+
+def render_busiest_calendar_html(bday: Dict[str, Any]) -> str:
+    """Render a real month calendar snippet highlighting the busiest day (Kugou Calendar Grid style!)."""
+    d_str = bday.get("date") or ""
+    if not d_str or len(d_str) < 10:
+        return ""
+    try:
+        d = dt.date.fromisoformat(d_str[:10])
+    except ValueError:
+        return ""
+    cal = calendar.Calendar(firstweekday=0)
+    weeks = cal.monthdayscalendar(d.year, d.month)
+    # Find row containing d.day and render 3 surrounding rows (prev, target, next) for sleek focal framing
+    target_row = next((i for i, wk in enumerate(weeks) if d.day in wk), 0)
+    start_r = max(0, target_row - 1)
+    end_r = min(len(weeks), start_r + 3)
+    cells = []
+    for wk in weeks[start_r:end_r]:
+        for day_num in wk:
+            if day_num == 0:
+                cells.append('<div class="cal-cell empty"></div>')
+            elif day_num == d.day:
+                cells.append(
+                    f'<div class="cal-cell focus">'
+                    f'<span class="cal-mon">{d.month}月</span>'
+                    f'<strong>{day_num:02d}</strong>'
+                    f'<em>🔥 PEAK</em></div>'
+                )
+            else:
+                cells.append(f'<div class="cal-cell"><span>{day_num:02d}</span></div>')
+    return f'<div class="cal-grid">{"".join(cells)}</div>'
 
 
 def render_hourly_bars_html(hourly: Sequence[int], peak_hour: int) -> str:
-    mx = max(hourly) if hourly else 1
-    mx = max(mx, 1)
-    bars: List[str] = []
+    mx = max(max(hourly) if hourly else 1, 1)
+    bars = []
     for h in range(24):
         v = hourly[h] if h < len(hourly) else 0
         pct = max(4, round((v / mx) * 100)) if v > 0 else 2
@@ -300,7 +399,7 @@ def render_hourly_bars_html(hourly: Sequence[int], peak_hour: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# HTML Document Assembly (Spotify Wrapped Authentic System)
+# HTML Document Assembly (v2.0 Spotify Wrapped × Kugou Tactile Cassette)
 # ---------------------------------------------------------------------------
 
 def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
@@ -322,7 +421,46 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     months = metrics["months"]
     m_ed_map = editorial.get("months") or {}
 
-    # Top 5 Apps Rows
+    opening = metrics.get("opening_chat") or {}
+    obsession = metrics.get("first_obsession") or {}
+    hidden = metrics.get("hidden_companion") or {}
+    rising = metrics.get("rising_shift") or {}
+    seasons = metrics.get("seasons") or []
+    reunion = metrics.get("reunion") or {}
+    mixtape = metrics.get("mixtape_top10") or []
+
+    top_app_1 = top_apps[0]["label"] if top_apps else "AI"
+    top_app_2 = top_apps[1]["label"] if len(top_apps) > 1 else "Multi-AI"
+    top_topics_clean = (
+        editorial.get("top_topics")
+        or [p["name"] for p in top_projects[:5]]
+        or [k["word"] for k in top_keywords[:5]]
+        or ["AI 探索"]
+    )
+
+    # Top 3 Hanging Torn Notes (Kugou Top3 Post-its!)
+    hang_items = []
+    if len(top_apps) >= 3:
+        hang_items = [
+            (top_apps[2]["label"], f"{round(top_apps[2]['share']*100)}%", "TOP3", "#D4FF00", -7),
+            (top_apps[0]["label"], f"{round(top_apps[0]['share']*100)}%", "TOP1", "#00E5FF", -4),
+            (top_apps[1]["label"], f"{round(top_apps[1]['share']*100)}%", "TOP2", "#FFD600", 6),
+        ]
+    else:
+        for i, tp in enumerate(top_topics_clean[:3]):
+            cols = ["#00E5FF", "#FFD600", "#D4FF00"]
+            hang_items.append((tp, f"#{i+1}", f"TOP{i+1}", cols[i % 3], (-5, 5, -7)[i % 3]))
+
+    hanging_notes_html = "".join(
+        f'''<div class="hang-note" style="--note-bg:{col};--note-rot:{rot}deg;--delay:{i*0.35}s">
+          <span class="note-rank">{rank}</span>
+          <strong>{esc(name[:14])}</strong>
+          <em>{esc(val)}</em>
+        </div>'''
+        for i, (name, val, rank, col, rot) in enumerate(hang_items)
+    )
+
+    # Top 5 Apps Equalizer Rows
     app_rows_html = []
     for idx, app in enumerate(top_apps[:5]):
         pct = round(app["share"] * 100, 1)
@@ -332,74 +470,135 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             f'''<div class="rank-row">
               <div class="rank-num" style="color:{color}">0{idx + 1}</div>
               <div class="rank-body">
-                <div class="rank-top">
-                  <span class="rank-name">{esc(app["label"])}</span>
-                  <span class="rank-val">{fmt_num(app["messages"])} 条 · {pct}%</span>
-                </div>
+                <div class="rank-top"><span class="rank-name">{esc(app["label"])}</span><span class="rank-val">{fmt_num(app["messages"])} 条 · {pct}%</span></div>
                 <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:{bar_w}%;background:{color}"></div></div>
-                <div class="rank-sub">{app["sessions"]} 段对话</div>
               </div>
             </div>'''
         )
-    if not app_rows_html:
-        app_rows_html.append('<div class="empty-note">暂未扫描到 AI 对话记录</div>')
 
     model_pills_html = "".join(
         f'<span class="model-pill"><strong>#{i+1}</strong> {esc(m["model"])} <em>{round(m["share"]*100)}%</em></span>'
         for i, m in enumerate(top_models[:6])
     )
 
-    # Late night list
-    late_cards_html = []
-    for lm in clock["late_night_moments"][:3]:
-        late_cards_html.append(
-            f'''<div class="late-item">
-              <div class="late-time">{esc(lm["time"])}</div>
-              <div class="late-info">
-                <div class="late-meta">{esc(lm["date"])} · {esc(lm["app"])}{(" · " + esc(lm["project"])) if lm["project"] else ""}</div>
-                <div class="late-snippet">「{esc(lm["snippet"][:78])}」</div>
-              </div>
-            </div>'''
-        )
-    if not late_cards_html:
-        late_cards_html.append('<div class="late-item"><div class="late-time">Zzz</div><div class="late-info"><div class="late-snippet">这一年凌晨 00:00–05:30 几乎都在乖乖睡觉，作息健康击败 95% 熬夜玩家！</div></div></div>')
-
-    # Catchphrases + Keywords wall
-    cp_html = []
-    for i, c in enumerate(top_catchphrases[:6]):
-        size = "lg" if i < 2 else "md"
-        cp_html.append(f'<div class="sticker-chip {size}">「{esc(c["phrase"])}」<span>×{c["count"]}</span></div>')
-    if not cp_html:
-        cp_html.append('<div class="sticker-chip md">「直击重点 · 惜字如金」</div>')
-
-    kw_html = "".join(
-        f'<span class="kw-tag" style="--i:{i}">{esc(k["word"])}<small>{k["count"]}</small></span>'
-        for i, k in enumerate(top_keywords[:14])
+    # 3D Floating Circular Badges (for Numbers Slide — Kugou Page 2 homage!)
+    badge_seeds = [a["label"] for a in top_apps[:4]] + [t[:8] for t in top_topics_clean[:4]]
+    if not badge_seeds:
+        badge_seeds = ["AI", "2026", "CODE", "IDEAS"]
+    float_badges_html = "".join(
+        f'<div class="coin-badge" style="--c:{APP_BAR_COLORS[i % len(APP_BAR_COLORS)]};--d:{i * 0.45:.2f}s"><span>{esc(lbl[:8])}</span></div>'
+        for i, lbl in enumerate(badge_seeds[:8])
     )
 
-    # Monthly trend mini-bars for overview & Month jump nav
+    # 01–12 Month Echo Horizontal Bars (Kugou Page 9 homage — clicking jumps straight to that month's Spotify chapter!)
     max_m_msgs = max((m["total_messages"] for m in months), default=1) or 1
     month_nav_links = []
-    month_spark_bars = []
+    month_echo_rows = []
     for m in months:
         mk = m["key"]
         active_cls = "active-m" if m["active"] else "empty-m"
         peak_cls = " is-peak" if m["month"] == peak_m["month"] and m["active"] else ""
-        month_nav_links.append(
-            f'<a href="#month-{mk}" class="m-nav-pill {active_cls}{peak_cls}" data-jump-slide="month-{mk}">{mk}</a>'
-        )
-        bar_h = max(8, round((m["total_messages"] / max_m_msgs) * 100)) if m["active"] else 4
-        th = MONTH_THEMES[m["month"] - 1]
-        bar_col = th["bg"] if m["active"] else "#2C2C2C"
-        if m["month"] == 12 and m["active"]:
-            bar_col = "#1ED760"
-        month_spark_bars.append(
-            f'<a href="#month-{mk}" class="spark-col" title="{mk}月 · {m["total_messages"]} 条消息" data-jump-slide="month-{mk}">'
-            f'<div class="spark-track"><div class="spark-fill" style="height:{bar_h}%;background:{bar_col}"></div></div>'
-            f'<span class="spark-lbl">{mk}月</span></a>'
+        month_nav_links.append(f'<a href="#month-{mk}" class="m-nav-pill {active_cls}{peak_cls}" data-jump-slide="month-{mk}">{mk}</a>')
+
+        if m["active"]:
+            w_pct = max(16, round((m["total_messages"] / max_m_msgs) * 100))
+            champ = m["top_apps"][0]["label"] if m["top_apps"] else "AI"
+            med = m_ed_map.get(mk) or {}
+            short_topic = (med.get("topics") or [champ])[0][:14]
+            bar_col = MONTH_THEMES[m["month"] - 1]["bg"]
+            if m["month"] == 12:
+                bar_col = "#1ED760"
+            month_echo_rows.append(
+                f'''<a href="#month-{mk}" class="echo-row active-echo" data-jump-slide="month-{mk}">
+                  <div class="echo-bar" style="width:{w_pct}%;--eb:{bar_col}">
+                    <span class="echo-mk">{mk}月</span>
+                    <span class="echo-cnt">{fmt_num(m["total_messages"])}</span>
+                    <span class="echo-dot" title="{esc(champ)}">{esc(champ[:2].upper())}</span>
+                  </div>
+                  <span class="echo-lbl">{esc(short_topic)}</span>
+                </a>'''
+            )
+        else:
+            month_echo_rows.append(
+                f'''<a href="#month-{mk}" class="echo-row empty-echo" data-jump-slide="month-{mk}">
+                  <div class="echo-bar empty-bar" style="width:14%">
+                    <span class="echo-mk">{mk}月</span>
+                  </div>
+                  <span class="echo-lbl muted-lbl">离线留白 · 待导入</span>
+                </a>'''
+            )
+
+    # Four Seasons Translucent Tape Cards (Kugou Page 7 homage!)
+    seasons_html = []
+    for s in seasons:
+        st = SEASON_STYLES.get(s["id"], SEASON_STYLES["winter"])
+        if s["active"]:
+            seasons_html.append(
+                f'''<div class="season-card" style="background:{st['grad']};border-color:{st['border']}">
+                  <div class="season-info">
+                    <div class="season-kicker" style="color:{st['accent']}">{esc(s["label_en"])}</div>
+                    <h3>{esc(s["label_cn"])}</h3>
+                    <div class="season-meta">主力 · <strong>{esc(s["top_app"] or "AI")}</strong></div>
+                    <div class="season-proj">焦点 · {esc(s["top_project"] or "多主题探索")}</div>
+                    <div class="season-stat">{fmt_num(s["messages"])} 条消息 · {s["sessions"]} 段对话</div>
+                  </div>
+                  <div class="season-tape-mini">
+                    {cassette_svg(s["label_en"][:1], s["top_app"] or s["label_cn"], f"{fmt_num(s['messages'])} MSGS", shell_color=st["shell"], accent=st["accent"], spin=False)}
+                  </div>
+                </div>'''
+            )
+        else:
+            seasons_html.append(
+                f'''<div class="season-card season-off">
+                  <div class="season-info">
+                    <div class="season-kicker">{esc(s["label_en"])}</div>
+                    <h3>{esc(s["label_cn"])}</h3>
+                    <div class="season-proj">本季无本地记录 · 可导入网页端补全</div>
+                  </div>
+                  <div class="season-off-pill">OFFLINE</div>
+                </div>'''
+            )
+
+    # Stacked Mixtape Spines (Kugou Page 23 homage!)
+    mixtape_html = []
+    for i, item in enumerate(mixtape[:8]):
+        col = APP_BAR_COLORS[i % len(APP_BAR_COLORS)]
+        offset = (i % 3 - 1) * 14
+        mixtape_html.append(
+            f'''<div class="spine-row" style="--sp-col:{col};transform:translateX({offset}px)">
+              <span class="spine-num">{item["rank"]:02d}</span>
+              <div class="spine-main">
+                <strong>{esc(item["title"])}</strong>
+                <span>{esc(item["date"])} · {esc(item["app"])}{(" · " + esc(item["project"])) if item["project"] else ""}</span>
+              </div>
+              <span class="spine-tag">{esc(item["tag"])}</span>
+              <span class="spine-cnt">{item["turns"]}轮</span>
+            </div>'''
         )
 
-    # 12 Month Editorial Chapters (Slides 7..18)
+    # Late night & Catchphrases
+    late_cards_html = [
+        f'''<div class="late-item">
+          <div class="late-time">{esc(lm["time"])}</div>
+          <div class="late-info">
+            <div class="late-meta">{esc(lm["date"])} · {esc(lm["app"])}{(" · " + esc(lm["project"])) if lm["project"] else ""}</div>
+            <div class="late-snippet">「{esc(lm["snippet"][:74])}」</div>
+          </div>
+        </div>'''
+        for lm in clock["late_night_moments"][:3]
+    ] or ['<div class="late-item"><div class="late-time">Zzz</div><div class="late-info"><div class="late-snippet">凌晨 00:00–05:30 几乎都在安稳睡觉，作息击败 95% 熬夜玩家！</div></div></div>']
+
+    cp_html = [
+        f'<div class="sticker-chip {"lg" if i < 2 else "md"}">「{esc(c["phrase"])}」<span>×{c["count"]}</span></div>'
+        for i, c in enumerate(top_catchphrases[:6])
+    ] or ['<div class="sticker-chip md">「直击重点 · 惜字如金」</div>']
+
+    kw_html = "".join(
+        f'<span class="kw-tag">{esc(k["word"])}<small>{k["count"]}</small></span>'
+        for k in top_keywords[:14]
+    )
+
+    # 12 Spotify Wrapped Color-Blocked Monthly Chapters
     month_sections_html: List[str] = []
     for m in months:
         mk = m["key"]
@@ -431,19 +630,14 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
                     <p class="month-summary">{esc(summary)}</p>
                     <div class="offline-box">
                       <div class="offline-icon">⏸</div>
-                      <div>
-                        <strong>本月未检测到本地 AI 聊天记录</strong>
-                        <p>{esc(highlight)}</p>
-                      </div>
+                      <div><strong>本月未检测到本地 AI 聊天记录</strong><p>{esc(highlight)}</p></div>
                     </div>
                   </div>
                 </section>'''
             )
             continue
 
-        # Stacked app share bar
-        stack_segs = []
-        app_legend = []
+        stack_segs, app_legend = [], []
         for ai, a in enumerate(m["top_apps"][:4]):
             pct = max(4, round(a["share"] * 100))
             col = APP_BAR_COLORS[ai % len(APP_BAR_COLORS)]
@@ -456,9 +650,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         if is_peak:
             delta_badge = '<span class="delta-badge peak-tag">★ PEAK MONTH 年度峰值</span>'
         elif mom is not None:
-            arrow = "▲" if mom >= 0 else "▼"
-            sign = "+" if mom > 0 else ""
-            delta_badge = f'<span class="delta-badge">{arrow} 环比 {sign}{mom}%</span>'
+            delta_badge = f'<span class="delta-badge">{"▲" if mom >= 0 else "▼"} 环比 {"+" if mom > 0 else ""}{mom}%</span>'
         else:
             delta_badge = '<span class="delta-badge">● 年度首活</span>'
 
@@ -478,77 +670,91 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
                       <div class="month-cn">{MONTH_NAMES_CN[idx]}月度章节</div>
                     </div>
                   </div>
-                  <div class="month-badges">
-                    {delta_badge}
-                    <span class="vibe-badge">{esc(vibe)}</span>
-                  </div>
+                  <div class="month-badges">{delta_badge}<span class="vibe-badge">{esc(vibe)}</span></div>
                 </div>
-
                 <h2 class="month-headline">{esc(headline)}</h2>
                 <p class="month-summary">{esc(summary)}</p>
-
                 <div class="month-kpi-grid">
                   <div class="mkpi"><span>对话段数</span><strong>{fmt_num(m["sessions"])}</strong></div>
                   <div class="mkpi"><span>消息总数</span><strong>{fmt_num(m["total_messages"])}</strong></div>
                   <div class="mkpi"><span>活跃天数</span><strong>{m["active_days"]}<small>天</small></strong></div>
                   <div class="mkpi"><span>文字体量</span><strong>{fmt_chars_cn(m["total_chars"])}</strong></div>
                 </div>
-
                 <div class="month-split-box">
-                  <div class="split-head">
-                    <span>本月 AI 阵营分布</span>
-                    <span>主力模型 · <strong>{esc(top_model_str)}</strong></span>
-                  </div>
+                  <div class="split-head"><span>本月 AI 阵营分布</span><span>主力模型 · <strong>{esc(top_model_str)}</strong></span></div>
                   <div class="stack-bar">{"".join(stack_segs)}</div>
                   <div class="legend-row">{"".join(app_legend)}</div>
                 </div>
-
                 <div class="month-bottom-grid">
-                  <div class="month-topics-box">
-                    <div class="box-kicker">TOP 关注焦点</div>
-                    <div class="topic-pills">{topic_pills}</div>
-                  </div>
-                  <div class="month-highlight-box">
-                    <div class="box-kicker">✦ 本月高光时刻</div>
-                    <p>{esc(highlight)}</p>
-                  </div>
+                  <div class="month-topics-box"><div class="box-kicker">TOP 关注焦点</div><div class="topic-pills">{topic_pills}</div></div>
+                  <div class="month-highlight-box"><div class="box-kicker">✦ 本月高光时刻</div><p>{esc(highlight)}</p></div>
                 </div>
               </div>
             </section>'''
         )
 
-    # Personality 4 Axes HTML
-    axes_html = []
-    for ax in pers["axes"]:
-        axes_html.append(
-            f'''<div class="axis-row">
-              <div class="axis-code">{esc(ax["code"])}</div>
-              <div class="axis-body">
-                <div class="axis-top"><strong>{esc(ax["label"])}</strong><span>{esc(ax["metric"])}</span></div>
-                <div class="axis-bar"><div class="axis-fill" style="width:{max(12, ax['pct'])}%"></div></div>
-              </div>
-            </div>'''
-        )
+    # Personality 4 Axes
+    axes_html = "".join(
+        f'''<div class="axis-row">
+          <div class="axis-code">{esc(ax["code"])}</div>
+          <div class="axis-body">
+            <div class="axis-top"><strong>{esc(ax["label"])}</strong><span>{esc(ax["metric"])}</span></div>
+            <div class="axis-bar"><div class="axis-fill" style="width:{max(12, ax['pct'])}%"></div></div>
+          </div>
+        </div>'''
+        for ax in pers["axes"]
+    )
 
-    # Final Spotify Share Poster Summary Lists
+    # Final Poster Summary Lists
     poster_apps = "".join(
         f'<li><span>0{i+1}</span><strong>{esc(a["label"])}</strong><em>{round(a["share"]*100)}%</em></li>'
         for i, a in enumerate(top_apps[:5])
     ) or '<li><span>01</span><strong>AI Partner</strong><em>100%</em></li>'
-
-    poster_topics_src = (
-        editorial.get("top_topics")
-        or [p["name"] for p in top_projects[:5]]
-        or [k["word"] for k in top_keywords[:5]]
-        or ["AI Exploration"]
-    )
     poster_topics = "".join(
         f'<li><span>0{i+1}</span><strong>{esc(tp)}</strong></li>'
-        for i, tp in enumerate(poster_topics_src[:5])
+        for i, tp in enumerate(top_topics_clean[:5])
+    )
+
+    # Side A / Side B Opening Cassette Data
+    op_date_line = f"{opening.get('date', year)} {opening.get('time', '')} · 你的第一句提问从这里开始" if opening.get("date") else f"{year}，你的 AI 档案从这里启幕"
+    op_title = opening.get("title") or opening.get("project") or (opening.get("snippet", "")[:22] if opening.get("snippet") else "年度开场第一问")
+    op_app = opening.get("app") or top_app_1
+    op_snippet = opening.get("snippet") or "与 AI 的第一次深度碰撞"
+
+    obs_name = obsession.get("name") or top_topics_clean[0]
+    obs_meta = (
+        f"{obsession.get('first_date', '')} 初次相遇 · 在 {obsession.get('days', 1)} 个日子里来回碰撞 {obsession.get('messages', 0)} 次"
+        if obsession.get("first_date")
+        else f"今年最让你反复回头的方向：{obs_name}"
+    )
+
+    # Rising shift B-Side text
+    rising_title = rising.get("name") or top_app_1
+    rising_copy = (
+        f"从 {rising['early_span']} 的 {rising['early_pct']}% 飙升至 {rising['late_span']} 的 {rising['late_pct']}%，越到后面越离不开它"
+        if rising.get("name")
+        else f"{top_app_1} 全年稳坐头把交椅，扛下 {round((top_apps[0]['share'] if top_apps else 1)*100)}% 对话火力"
+    )
+
+    # Hidden companion B-Side text
+    hid_name = hidden.get("name") or top_app_2
+    hid_copy = (
+        f"TA 虽然从未成为任何单月的冠军，却悄悄陪你走过了 {hidden['months']} 个月、{hidden['days']} 个活跃日（{hidden['messages']} 条消息）"
+        if hidden.get("name")
+        else "你对主力阵营极其专一，每一次切换都目标明确"
+    )
+
+    # Reunion B-Side text
+    reun_name = reunion.get("name") or (top_projects[0]["name"] if top_projects else top_topics_clean[0])
+    reun_copy = (
+        f"隔了整整 {reunion['gap_days']} 天，你在 {reunion['return_date']} 又主动捡起了「{reun_name}」，好的想法永远不会真正过期。"
+        if reunion.get("gap_days")
+        else f"你和「{reun_name}」保持着极高粘性，灵感从未断档。"
     )
 
     heatmap_svg = render_heatmap_svg(metrics)
     hourly_bars = render_hourly_bars_html(clock["hourly"], clock["peak_hour"])
+    cal_html = render_busiest_calendar_html(bday)
     subagent_note = f' · 调遣过 <strong>{t["subagent_sessions"]}</strong> 次 AI 子代理' if t.get("subagent_sessions", 0) > 0 else ""
 
     return f'''<!DOCTYPE html>
@@ -559,438 +765,662 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
 <title>{esc(year)} AI WRAPPED · {esc(uname)}</title>
 <style>
   :root {{
-    --obsidian: #0E0E0E;
-    --surface: #181818;
+    --obsidian: #08090C;
+    --surface: #14161B;
+    --deep-blue: #0B2545;
     --green: #1ED760;
+    --cyan: #00E5FF;
     --magenta: #FF2E93;
     --orange: #FF5722;
     --lime: #D4FF00;
-    --cyan: #00E5FF;
     --yellow: #FFD600;
     --violet: #9D4EDD;
-    --font-display: "Arial Black", "Impact", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-    --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-display: "Arial Black", "Impact", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
     --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html {{ scroll-behavior: smooth; background: var(--obsidian); color: #fff; font-family: var(--font-sans); }}
   body {{ background: var(--obsidian); color: #fff; overflow-x: hidden; -webkit-font-smoothing: antialiased; }}
 
-  /* Top Floating Navigation Bar (Scroll Mode) */
+  /* ==================== INTRO THEATER (Kugou 2026 Recording -> Physics Drop!) ==================== */
+  .intro-theater {{
+    position: fixed; inset: 0; z-index: 500;
+    background: radial-gradient(circle at 50% 0%, rgba(0,229,255,0.22), transparent 44%),
+                radial-gradient(circle at 50% 100%, rgba(30,215,96,0.18), transparent 45%), #050608;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    overflow: hidden; transition: opacity 0.55s ease, visibility 0.55s ease;
+  }}
+  .intro-theater.hidden {{ opacity: 0; visibility: hidden; pointer-events: none; }}
+  .intro-skip {{
+    position: absolute; top: 18px; right: 20px; z-index: 10;
+    background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.85); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 7px 15px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }}
+  .intro-skip:hover {{ background: #fff; color: #08090C; }}
+  .intro-loader {{
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+  }}
+  .intro-loader.done {{ opacity: 0; transform: scale(0.85); pointer-events: none; position: absolute; }}
+  .dual-reels {{ display: flex; gap: 28px; align-items: center; }}
+  .spin-reel {{
+    width: 68px; height: 68px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.16);
+    background: radial-gradient(circle, #1ED760 0 11px, #111 11px 18px, #242830 18px 100%);
+    position: relative; animation: spinFast 0.9s linear infinite;
+    box-shadow: 0 0 28px rgba(0,229,255,0.25);
+  }}
+  .spin-reel::before, .spin-reel::after {{
+    content: ""; position: absolute; left: 50%; top: 50%; width: 46px; height: 4px;
+    background: rgba(255,255,255,0.55); transform: translate(-50%, -50%);
+  }}
+  .spin-reel::after {{ transform: translate(-50%, -50%) rotate(90deg); }}
+  @keyframes spinFast {{ to {{ transform: rotate(360deg); }} }}
+  .intro-rec-text {{
+    font-size: 18px; font-weight: 900; letter-spacing: 0.06em; color: #fff;
+    display: flex; align-items: baseline; gap: 8px;
+  }}
+  .intro-pct {{
+    font-family: var(--font-mono); font-size: 26px; color: var(--cyan); min-width: 64px; text-align: left;
+  }}
+  /* Phase 2: Physics Drop Stage */
+  .intro-stage {{
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 54px 20px 44px; opacity: 0; pointer-events: none;
+    transition: opacity 0.45s ease;
+  }}
+  .intro-stage.show {{ opacity: 1; pointer-events: auto; }}
+  .intro-head {{ text-align: center; z-index: 4; }}
+  .intro-head .big-yr {{ font-family: var(--font-display); font-size: clamp(60px, 12vw, 96px); line-height: 0.9; color: #fff; letter-spacing: -0.04em; }}
+  .intro-head .big-sub {{ font-family: var(--font-display); font-size: clamp(26px, 5vw, 44px); margin-top: 4px; }}
+  .intro-head .ab-tag {{ margin-top: 10px; font-size: 14px; font-weight: 800; color: var(--cyan); letter-spacing: 0.14em; }}
+  .drop-arena {{
+    position: relative; width: min(92vw, 540px); height: min(44vh, 360px);
+    display: flex; align-items: center; justify-content: center;
+  }}
+  .drop-item {{
+    position: absolute; opacity: 0;
+    transform: translateY(-480px) rotate(var(--r0, -25deg)) scale(0.92);
+  }}
+  .intro-stage.show .drop-item {{
+    animation: physDrop 0.95s cubic-bezier(0.22, 1.32, 0.36, 1) forwards;
+    animation-delay: var(--dd, 0s);
+  }}
+  @keyframes physDrop {{
+    0% {{ opacity: 0; transform: translate(var(--x, 0px), -480px) rotate(var(--r0, -24deg)) scale(0.92); }}
+    55% {{ opacity: 1; transform: translate(var(--x, 0px), calc(var(--y, 0px) + 18px)) rotate(calc(var(--r1, 0deg) + 4deg)) scale(1.02); }}
+    78% {{ opacity: 1; transform: translate(var(--x, 0px), calc(var(--y, 0px) - 9px)) rotate(calc(var(--r1, 0deg) - 2deg)) scale(0.99); }}
+    100% {{ opacity: 1; transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r1, 0deg)) scale(1); }}
+  }}
+  .drop-cassette-a {{ width: min(74vw, 320px); z-index: 4; filter: drop-shadow(0 18px 34px rgba(0,229,255,0.38)); }}
+  .drop-cassette-b {{ width: min(64vw, 270px); z-index: 2; filter: drop-shadow(0 16px 28px rgba(0,0,0,0.65)); }}
+  .drop-pin {{
+    width: 112px; height: 112px; border-radius: 50%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; font-weight: 900; padding: 10px;
+    box-shadow: inset -6px -8px 14px rgba(0,0,0,0.28), inset 5px 6px 12px rgba(255,255,255,0.45), 0 14px 28px rgba(0,0,0,0.45);
+  }}
+  .pin-cyan {{ background: radial-gradient(circle at 30% 28%, #67F3FF, #00B8D4); color: #071318; font-size: 13px; z-index: 3; }}
+  .pin-lime {{ background: radial-gradient(circle at 30% 28%, #EEFF66, #C8FF00); color: #0B0B0B; font-size: 12px; z-index: 1; }}
+  .pin-pink {{ background: radial-gradient(circle at 30% 28%, #FF77BC, #FF2E93); color: #0B0B0B; font-size: 12px; width: 92px; height: 92px; z-index: 5; }}
+  .intro-ctas {{
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; z-index: 6;
+    opacity: 0; transform: translateY(24px); transition: all 0.55s ease 0.75s;
+  }}
+  .intro-stage.show .intro-ctas {{ opacity: 1; transform: translateY(0); }}
+  .intro-btn-cyan {{
+    background: var(--cyan); color: #071318; border: 0; border-radius: 999px;
+    padding: 15px 34px; font-size: 16px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 10px 30px rgba(0,229,255,0.35);
+  }}
+  .intro-btn-white {{
+    background: #fff; color: #08090C; border: 0; border-radius: 999px;
+    padding: 15px 30px; font-size: 16px; font-weight: 900; cursor: pointer;
+  }}
+
+  /* ==================== TOP NAV BAR ==================== */
   .topbar {{
     position: sticky; top: 0; z-index: 90;
-    background: rgba(14,14,14,0.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    background: rgba(8,9,12,0.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     border-bottom: 1px solid rgba(255,255,255,0.10);
-    padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   }}
-  .brand-pill {{
-    display: inline-flex; align-items: center; gap: 8px; font-weight: 900; letter-spacing: 0.04em;
-    font-size: 13px; color: #fff; text-decoration: none;
-  }}
-  .brand-dot {{ width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }}
-  .mode-switch {{
-    display: inline-flex; background: #222; border-radius: 999px; padding: 3px; gap: 3px;
-  }}
-  .mode-btn {{
-    border: 0; background: transparent; color: rgba(255,255,255,0.72); font-size: 12px; font-weight: 700;
-    padding: 6px 13px; border-radius: 999px; cursor: pointer; transition: all 0.18s ease;
-  }}
-  .mode-btn.active {{ background: var(--green); color: #0b0b0b; }}
-  .mode-btn:hover:not(.active) {{ color: #fff; }}
-  .month-nav {{
-    display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%; scrollbar-width: none;
-  }}
+  .brand-pill {{ display: inline-flex; align-items: center; gap: 8px; font-weight: 900; font-size: 13px; color: #fff; text-decoration: none; }}
+  .brand-dot {{ width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }}
+  .month-nav {{ display: flex; align-items: center; gap: 4px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }}
   .month-nav::-webkit-scrollbar {{ display: none; }}
   .m-nav-pill {{
     text-decoration: none; font-size: 11px; font-weight: 800; font-family: var(--font-mono);
     padding: 5px 8px; border-radius: 999px; transition: transform 0.15s, background 0.15s;
   }}
   .m-nav-pill.active-m {{ background: rgba(255,255,255,0.11); color: #fff; }}
-  .m-nav-pill.active-m:hover {{ background: var(--green); color: #0b0b0b; transform: translateY(-1px); }}
-  .m-nav-pill.is-peak {{ background: var(--yellow); color: #0b0b0b; }}
-  .m-nav-pill.empty-m {{ background: transparent; color: rgba(255,255,255,0.3); border: 1px dashed rgba(255,255,255,0.18); }}
+  .m-nav-pill.active-m:hover {{ background: var(--green); color: #0B0B0B; }}
+  .m-nav-pill.is-peak {{ background: var(--yellow); color: #0B0B0B; }}
+  .m-nav-pill.empty-m {{ color: rgba(255,255,255,0.28); border: 1px dashed rgba(255,255,255,0.16); }}
+  .nav-actions {{ display: flex; align-items: center; gap: 6px; }}
+  .mode-switch {{ display: inline-flex; background: #1D2028; border-radius: 999px; padding: 3px; gap: 3px; }}
+  .mode-btn {{
+    border: 0; background: transparent; color: rgba(255,255,255,0.72); font-size: 12px; font-weight: 800;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  }}
+  .mode-btn.active {{ background: var(--green); color: #0B0B0B; }}
+  .replay-btn {{
+    border: 1px solid rgba(255,255,255,0.2); background: transparent; color: rgba(255,255,255,0.8);
+    border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 800; cursor: pointer;
+  }}
+  .replay-btn:hover {{ border-color: var(--cyan); color: var(--cyan); }}
 
-  /* Main Container & Slides */
+  /* ==================== DECK & SHARED SLIDE STYLES ==================== */
   .deck {{ max-width: 980px; margin: 0 auto; padding: 24px 16px 88px; display: flex; flex-direction: column; gap: 28px; }}
   .slide {{
     position: relative; overflow: hidden; border-radius: 28px;
-    padding: 44px 40px; min-height: 520px; display: flex; flex-direction: column; justify-content: center;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    padding: 42px 38px; min-height: 540px; display: flex; flex-direction: column; justify-content: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.48);
   }}
   .slide-inner {{ position: relative; z-index: 2; width: 100%; }}
   .bg-motif {{ position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }}
-
   .kicker {{
-    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 900;
-    letter-spacing: 0.14em; text-transform: uppercase; padding: 6px 14px; border-radius: 999px;
-    margin-bottom: 18px;
+    display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 900;
+    letter-spacing: 0.14em; text-transform: uppercase; padding: 6px 14px; border-radius: 999px; margin-bottom: 16px;
   }}
-  .display-title {{
-    font-family: var(--font-display); font-weight: 900; line-height: 0.96; letter-spacing: -0.03em;
+  .section-h2 {{ font-family: var(--font-display); font-size: clamp(30px, 5vw, 48px); line-height: 1.06; letter-spacing: -0.03em; margin-bottom: 10px; }}
+  .section-lead {{ font-size: 15.5px; color: rgba(255,255,255,0.75); margin-bottom: 22px; line-height: 1.55; }}
+  .box-kicker {{ font-size: 11px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.72; margin-bottom: 10px; }}
+
+  /* Vinyl grooves texture */
+  .vinyl-bg {{
+    background:
+      repeating-radial-gradient(circle at 50% 52%, rgba(255,255,255,0.032) 0 1px, transparent 1px 22px),
+      radial-gradient(circle at 50% 0%, rgba(0,229,255,0.16), transparent 52%),
+      #090A0D;
+    border: 1px solid rgba(255,255,255,0.10);
+  }}
+  /* Torn-paper B-Side drawer inside a slide */
+  .bside-wrap {{ margin: 24px -38px -42px; position: relative; }}
+  .torn-edge {{ display: block; width: 100%; height: 22px; color: #0B2545; margin-bottom: -1px; }}
+  .bside-panel {{
+    background: linear-gradient(180deg, #0B2545 0%, #071930 100%);
+    padding: 24px 38px 32px; color: #fff;
+  }}
+  .bside-badge {{
+    display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: 0.12em;
+    background: rgba(0,229,255,0.18); color: var(--cyan); padding: 4px 11px; border-radius: 999px; margin-bottom: 10px;
   }}
 
-  /* Slide 1: Cover */
+  /* Cassette SVG + 3D Spin */
+  .cassette-svg {{ width: 100%; height: auto; display: block; }}
+  .reel-spin {{ animation: spinReel 7s linear infinite; }}
+  @keyframes spinReel {{ to {{ transform: rotate(360deg); }} }}
+
+  /* SLIDE 1: COVER */
   .slide-cover {{
-    background: #0D0D0D; border: 2px solid rgba(30,215,96,0.35); min-height: 600px;
+    background: radial-gradient(circle at 80% 20%, rgba(0,229,255,0.20), transparent 46%),
+                radial-gradient(circle at 12% 88%, rgba(30,215,96,0.16), transparent 46%), #0B0D11;
+    border: 2px solid rgba(30,215,96,0.34); min-height: 580px;
   }}
-  .cover-year {{
-    font-size: clamp(78px, 16vw, 152px); color: var(--green); line-height: 0.88;
-    font-family: var(--font-display); letter-spacing: -0.05em;
-  }}
-  .cover-wrapped {{
-    font-size: clamp(42px, 8.5vw, 84px); color: #fff; line-height: 0.95;
-    font-family: var(--font-display); letter-spacing: -0.03em; margin-top: 4px;
-  }}
-  .cover-sticker {{
-    display: inline-block; margin-top: 18px; background: var(--magenta); color: #0B0B0B;
-    font-weight: 900; font-size: 15px; padding: 8px 18px; border-radius: 999px; transform: rotate(-1.5deg);
-  }}
-  .cover-sub {{ margin-top: 22px; font-size: 19px; line-height: 1.55; color: rgba(255,255,255,0.86); max-width: 640px; font-weight: 600; }}
-  .cover-meta {{
-    margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px;
-  }}
-  .meta-chip {{
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
-    padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.9);
-  }}
-  .cover-cta-row {{ margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }}
-  .cta-primary {{
-    background: var(--green); color: #0B0B0B; border: 0; border-radius: 999px;
-    padding: 13px 26px; font-size: 15px; font-weight: 900; cursor: pointer; text-decoration: none;
-    transition: transform 0.15s ease;
-  }}
-  .cta-primary:hover {{ transform: scale(1.03); }}
-  .cta-ghost {{
-    background: transparent; color: #fff; border: 2px solid rgba(255,255,255,0.28); border-radius: 999px;
-    padding: 11px 22px; font-size: 14px; font-weight: 800; cursor: pointer; text-decoration: none;
-  }}
+  .cover-grid {{ display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 26px; align-items: center; }}
+  .cover-year {{ font-size: clamp(72px, 13vw, 132px); color: var(--green); line-height: 0.88; font-family: var(--font-display); letter-spacing: -0.05em; }}
+  .cover-wrapped {{ font-size: clamp(36px, 6.5vw, 66px); color: #fff; line-height: 0.96; font-family: var(--font-display); letter-spacing: -0.03em; margin-top: 4px; }}
+  .cover-sticker {{ display: inline-block; margin-top: 14px; background: var(--magenta); color: #0B0B0B; font-weight: 900; font-size: 14px; padding: 7px 16px; border-radius: 999px; transform: rotate(-1.5deg); }}
+  .cover-sub {{ margin-top: 18px; font-size: 16.5px; line-height: 1.6; color: rgba(255,255,255,0.85); font-weight: 600; }}
+  .cover-meta {{ margin-top: 20px; display: flex; flex-wrap: wrap; gap: 8px; }}
+  .meta-chip {{ background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }}
+  .cover-cta-row {{ margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }}
+  .cta-primary {{ background: var(--cyan); color: #061319; border: 0; border-radius: 999px; padding: 12px 24px; font-size: 14px; font-weight: 900; cursor: pointer; text-decoration: none; }}
+  .cta-ghost {{ background: transparent; color: #fff; border: 2px solid rgba(255,255,255,0.26); border-radius: 999px; padding: 10px 20px; font-size: 13.5px; font-weight: 800; cursor: pointer; text-decoration: none; }}
+  .cover-tapes {{ position: relative; min-height: 290px; display: flex; align-items: center; justify-content: center; }}
+  .cover-tape-a {{ width: 94%; transform: rotate(-6deg); filter: drop-shadow(0 18px 34px rgba(0,229,255,0.32)); position: relative; z-index: 2; }}
+  .cover-tape-b {{ width: 76%; position: absolute; right: -8px; bottom: -22px; transform: rotate(7deg); opacity: 0.88; z-index: 1; }}
 
-  /* Slide 2: Big Numbers (Cyber Lime) */
-  .slide-numbers {{ background: var(--lime); color: #0B0B0B; }}
-  .slide-numbers .kicker {{ background: #0B0B0B; color: var(--lime); }}
-  .big-hero-stat {{
-    font-family: var(--font-display); font-size: clamp(56px, 11vw, 112px); line-height: 0.94;
-    letter-spacing: -0.04em; margin: 4px 0 12px;
+  /* SLIDE 2: 3D SIDE A / SIDE B FLIP CASSETTE */
+  .slide-opening {{ text-align: center; }}
+  .opening-head {{ font-family: var(--font-display); font-size: clamp(32px, 5.5vw, 52px); line-height: 1.05; }}
+  .opening-head span {{ color: var(--yellow); }}
+  .opening-date {{ margin-top: 8px; font-size: 15px; color: rgba(255,255,255,0.75); font-weight: 700; }}
+  .flip-scene {{ perspective: 1200px; max-width: 470px; margin: 26px auto 18px; cursor: pointer; }}
+  .flip-card {{ position: relative; width: 100%; transform-style: preserve-3d; transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1); }}
+  .flip-card.flipped {{ transform: rotateY(180deg); }}
+  .flip-face {{ backface-visibility: hidden; -webkit-backface-visibility: hidden; }}
+  .flip-back {{ position: absolute; inset: 0; transform: rotateY(180deg); }}
+  .opening-quote {{ font-size: 19px; font-weight: 900; max-width: 640px; margin: 0 auto; line-height: 1.45; }}
+  .opening-sub {{ margin-top: 8px; font-size: 13.5px; color: rgba(255,255,255,0.68); font-weight: 700; }}
+  .flip-btn {{
+    margin-top: 18px; background: rgba(255,214,0,0.16); border: 1.5px solid var(--yellow); color: var(--yellow);
+    border-radius: 999px; padding: 9px 22px; font-size: 13px; font-weight: 900; cursor: pointer;
   }}
-  .num-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }}
-  .num-card {{
-    background: rgba(11,11,11,0.09); border-radius: 18px; padding: 18px 16px;
-  }}
-  .num-card span {{ display: block; font-size: 12px; font-weight: 800; opacity: 0.72; text-transform: uppercase; }}
-  .num-card strong {{ display: block; font-size: 30px; font-weight: 900; margin-top: 6px; font-family: var(--font-display); letter-spacing: -0.02em; }}
-  .spark-wrap {{ margin-top: 26px; background: #0B0B0B; color: #fff; border-radius: 20px; padding: 18px 18px 14px; }}
-  .spark-title {{ font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: rgba(255,255,255,0.68); margin-bottom: 12px; display: flex; justify-content: space-between; }}
-  .spark-chart {{ display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; align-items: end; height: 96px; }}
-  .spark-col {{ display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; height: 100%; }}
-  .spark-track {{ flex: 1; width: 100%; display: flex; align-items: flex-end; }}
-  .spark-fill {{ width: 100%; border-radius: 6px 6px 2px 2px; transition: transform 0.15s; }}
-  .spark-col:hover .spark-fill {{ transform: scaleY(1.06); }}
-  .spark-lbl {{ font-size: 10px; font-weight: 800; color: rgba(255,255,255,0.68); }}
+  .flip-btn:hover {{ background: var(--yellow); color: #0B0B0B; }}
 
-  /* Slide 3: Top Apps & Models */
-  .slide-apps {{ background: #141414; border: 1px solid rgba(255,255,255,0.10); }}
-  .slide-apps .kicker {{ background: var(--green); color: #0B0B0B; }}
-  .section-h2 {{ font-family: var(--font-display); font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.03em; margin-bottom: 10px; }}
-  .section-lead {{ font-size: 16px; color: rgba(255,255,255,0.74); margin-bottom: 26px; line-height: 1.55; }}
-  .rank-list {{ display: flex; flex-direction: column; gap: 16px; }}
-  .rank-row {{ display: flex; align-items: center; gap: 18px; }}
-  .rank-num {{ font-family: var(--font-display); font-size: 38px; line-height: 1; width: 58px; flex-shrink: 0; }}
-  .rank-body {{ flex: 1; min-width: 0; }}
-  .rank-top {{ display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 7px; }}
-  .rank-name {{ font-size: 20px; font-weight: 900; }}
-  .rank-val {{ font-size: 13px; font-weight: 800; font-family: var(--font-mono); color: rgba(255,255,255,0.82); }}
-  .rank-bar-bg {{ height: 12px; background: rgba(255,255,255,0.09); border-radius: 999px; overflow: hidden; }}
+  /* SLIDE 3: LEDGER BIG NUMBERS + 3D COINS + TORN B-SIDE */
+  .slide-numbers {{ background: #0A0B0E; border: 1px solid rgba(255,255,255,0.10); }}
+  .coin-wall {{ display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 24px; }}
+  .coin-badge {{
+    width: 68px; height: 68px; border-radius: 50%; background: var(--c); color: #08090C;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 11px; font-weight: 900; padding: 6px;
+    box-shadow: 0 6px 0 rgba(255,255,255,0.16), 0 12px 24px rgba(0,0,0,0.5);
+    animation: coinFloat 3.6s ease-in-out infinite; animation-delay: var(--d);
+  }}
+  @keyframes coinFloat {{
+    0%, 100% {{ transform: translateY(0) rotateY(0deg); }}
+    50% {{ transform: translateY(-7px) rotateY(22deg); }}
+  }}
+  .ledger-grid {{
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+    padding: 18px 0;
+    background-image: repeating-linear-gradient(to bottom, rgba(255,214,0,0.14) 0 1px, transparent 1px 22px);
+    border-top: 1px solid rgba(255,214,0,0.28); border-bottom: 1px solid rgba(255,214,0,0.28);
+  }}
+  .ledger-item span {{ display: block; font-size: 12px; font-weight: 800; color: rgba(255,255,255,0.72); }}
+  .ledger-item strong {{ display: block; font-family: var(--font-display); font-size: clamp(30px, 4.6vw, 46px); color: var(--yellow); line-height: 1.1; margin-top: 4px; }}
+  .ledger-item strong small {{ font-size: 16px; color: #fff; margin-left: 3px; }}
+  .pct-trio {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 10px; }}
+  .pct-big {{ font-family: var(--font-display); font-size: clamp(32px, 5vw, 48px); color: #fff; line-height: 1; }}
+  .pct-lbl {{ font-size: 13px; color: rgba(255,255,255,0.72); font-weight: 700; margin-top: 6px; }}
+
+  /* SLIDE 4: HANGING TORN NOTES + TOP5 SQUAD + RISING B-SIDE */
+  .slide-apps {{ background: #0C0E13; border: 1px solid rgba(255,255,255,0.10); }}
+  .hang-stage {{
+    position: relative; display: flex; justify-content: center; gap: 18px; flex-wrap: wrap;
+    padding: 20px 0 26px; margin-bottom: 12px;
+    border-top: 2px solid rgba(212,255,0,0.35);
+  }}
+  .hang-note {{
+    background: var(--note-bg); color: #0B0B0B; min-width: 150px; padding: 18px 20px;
+    transform: rotate(var(--note-rot)); position: relative;
+    clip-path: polygon(0 4%, 14% 0, 29% 5%, 45% 0, 62% 4%, 79% 0, 94% 5%, 100% 1%, 99% 96%, 85% 100%, 69% 96%, 52% 100%, 34% 96%, 18% 100%, 2% 96%);
+    box-shadow: 0 14px 30px rgba(0,0,0,0.45);
+    animation: sway 4.5s ease-in-out infinite; animation-delay: var(--delay);
+  }}
+  @keyframes sway {{
+    0%, 100% {{ transform: rotate(var(--note-rot)); }}
+    50% {{ transform: rotate(calc(var(--note-rot) + 2.5deg)); }}
+  }}
+  .note-rank {{ display: block; font-family: var(--font-display); font-size: 26px; opacity: 0.28; line-height: 1; }}
+  .hang-note strong {{ display: block; font-size: 19px; font-weight: 900; margin-top: 4px; }}
+  .hang-note em {{ display: block; font-style: normal; font-family: var(--font-mono); font-size: 15px; font-weight: 900; margin-top: 4px; }}
+  .rank-list {{ display: flex; flex-direction: column; gap: 12px; }}
+  .rank-row {{ display: flex; align-items: center; gap: 14px; }}
+  .rank-num {{ font-family: var(--font-display); font-size: 28px; width: 46px; flex-shrink: 0; }}
+  .rank-body {{ flex: 1; }}
+  .rank-top {{ display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 15px; font-weight: 800; }}
+  .rank-val {{ font-family: var(--font-mono); font-size: 12.5px; color: rgba(255,255,255,0.76); }}
+  .rank-bar-bg {{ height: 10px; background: rgba(255,255,255,0.09); border-radius: 999px; overflow: hidden; }}
   .rank-bar-fill {{ height: 100%; border-radius: 999px; }}
-  .rank-sub {{ margin-top: 5px; font-size: 12px; color: rgba(255,255,255,0.52); font-weight: 600; }}
-  .model-strip {{ margin-top: 28px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.12); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
-  .model-pill {{
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
-    padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 700;
-  }}
+  .model-strip {{ margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+  .model-pill {{ background: rgba(255,255,255,0.08); padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }}
   .model-pill strong {{ color: var(--cyan); margin-right: 4px; }}
-  .model-pill em {{ font-style: normal; opacity: 0.65; margin-left: 4px; font-family: var(--font-mono); font-size: 12px; }}
+  .taped-card {{
+    display: inline-block; background: #EFECE3; color: #0B0B0B; padding: 14px 26px; border-radius: 4px;
+    font-family: var(--font-display); font-size: 24px; transform: rotate(-1.5deg); position: relative;
+    box-shadow: 0 10px 24px rgba(0,0,0,0.35); margin: 6px 0 10px;
+  }}
+  .taped-card::before, .taped-card::after {{
+    content: ""; position: absolute; width: 42px; height: 13px; background: rgba(226,204,158,0.85);
+    top: -6px;
+  }}
+  .taped-card::before {{ left: 12px; transform: rotate(-14deg); }}
+  .taped-card::after {{ right: 12px; transform: rotate(12deg); }}
 
-  /* Slide 4: Clock & 3AM Club (Ultraviolet + Magenta) */
-  .slide-clock {{ background: #1B0933; color: #fff; border: 1px solid rgba(255,46,147,0.35); }}
-  .slide-clock .kicker {{ background: var(--magenta); color: #0B0B0B; }}
-  .eq-chart {{ display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 120px; margin: 20px 0 22px; }}
+  /* SLIDE 5: 01–12 MONTH ECHO BARS + HIDDEN COMPANION B-SIDE */
+  .slide-echo {{ background: #090A0D; border: 1px solid rgba(255,255,255,0.10); }}
+  .echo-list {{ display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }}
+  .echo-row {{ display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }}
+  .echo-bar {{
+    height: 30px; min-width: 96px; border-radius: 5px; padding: 0 8px 0 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.08), var(--eb, #1ED760));
+    border: 1px solid rgba(255,255,255,0.22); transition: transform 0.16s;
+  }}
+  .echo-row:hover .echo-bar {{ transform: translateX(4px); }}
+  .empty-bar {{ background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.18); }}
+  .echo-mk {{ font-family: var(--font-mono); font-size: 11.5px; font-weight: 900; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.7); }}
+  .echo-cnt {{ font-family: var(--font-mono); font-size: 11px; font-weight: 800; color: #0B0B0B; background: rgba(255,255,255,0.82); padding: 1px 6px; border-radius: 999px; }}
+  .echo-dot {{
+    width: 24px; height: 24px; border-radius: 50%; background: #0B0B0B; color: #fff;
+    font-size: 9px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center;
+    border: 2px solid #fff; flex-shrink: 0;
+  }}
+  .echo-lbl {{ font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .muted-lbl {{ color: rgba(255,255,255,0.36); font-weight: 600; }}
+  .hidden-row {{ display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }}
+  .enamel-pin {{
+    width: 82px; height: 82px; border-radius: 50%; background: radial-gradient(circle at 30% 28%, #67F3FF, #1E3A8A);
+    display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; text-align: center;
+    padding: 8px; box-shadow: inset 4px 5px 10px rgba(255,255,255,0.4), 0 10px 24px rgba(0,0,0,0.5); flex-shrink: 0;
+  }}
+
+  /* SLIDE 6: FOUR SEASONS CASSETTES */
+  .slide-seasons {{ background: #0A0B0E; border: 1px solid rgba(255,255,255,0.10); }}
+  .seasons-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }}
+  .season-card {{
+    border: 1.5px solid rgba(255,255,255,0.16); border-radius: 20px; padding: 18px 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }}
+  .season-off {{ background: rgba(255,255,255,0.03); border-style: dashed; opacity: 0.62; }}
+  .season-kicker {{ font-family: var(--font-mono); font-size: 11px; font-weight: 900; letter-spacing: 0.14em; }}
+  .season-info h3 {{ font-family: var(--font-display); font-size: 26px; margin: 2px 0 6px; }}
+  .season-meta, .season-proj {{ font-size: 13px; color: rgba(255,255,255,0.85); line-height: 1.45; }}
+  .season-stat {{ margin-top: 6px; font-family: var(--font-mono); font-size: 11.5px; color: rgba(255,255,255,0.65); }}
+  .season-tape-mini {{ width: 132px; flex-shrink: 0; }}
+  .season-off-pill {{ font-family: var(--font-mono); font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.08); }}
+
+  /* SLIDE 7: SPINNING VINYL CLOCK & 3AM CLUB */
+  .slide-clock {{ background: #120824; border: 1px solid rgba(255,46,147,0.34); }}
+  .clock-hero {{ display: grid; grid-template-columns: 200px 1fr; gap: 24px; align-items: center; margin-bottom: 18px; }}
+  .cd-disc {{
+    width: 184px; height: 184px; border-radius: 50%; margin: 0 auto; position: relative;
+    background: conic-gradient(from 0deg, #00E5FF, #9D4EDD, #FF2E93, #1ED760, #00E5FF);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 36px rgba(0,229,255,0.35);
+    animation: spinReel 14s linear infinite;
+  }}
+  .cd-inner {{
+    width: 120px; height: 120px; border-radius: 50%; background: #0B0D14;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 4px solid rgba(255,255,255,0.22);
+    animation: spinReel 14s linear infinite reverse;
+  }}
+  .cd-time-tape {{
+    background: #EFECE3; color: #0B0B0B; font-family: var(--font-display); font-size: 24px;
+    padding: 4px 12px; transform: rotate(-7deg); border-radius: 3px;
+  }}
+  .cd-sub {{ font-size: 10px; font-weight: 800; color: var(--cyan); margin-top: 6px; letter-spacing: 0.08em; }}
+  .eq-chart {{ display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 96px; margin: 14px 0 18px; }}
   .eq-col {{ display: flex; flex-direction: column; align-items: center; height: 100%; }}
   .eq-track {{ flex: 1; width: 100%; display: flex; align-items: flex-end; }}
-  .eq-bar {{ width: 100%; border-radius: 4px 4px 1px 1px; background: rgba(255,255,255,0.28); }}
+  .eq-bar {{ width: 100%; border-radius: 4px 4px 1px 1px; background: rgba(255,255,255,0.25); }}
   .eq-bar.night {{ background: var(--magenta); }}
-  .eq-bar.peak {{ background: var(--yellow); box-shadow: 0 0 14px rgba(255,214,0,0.6); }}
-  .eq-lbl {{ margin-top: 5px; font-size: 10px; font-family: var(--font-mono); color: rgba(255,255,255,0.62); height: 14px; }}
-  .clock-split {{ display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }}
-  .late-box, .bday-box {{ background: rgba(255,255,255,0.07); border-radius: 20px; padding: 18px 20px; }}
-  .box-kicker {{ font-size: 11px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.72; margin-bottom: 12px; }}
-  .late-item {{ display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.10); }}
+  .eq-bar.peak {{ background: var(--yellow); box-shadow: 0 0 12px rgba(255,214,0,0.65); }}
+  .eq-lbl {{ margin-top: 4px; font-size: 9.5px; font-family: var(--font-mono); color: rgba(255,255,255,0.6); height: 13px; }}
+  .late-box {{ background: rgba(255,255,255,0.07); border-radius: 18px; padding: 16px 18px; }}
+  .late-item {{ display: flex; gap: 14px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.09); }}
   .late-item:last-child {{ border-bottom: 0; padding-bottom: 0; }}
-  .late-time {{
-    font-family: var(--font-display); font-size: 22px; color: var(--yellow); min-width: 72px; line-height: 1.1;
+  .late-time {{ font-family: var(--font-display); font-size: 20px; color: var(--yellow); min-width: 66px; }}
+  .late-meta {{ font-size: 11.5px; color: rgba(255,255,255,0.65); font-weight: 700; }}
+  .late-snippet {{ font-size: 13.5px; line-height: 1.45; font-weight: 600; margin-top: 2px; }}
+
+  /* SLIDE 8: CALENDAR BUSIEST DAY + 365 HEATMAP + REUNION B-SIDE */
+  .slide-heat {{ background: #0A0B0E; border: 1px solid rgba(30,215,96,0.3); }}
+  .cal-split {{ display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: center; margin-bottom: 20px; }}
+  .cal-grid {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; background: #13151B; padding: 14px; border-radius: 18px; }}
+  .cal-cell {{
+    aspect-ratio: 1; border-radius: 10px; background: rgba(255,255,255,0.04);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: var(--font-mono); font-size: 12px; color: rgba(255,255,255,0.36); font-weight: 700;
   }}
-  .late-meta {{ font-size: 12px; color: rgba(255,255,255,0.68); font-weight: 700; margin-bottom: 3px; }}
-  .late-snippet {{ font-size: 14px; line-height: 1.45; color: #fff; font-weight: 600; }}
-  .bday-date {{ font-family: var(--font-display); font-size: 32px; color: var(--cyan); line-height: 1.05; }}
-  .bday-stat {{ font-size: 15px; font-weight: 800; margin: 8px 0 12px; color: #fff; }}
-  .bday-sub {{ font-size: 13px; color: rgba(255,255,255,0.75); line-height: 1.5; }}
+  .cal-cell.empty {{ background: transparent; }}
+  .cal-cell.focus {{
+    background: linear-gradient(135deg, #00E5FF, #1ED760); color: #061319;
+    box-shadow: 0 0 22px rgba(0,229,255,0.45); transform: scale(1.12); z-index: 2;
+  }}
+  .cal-cell.focus .cal-mon {{ font-size: 9px; font-weight: 900; }}
+  .cal-cell.focus strong {{ font-family: var(--font-display); font-size: 18px; line-height: 1; }}
+  .cal-cell.focus em {{ font-style: normal; font-size: 8px; font-weight: 900; }}
+  .bday-big-num {{ font-family: var(--font-display); font-size: 52px; color: var(--yellow); line-height: 1; margin: 8px 0; }}
+  .heatmap-scroll {{ background: #13151B; border-radius: 18px; padding: 16px; overflow-x: auto; }}
+  .heatmap-svg {{ width: 100%; min-width: 660px; height: auto; display: block; }}
 
-  /* Slide 5: 365-Day Heatmap & Streak */
-  .slide-heat {{ background: #121212; border: 1px solid rgba(30,215,96,0.3); }}
-  .slide-heat .kicker {{ background: var(--orange); color: #0B0B0B; }}
-  .streak-row {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 18px 0 22px; }}
-  .streak-card {{ background: #1D1D1D; border-radius: 18px; padding: 18px; border: 1px solid rgba(255,255,255,0.08); }}
-  .streak-card span {{ font-size: 12px; font-weight: 800; color: rgba(255,255,255,0.6); }}
-  .streak-card strong {{ display: block; font-family: var(--font-display); font-size: 32px; color: var(--green); margin-top: 6px; }}
-  .streak-card small {{ display: block; font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 4px; }}
-  .heatmap-scroll {{ background: #171717; border-radius: 20px; padding: 18px; overflow-x: auto; border: 1px solid rgba(255,255,255,0.08); }}
-  .heatmap-svg {{ width: 100%; min-width: 680px; height: auto; display: block; }}
-
-  /* Slide 6: Catchphrases & Keywords (Hot Magenta) */
+  /* SLIDE 9: CATCHPHRASES */
   .slide-words {{ background: var(--magenta); color: #0B0B0B; }}
   .slide-words .kicker {{ background: #0B0B0B; color: var(--yellow); }}
   .slide-words .section-lead {{ color: rgba(11,11,11,0.78); font-weight: 700; }}
-  .sticker-wall {{ display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 26px; }}
-  .sticker-chip {{
-    background: #0B0B0B; color: #fff; font-weight: 900; border-radius: 999px;
-    padding: 12px 22px; display: inline-flex; align-items: center; gap: 10px;
-    box-shadow: 0 8px 0 rgba(11,11,11,0.22);
-  }}
-  .sticker-chip.lg {{ font-size: 22px; background: var(--yellow); color: #0B0B0B; }}
-  .sticker-chip.md {{ font-size: 17px; }}
-  .sticker-chip span {{ font-family: var(--font-mono); font-size: 14px; opacity: 0.78; }}
-  .kw-cloud {{ display: flex; flex-wrap: wrap; gap: 8px; background: rgba(11,11,11,0.12); border-radius: 20px; padding: 18px; }}
-  .kw-tag {{
-    background: rgba(255,255,255,0.9); color: #0B0B0B; font-weight: 800; font-size: 14px;
-    padding: 7px 14px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px;
-  }}
+  .sticker-wall {{ display: flex; flex-wrap: wrap; gap: 11px; margin: 18px 0 22px; }}
+  .sticker-chip {{ background: #0B0B0B; color: #fff; font-weight: 900; border-radius: 999px; padding: 11px 20px; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 7px 0 rgba(11,11,11,0.22); }}
+  .sticker-chip.lg {{ font-size: 20px; background: var(--yellow); color: #0B0B0B; }}
+  .sticker-chip.md {{ font-size: 16px; }}
+  .sticker-chip span {{ font-family: var(--font-mono); font-size: 13px; opacity: 0.78; }}
+  .kw-cloud {{ display: flex; flex-wrap: wrap; gap: 8px; background: rgba(11,11,11,0.12); border-radius: 18px; padding: 16px; }}
+  .kw-tag {{ background: rgba(255,255,255,0.92); color: #0B0B0B; font-weight: 800; font-size: 13.5px; padding: 6px 13px; border-radius: 10px; display: inline-flex; align-items: center; gap: 5px; }}
   .kw-tag small {{ font-family: var(--font-mono); font-size: 11px; opacity: 0.55; }}
 
-  /* Monthly Chapter Banner Divider */
-  .chapters-divider {{
-    text-align: center; padding: 20px 10px 4px;
-  }}
-  .chapters-divider h3 {{
-    font-family: var(--font-display); font-size: clamp(24px, 4vw, 38px); letter-spacing: -0.02em;
-  }}
+  /* CHAPTER DIVIDER & 12 SPOTIFY MONTHLY CHAPTERS */
+  .chapters-divider {{ text-align: center; padding: 18px 10px 2px; }}
+  .chapters-divider h3 {{ font-family: var(--font-display); font-size: clamp(24px, 4vw, 38px); }}
   .chapters-divider p {{ color: rgba(255,255,255,0.62); font-size: 14px; margin-top: 6px; }}
-
-  /* Slides 7..18: 12 Month Editorial Chapters */
-  .month-slide {{
-    background: var(--m-bg, #181818); color: var(--m-fg, #fff);
-  }}
-  .month-empty {{
-    background: #161616; color: #fff; border: 2px dashed rgba(255,255,255,0.18); min-height: 360px;
-  }}
-  .month-head-row {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }}
+  .month-slide {{ background: var(--m-bg, #181818); color: var(--m-fg, #fff); }}
+  .month-empty {{ background: #14161B; color: #fff; border: 2px dashed rgba(255,255,255,0.18); min-height: 330px; }}
+  .month-head-row {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }}
   .month-stamp-wrap {{ display: flex; align-items: center; gap: 16px; }}
-  .month-big-num {{
-    font-family: var(--font-display); font-size: clamp(58px, 9vw, 92px); line-height: 0.85; letter-spacing: -0.05em;
-  }}
+  .month-big-num {{ font-family: var(--font-display); font-size: clamp(56px, 9vw, 88px); line-height: 0.85; letter-spacing: -0.05em; }}
   .muted-num {{ color: rgba(255,255,255,0.22); }}
   .month-en {{ font-family: var(--font-mono); font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: var(--m-muted, rgba(255,255,255,0.55)); }}
-  .month-cn {{ font-size: 20px; font-weight: 900; margin-top: 2px; }}
+  .month-cn {{ font-size: 19px; font-weight: 900; margin-top: 2px; }}
   .month-badges {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
-  .vibe-badge {{
-    background: var(--m-pill-bg, #fff); color: var(--m-pill-fg, #0B0B0B);
-    font-size: 12px; font-weight: 900; letter-spacing: 0.08em; padding: 7px 14px; border-radius: 999px;
-  }}
+  .vibe-badge {{ background: var(--m-pill-bg, #fff); color: var(--m-pill-fg, #0B0B0B); font-size: 11.5px; font-weight: 900; letter-spacing: 0.08em; padding: 6px 13px; border-radius: 999px; }}
   .offline-badge {{ background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.7); }}
-  .delta-badge {{
-    background: var(--m-card, rgba(255,255,255,0.12)); color: var(--m-fg, #fff);
-    font-size: 12px; font-weight: 900; padding: 7px 12px; border-radius: 999px;
-  }}
+  .delta-badge {{ background: var(--m-card, rgba(255,255,255,0.12)); color: var(--m-fg, #fff); font-size: 11.5px; font-weight: 900; padding: 6px 12px; border-radius: 999px; }}
   .peak-tag {{ background: #0B0B0B; color: #FFD600; }}
-  .month-headline {{
-    font-family: var(--font-display); font-size: clamp(26px, 4.4vw, 42px); line-height: 1.12;
-    letter-spacing: -0.02em; margin-bottom: 12px;
-  }}
-  .month-summary {{ font-size: 16px; line-height: 1.6; color: var(--m-muted, rgba(255,255,255,0.74)); max-width: 740px; font-weight: 600; }}
-  .month-kpi-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }}
-  .mkpi {{ background: var(--m-card); border-radius: 16px; padding: 14px 16px; }}
+  .month-headline {{ font-family: var(--font-display); font-size: clamp(24px, 4.2vw, 40px); line-height: 1.12; letter-spacing: -0.02em; margin-bottom: 10px; }}
+  .month-summary {{ font-size: 15.5px; line-height: 1.6; color: var(--m-muted, rgba(255,255,255,0.74)); max-width: 740px; font-weight: 600; }}
+  .month-kpi-grid {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }}
+  .mkpi {{ background: var(--m-card); border-radius: 16px; padding: 13px 15px; }}
   .mkpi span {{ display: block; font-size: 11px; font-weight: 800; color: var(--m-muted); }}
-  .mkpi strong {{ display: block; font-family: var(--font-display); font-size: 26px; margin-top: 4px; letter-spacing: -0.02em; }}
-  .mkpi strong small {{ font-size: 14px; font-weight: 800; margin-left: 2px; }}
-  .month-split-box {{ margin-top: 16px; background: var(--m-card); border-radius: 16px; padding: 14px 16px; }}
-  .split-head {{ display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }}
-  .stack-bar {{ height: 12px; border-radius: 999px; overflow: hidden; display: flex; gap: 3px; background: rgba(0,0,0,0.18); }}
+  .mkpi strong {{ display: block; font-family: var(--font-display); font-size: 25px; margin-top: 4px; }}
+  .mkpi strong small {{ font-size: 13px; font-weight: 800; margin-left: 2px; }}
+  .month-split-box {{ margin-top: 14px; background: var(--m-card); border-radius: 16px; padding: 13px 15px; }}
+  .split-head {{ display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; margin-bottom: 9px; gap: 8px; flex-wrap: wrap; }}
+  .stack-bar {{ height: 11px; border-radius: 999px; overflow: hidden; display: flex; gap: 3px; background: rgba(0,0,0,0.18); }}
   .stack-seg {{ height: 100%; border-radius: 999px; }}
-  .legend-row {{ display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; font-weight: 800; }}
+  .legend-row {{ display: flex; flex-wrap: wrap; gap: 11px; margin-top: 9px; font-size: 12px; font-weight: 800; }}
   .legend-chip {{ display: inline-flex; align-items: center; gap: 6px; }}
   .legend-chip i {{ width: 9px; height: 9px; border-radius: 50%; display: inline-block; }}
-  .month-bottom-grid {{ display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 12px; margin-top: 14px; }}
-  .month-topics-box, .month-highlight-box {{ background: var(--m-card); border-radius: 16px; padding: 16px; }}
-  .topic-pills {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-  .topic-pill {{
-    background: var(--m-pill-bg); color: var(--m-pill-fg); font-weight: 900; font-size: 13px;
-    padding: 7px 13px; border-radius: 10px;
-  }}
+  .month-bottom-grid {{ display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 12px; margin-top: 13px; }}
+  .month-topics-box, .month-highlight-box {{ background: var(--m-card); border-radius: 16px; padding: 15px; }}
+  .topic-pills {{ display: flex; flex-wrap: wrap; gap: 7px; }}
+  .topic-pill {{ background: var(--m-pill-bg); color: var(--m-pill-fg); font-weight: 900; font-size: 12.5px; padding: 6px 12px; border-radius: 10px; }}
   .month-highlight-box p {{ font-size: 14px; line-height: 1.55; font-weight: 700; }}
-  .offline-box {{
-    margin-top: 22px; background: rgba(255,255,255,0.05); border-radius: 18px; padding: 18px 20px;
-    display: flex; gap: 14px; align-items: flex-start;
-  }}
-  .offline-icon {{ font-size: 28px; line-height: 1; opacity: 0.6; }}
-  .offline-box p {{ margin-top: 6px; font-size: 13px; color: rgba(255,255,255,0.65); line-height: 1.5; }}
+  .offline-box {{ margin-top: 18px; background: rgba(255,255,255,0.05); border-radius: 16px; padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; }}
+  .offline-icon {{ font-size: 26px; opacity: 0.6; }}
+  .offline-box p {{ margin-top: 5px; font-size: 13px; color: rgba(255,255,255,0.65); line-height: 1.5; }}
 
-  /* Slide 19: AI Personality Card */
-  .slide-persona {{
-    background: #0F0F0F; border: 2px solid var(--cyan);
+  /* MIXTAPE STACKED SPINES */
+  .slide-mixtape {{ background: radial-gradient(circle at 50% 0%, rgba(0,229,255,0.16), transparent 50%), #0A0C10; border: 1px solid rgba(255,255,255,0.10); }}
+  .spines-wrap {{ display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 0 14px; }}
+  .spine-row {{
+    background: linear-gradient(90deg, rgba(255,255,255,0.12), rgba(255,255,255,0.05));
+    border: 1px solid rgba(255,255,255,0.18); border-left: 7px solid var(--sp-col);
+    border-radius: 10px; padding: 11px 16px; display: flex; align-items: center; gap: 14px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.38);
   }}
+  .spine-num {{ font-family: var(--font-mono); font-size: 15px; font-weight: 900; color: var(--sp-col); width: 28px; }}
+  .spine-main {{ flex: 1; min-width: 0; }}
+  .spine-main strong {{ display: block; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+  .spine-main span {{ display: block; font-size: 11.5px; color: rgba(255,255,255,0.58); margin-top: 2px; }}
+  .spine-tag {{ font-size: 11px; font-weight: 900; background: rgba(255,255,255,0.10); padding: 3px 9px; border-radius: 999px; white-space: nowrap; }}
+  .spine-cnt {{ font-family: var(--font-mono); font-size: 12.5px; font-weight: 900; color: var(--yellow); min-width: 44px; text-align: right; }}
+
+  /* PERSONALITY & FINALE CASSETTE POSTER */
+  .slide-persona {{ background: #0C0E13; border: 2px solid var(--cyan); }}
   .slide-persona .kicker {{ background: var(--cyan); color: #0B0B0B; }}
-  .persona-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; margin-top: 10px; }}
-  .persona-code {{
-    font-family: var(--font-display); font-size: clamp(54px, 8vw, 88px); letter-spacing: 0.08em;
-    color: var(--cyan); line-height: 0.95;
-  }}
-  .persona-cn {{ font-family: var(--font-display); font-size: clamp(28px, 4.5vw, 42px); margin-top: 10px; }}
-  .persona-en {{ font-family: var(--font-mono); font-size: 13px; font-weight: 800; letter-spacing: 0.14em; color: var(--green); margin-top: 6px; }}
-  .persona-desc {{ margin-top: 16px; font-size: 16px; line-height: 1.65; color: rgba(255,255,255,0.84); }}
-  .axes-wrap {{ display: flex; flex-direction: column; gap: 14px; background: #191919; padding: 22px; border-radius: 22px; }}
-  .axis-row {{ display: flex; align-items: center; gap: 14px; }}
-  .axis-code {{
-    width: 40px; height: 40px; border-radius: 12px; background: var(--green); color: #0B0B0B;
-    font-family: var(--font-display); font-size: 22px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }}
+  .persona-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; }}
+  .persona-code {{ font-family: var(--font-display); font-size: clamp(50px, 8vw, 82px); letter-spacing: 0.08em; color: var(--cyan); line-height: 0.95; }}
+  .persona-cn {{ font-family: var(--font-display); font-size: clamp(26px, 4.2vw, 40px); margin-top: 8px; }}
+  .persona-en {{ font-family: var(--font-mono); font-size: 12.5px; font-weight: 800; letter-spacing: 0.14em; color: var(--green); margin-top: 5px; }}
+  .persona-desc {{ margin-top: 14px; font-size: 15px; line-height: 1.65; color: rgba(255,255,255,0.84); }}
+  .axes-wrap {{ display: flex; flex-direction: column; gap: 13px; background: #161922; padding: 20px; border-radius: 20px; }}
+  .axis-row {{ display: flex; align-items: center; gap: 13px; }}
+  .axis-code {{ width: 38px; height: 38px; border-radius: 11px; background: var(--green); color: #0B0B0B; font-family: var(--font-display); font-size: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }}
   .axis-body {{ flex: 1; }}
-  .axis-top {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }}
+  .axis-top {{ display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }}
   .axis-top span {{ font-family: var(--font-mono); color: rgba(255,255,255,0.68); font-size: 12px; }}
   .axis-bar {{ height: 9px; background: rgba(255,255,255,0.10); border-radius: 999px; overflow: hidden; }}
   .axis-fill {{ height: 100%; background: var(--cyan); border-radius: 999px; }}
 
-  /* Slide 20: Year-End Letter & Final Shareable Summary Poster */
-  .slide-finale {{ background: #141414; border: 1px solid rgba(255,255,255,0.12); }}
-  .slide-finale .kicker {{ background: var(--yellow); color: #0B0B0B; }}
-  .letter-box {{
-    background: rgba(255,255,255,0.05); border-left: 4px solid var(--green); border-radius: 0 18px 18px 0;
-    padding: 20px 24px; margin: 16px 0 28px; font-size: 16px; line-height: 1.75; color: rgba(255,255,255,0.9);
+  .slide-finale {{
+    background: radial-gradient(circle at 50% 100%, var(--fin-glow, rgba(30,215,96,0.34)), transparent 58%), #0A0B0E;
+    border: 1px solid rgba(255,255,255,0.12);
   }}
+  .slide-finale[data-shell="cyan"] {{ --fin-glow: rgba(0,229,255,0.36); --poster-bg: #00E5FF; }}
+  .slide-finale[data-shell="magenta"] {{ --fin-glow: rgba(255,46,147,0.38); --poster-bg: #FF2E93; }}
+  .slide-finale[data-shell="green"] {{ --fin-glow: rgba(30,215,96,0.36); --poster-bg: #1ED760; }}
+  .letter-box {{ background: rgba(255,255,255,0.05); border-left: 4px solid var(--green); border-radius: 0 16px 16px 0; padding: 16px 20px; margin: 12px 0 22px; font-size: 15px; line-height: 1.7; color: rgba(255,255,255,0.88); }}
+  .finale-cassette-wrap {{ max-width: 440px; margin: 0 auto 14px; }}
+  .shell-dots {{ display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }}
+  .shell-dot {{ width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; opacity: 0.65; transition: transform 0.15s, opacity 0.15s; }}
+  .shell-dot.active, .shell-dot:hover {{ opacity: 1; transform: scale(1.18); }}
   .share-poster {{
-    background: #1ED760; color: #0B0B0B; border-radius: 24px; padding: 30px 30px 24px;
-    position: relative; overflow: hidden; max-width: 560px; margin: 0 auto;
-    box-shadow: 0 24px 60px rgba(30,215,96,0.22);
+    background: var(--poster-bg, #1ED760); color: #0B0B0B; border-radius: 22px; padding: 24px 26px 20px;
+    max-width: 560px; margin: 0 auto; box-shadow: 0 20px 54px rgba(0,0,0,0.45);
   }}
-  .poster-top {{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }}
-  .poster-top strong {{ font-family: var(--font-display); font-size: 28px; letter-spacing: -0.03em; }}
-  .poster-top span {{ font-family: var(--font-mono); font-size: 12px; font-weight: 900; background: #0B0B0B; color: #1ED760; padding: 5px 11px; border-radius: 999px; }}
-  .poster-cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }}
-  .poster-col h4 {{ font-size: 11px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.72; margin-bottom: 10px; }}
-  .poster-col ol {{ list-style: none; display: flex; flex-direction: column; gap: 7px; }}
-  .poster-col li {{ display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 800; }}
-  .poster-col li span {{ font-family: var(--font-mono); font-size: 12px; opacity: 0.65; }}
-  .poster-col li em {{ margin-left: auto; font-style: normal; font-family: var(--font-mono); font-size: 12px; opacity: 0.72; }}
-  .poster-stats {{
-    margin-top: 20px; padding-top: 16px; border-top: 2px solid rgba(11,11,11,0.18);
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
-  }}
-  .poster-stats div span {{ display: block; font-size: 11px; font-weight: 800; opacity: 0.7; }}
-  .poster-stats div strong {{ display: block; font-family: var(--font-display); font-size: 22px; margin-top: 2px; }}
-  .poster-foot {{
-    margin-top: 18px; display: flex; justify-content: space-between; align-items: center;
-    font-size: 12px; font-weight: 900; letter-spacing: 0.04em;
-  }}
+  .poster-top {{ display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }}
+  .poster-top strong {{ font-family: var(--font-display); font-size: 26px; letter-spacing: -0.03em; }}
+  .poster-top span {{ font-family: var(--font-mono); font-size: 12px; font-weight: 900; background: #0B0B0B; color: #fff; padding: 4px 11px; border-radius: 999px; }}
+  .poster-cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }}
+  .poster-col h4 {{ font-size: 11px; font-weight: 900; letter-spacing: 0.12em; opacity: 0.72; margin-bottom: 8px; }}
+  .poster-col ol {{ list-style: none; display: flex; flex-direction: column; gap: 6px; }}
+  .poster-col li {{ display: flex; align-items: baseline; gap: 7px; font-size: 13.5px; font-weight: 800; }}
+  .poster-col li span {{ font-family: var(--font-mono); font-size: 11.5px; opacity: 0.65; }}
+  .poster-col li em {{ margin-left: auto; font-style: normal; font-family: var(--font-mono); font-size: 11.5px; opacity: 0.72; }}
+  .poster-stats {{ margin-top: 16px; padding-top: 14px; border-top: 2px solid rgba(11,11,11,0.18); display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }}
+  .poster-stats div span {{ display: block; font-size: 11px; font-weight: 800; opacity: 0.72; }}
+  .poster-stats div strong {{ display: block; font-family: var(--font-display); font-size: 21px; margin-top: 2px; }}
+  .poster-foot {{ margin-top: 14px; display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 900; }}
 
-  /* Story Mode (Spotify Wrapped Interactive Deck) */
+  /* STORY MODE */
   body.story-mode {{ overflow: hidden; height: 100vh; }}
-  body.story-mode .topbar {{ display: none; }}
-  body.story-mode .chapters-divider {{ display: none; }}
-  body.story-mode .deck {{
-    max-width: 100%; height: 100vh; padding: 0; gap: 0;
-    align-items: center; justify-content: center; background: #060606;
-  }}
-  body.story-mode .slide {{
-    display: none; width: min(92vw, 860px); max-height: 86vh; overflow-y: auto;
-    min-height: min(76vh, 640px); animation: storyPop 0.34s cubic-bezier(0.2, 0.9, 0.2, 1);
-  }}
+  body.story-mode .topbar, body.story-mode .chapters-divider {{ display: none; }}
+  body.story-mode .deck {{ max-width: 100%; height: 100vh; padding: 0; gap: 0; align-items: center; justify-content: center; background: #050608; }}
+  body.story-mode .slide {{ display: none; width: min(92vw, 880px); max-height: 86vh; overflow-y: auto; min-height: min(76vh, 620px); animation: storyPop 0.34s cubic-bezier(0.2, 0.9, 0.2, 1); }}
   body.story-mode .slide.story-active {{ display: flex; }}
-  @keyframes storyPop {{
-    from {{ opacity: 0; transform: translateY(16px) scale(0.985); }}
-    to {{ opacity: 1; transform: translateY(0) scale(1); }}
-  }}
-  .story-hud {{
-    display: none; position: fixed; inset: 0; pointer-events: none; z-index: 120;
-    flex-direction: column; justify-content: space-between; padding: 14px 18px;
-  }}
+  @keyframes storyPop {{ from {{ opacity: 0; transform: translateY(16px) scale(0.985); }} to {{ opacity: 1; transform: translateY(0) scale(1); }} }}
+  .story-hud {{ display: none; position: fixed; inset: 0; pointer-events: none; z-index: 120; flex-direction: column; justify-content: space-between; padding: 14px 18px; }}
   body.story-mode .story-hud {{ display: flex; }}
-  .story-bars {{ display: flex; gap: 4px; width: min(92vw, 860px); margin: 0 auto; pointer-events: auto; }}
-  .story-seg {{
-    flex: 1; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.22); cursor: pointer; overflow: hidden;
-  }}
+  .story-bars {{ display: flex; gap: 4px; width: min(92vw, 880px); margin: 0 auto; pointer-events: auto; }}
+  .story-seg {{ flex: 1; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.22); cursor: pointer; }}
   .story-seg.done {{ background: rgba(255,255,255,0.85); }}
-  .story-seg.current {{ background: var(--green); }}
-  .story-controls {{
-    width: min(92vw, 860px); margin: 0 auto; display: flex; justify-content: space-between; align-items: center;
-    pointer-events: auto;
-  }}
-  .story-btn {{
-    background: rgba(255,255,255,0.14); backdrop-filter: blur(10px); color: #fff; border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 9px 18px; font-size: 13px; font-weight: 800; cursor: pointer;
-  }}
-  .story-btn:hover {{ background: var(--green); color: #0B0B0B; border-color: var(--green); }}
+  .story-seg.current {{ background: var(--cyan); }}
+  .story-controls {{ width: min(92vw, 880px); margin: 0 auto; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }}
+  .story-btn {{ background: rgba(255,255,255,0.14); backdrop-filter: blur(10px); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 800; cursor: pointer; }}
+  .story-btn:hover {{ background: var(--cyan); color: #061319; border-color: var(--cyan); }}
   .story-counter {{ font-family: var(--font-mono); font-size: 12px; font-weight: 800; color: rgba(255,255,255,0.72); }}
 
-  /* Single Card Export Mode (?card=<id>) — zero-clip compact poster fit */
-  body.export-card-mode {{ background: #0B0B0B; overflow: hidden; }}
+  /* SINGLE CARD EXPORT MODE (?card=<id>) — auto-hides intro theater & fits 3:4 / 9:16 cleanly */
+  body.export-card-mode {{ background: #08090C; overflow: hidden; }}
+  body.export-card-mode .intro-theater,
   body.export-card-mode .topbar,
   body.export-card-mode .story-hud,
   body.export-card-mode .chapters-divider,
   body.export-card-mode .cover-cta-row,
+  body.export-card-mode .shell-dots,
+  body.export-card-mode .flip-btn,
   body.export-card-mode .slide {{ display: none !important; }}
   body.export-card-mode .deck {{ max-width: 100%; padding: 0; margin: 0; }}
   body.export-card-mode .slide.export-target {{
     display: flex !important; width: 100vw; height: 100vh; min-height: 100vh; max-height: 100vh;
-    border-radius: 0; box-shadow: none; padding: 30px 28px; overflow: hidden;
+    border-radius: 0; box-shadow: none; padding: 26px 24px; overflow: hidden;
   }}
-  body.export-card-mode .month-big-num {{ font-size: 56px; }}
-  body.export-card-mode .month-head-row {{ margin-bottom: 10px; }}
-  body.export-card-mode .month-headline {{ font-size: 24px; margin-bottom: 8px; }}
-  body.export-card-mode .month-summary {{ font-size: 13px; line-height: 1.48; }}
-  body.export-card-mode .month-kpi-grid {{ grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }}
-  body.export-card-mode .mkpi {{ padding: 10px 10px; border-radius: 12px; }}
-  body.export-card-mode .mkpi strong {{ font-size: 18px; }}
-  body.export-card-mode .month-split-box {{ margin-top: 10px; padding: 10px 12px; border-radius: 12px; }}
-  body.export-card-mode .legend-row {{ margin-top: 6px; gap: 8px; font-size: 11px; }}
-  body.export-card-mode .month-bottom-grid {{ grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }}
-  body.export-card-mode .month-topics-box,
-  body.export-card-mode .month-highlight-box {{ padding: 11px 13px; border-radius: 12px; }}
-  body.export-card-mode .month-highlight-box p {{ font-size: 12.5px; line-height: 1.45; }}
-  body.export-card-mode .topic-pill {{ font-size: 11.5px; padding: 5px 10px; }}
-  body.export-card-mode .box-kicker {{ margin-bottom: 6px; font-size: 10px; }}
-  body.export-card-mode .letter-box {{ padding: 12px 16px; margin: 10px 0 14px; font-size: 12.5px; line-height: 1.5; }}
-  body.export-card-mode .section-h2 {{ font-size: 28px; margin-bottom: 6px; }}
-  body.export-card-mode .share-poster {{ padding: 18px 20px 16px; border-radius: 18px; max-width: 100%; }}
-  body.export-card-mode .poster-top {{ margin-bottom: 10px; }}
-  body.export-card-mode .poster-top strong {{ font-size: 22px; }}
-  body.export-card-mode .poster-cols {{ grid-template-columns: 1fr 1fr; gap: 12px; }}
-  body.export-card-mode .poster-col li {{ font-size: 12px; gap: 6px; }}
-  body.export-card-mode .poster-stats {{ margin-top: 12px; padding-top: 10px; }}
-  body.export-card-mode .poster-stats div strong {{ font-size: 18px; }}
-  body.export-card-mode .poster-foot {{ margin-top: 10px; font-size: 11px; }}
+  body.export-card-mode .cover-grid {{ grid-template-columns: 1fr; gap: 14px; }}
+  body.export-card-mode .cover-tapes {{ min-height: 170px; }}
+  body.export-card-mode .cover-tape-a {{ width: 72%; }}
+  body.export-card-mode .cover-tape-b {{ width: 58%; right: 6px; bottom: -10px; }}
+  body.export-card-mode .cover-year {{ font-size: 74px; }}
+  body.export-card-mode .cover-wrapped {{ font-size: 38px; }}
+  body.export-card-mode .cover-sub {{ font-size: 13.5px; margin-top: 10px; }}
+  body.export-card-mode .bside-wrap {{ margin: 14px -24px -26px; }}
+  body.export-card-mode .bside-panel {{ padding: 14px 24px 18px; }}
+  body.export-card-mode .heatmap-svg {{ min-width: 0; width: 100%; }}
+  body.export-card-mode .heatmap-scroll {{ padding: 10px 12px; }}
+  body.export-card-mode .cal-split {{ gap: 12px; margin-bottom: 12px; }}
+  body.export-card-mode .cal-grid {{ padding: 10px; gap: 4px; }}
+  body.export-card-mode .bday-big-num {{ font-size: 38px; margin: 4px 0; }}
+  body.export-card-mode .month-big-num {{ font-size: 54px; }}
+  body.export-card-mode .month-head-row {{ margin-bottom: 8px; }}
+  body.export-card-mode .month-headline {{ font-size: 23px; margin-bottom: 6px; }}
+  body.export-card-mode .month-summary {{ font-size: 12.5px; line-height: 1.46; }}
+  body.export-card-mode .month-kpi-grid {{ grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }}
+  body.export-card-mode .mkpi {{ padding: 9px 9px; border-radius: 11px; }}
+  body.export-card-mode .mkpi strong {{ font-size: 17px; }}
+  body.export-card-mode .month-split-box {{ margin-top: 9px; padding: 9px 11px; border-radius: 11px; }}
+  body.export-card-mode .legend-row {{ margin-top: 5px; gap: 7px; font-size: 10.5px; }}
+  body.export-card-mode .month-bottom-grid {{ grid-template-columns: 1fr; gap: 8px; margin-top: 9px; }}
+  body.export-card-mode .month-topics-box, body.export-card-mode .month-highlight-box {{ padding: 10px 12px; border-radius: 11px; }}
+  body.export-card-mode .month-highlight-box p {{ font-size: 12px; line-height: 1.42; }}
+  body.export-card-mode .topic-pill {{ font-size: 11px; padding: 4px 9px; }}
+  body.export-card-mode .seasons-grid {{ grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }}
+  body.export-card-mode .season-card {{ padding: 11px 14px; }}
+  body.export-card-mode .season-info h3 {{ font-size: 19px; margin: 0 0 3px; }}
+  body.export-card-mode .season-tape-mini {{ width: 92px; }}
+  body.export-card-mode .echo-list {{ gap: 4px; margin-top: 8px; }}
+  body.export-card-mode .echo-bar {{ height: 22px; }}
+  body.export-card-mode .echo-dot {{ width: 18px; height: 18px; font-size: 8px; }}
+  body.export-card-mode .echo-lbl {{ font-size: 11px; }}
+  body.export-card-mode .enamel-pin {{ width: 58px; height: 58px; font-size: 12px; }}
+  body.export-card-mode .section-h2 {{ font-size: 25px; margin-bottom: 5px; }}
+  body.export-card-mode .section-lead {{ font-size: 12.5px; margin-bottom: 10px; }}
+  body.export-card-mode .letter-box {{ display: none; }}
+  body.export-card-mode .finale-cassette-wrap {{ max-width: 280px; margin: 4px auto 12px; }}
+  body.export-card-mode .share-poster {{ padding: 15px 17px 13px; border-radius: 16px; max-width: 100%; }}
+  body.export-card-mode .poster-top {{ margin-bottom: 8px; }}
+  body.export-card-mode .poster-top strong {{ font-size: 20px; }}
+  body.export-card-mode .poster-col li {{ font-size: 11.5px; }}
+  body.export-card-mode .poster-stats {{ margin-top: 10px; padding-top: 9px; }}
+  body.export-card-mode .poster-stats div strong {{ font-size: 17px; }}
 
   @media (max-width: 760px) {{
-    .slide {{ padding: 28px 22px; min-height: auto; border-radius: 22px; }}
-    .num-grid, .month-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
-    .clock-split, .month-bottom-grid, .persona-grid, .streak-row, .poster-cols {{ grid-template-columns: 1fr; }}
+    .slide {{ padding: 26px 20px; min-height: auto; border-radius: 22px; }}
+    .bside-wrap {{ margin: 20px -20px -26px; }}
+    .bside-panel {{ padding: 20px 20px 26px; }}
+    .cover-grid, .seasons-grid, .clock-hero, .cal-split, .month-bottom-grid, .persona-grid, .poster-cols {{ grid-template-columns: 1fr; }}
+    .ledger-grid, .month-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+    .pct-trio {{ grid-template-columns: 1fr; }}
   }}
-  @media print {{
-    .topbar, .story-hud, .cover-cta-row {{ display: none !important; }}
-    body {{ background: #0E0E0E; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
-    .slide {{ break-inside: avoid; page-break-inside: avoid; margin-bottom: 16px; }}
+  @media (prefers-reduced-motion: reduce) {{
+    .spin-reel, .reel-spin, .coin-badge, .hang-note, .cd-disc, .cd-inner {{ animation: none !important; }}
   }}
 </style>
 </head>
 <body>
+  <!-- ==================== INTRO THEATER (0%->100% Tape Record + Physics Drop!) ==================== -->
+  <div class="intro-theater" id="introTheater" aria-label="年度报告开场录制动画">
+    <button class="intro-skip" id="btnSkipIntro" type="button">跳过 ✕</button>
+    <div class="intro-loader" id="introLoader">
+      <div class="dual-reels"><div class="spin-reel"></div><div class="spin-reel"></div></div>
+      <div class="intro-rec-text">年度 AI 档案录制中 <span class="intro-pct" id="introPct">0%</span></div>
+    </div>
+    <div class="intro-stage" id="introStage">
+      <div class="intro-head">
+        <div class="big-yr">{esc(year)}</div>
+        <div class="big-sub">年度 AI 对话报告</div>
+        <div class="ab-tag">✦ 我的 AI · AB 面 ✦</div>
+      </div>
+      <div class="drop-arena">
+        <div class="drop-item drop-pin pin-lime" style="--x:-135px;--y:96px;--r0:-45deg;--r1:-14deg;--dd:0.05s">
+          <span>WRAPPED</span><strong>@{esc(year)}</strong>
+        </div>
+        <div class="drop-item drop-cassette-b" style="--x:72px;--y:86px;--r0:32deg;--r1:9deg;--dd:0.16s">
+          {cassette_svg("B", "HIDDEN TRACKS", f"{t['active_months']}/12 MONTHS", shell_color="#2A2F3B", label_bg="#181B22", label_fg="#E5E7EB", accent="#D4FF00")}
+        </div>
+        <div class="drop-item drop-pin pin-cyan" style="--x:-110px;--y:62px;--r0:-35deg;--r1:-8deg;--dd:0.28s">
+          <span>AI YOUTH</span><strong>@{esc(uname[:10])}</strong>
+        </div>
+        <div class="drop-item drop-cassette-a" style="--x:-14px;--y:-36px;--r0:-26deg;--r1:-8deg;--dd:0.40s">
+          {cassette_svg("A", f"{year} AI MIX", f"{fmt_num(t['total_messages'])} MSGS · {top_app_1}", shell_color="#00D8FF", label_bg="#F3F7FA", label_fg="#091319", accent="#1ED760")}
+        </div>
+        <div class="drop-item drop-pin pin-pink" style="--x:148px;--y:-68px;--r0:40deg;--r1:14deg;--dd:0.52s">
+          <span>TOP 1</span><strong>{esc(top_app_1[:10])}</strong>
+        </div>
+      </div>
+      <div class="intro-ctas">
+        <button class="intro-btn-cyan" id="btnIntroStory" type="button">点击进入（故事模式）</button>
+        <button class="intro-btn-white" id="btnIntroScroll" type="button">直接看结果（1–12月）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== STICKY TOP NAV ==================== -->
   <header class="topbar">
     <a class="brand-pill" href="#cover"><span class="brand-dot"></span>{esc(year)} AI WRAPPED</a>
-    <nav class="month-nav" aria-label="月份快速跳转">
-      <a href="#numbers" class="m-nav-pill active-m" data-jump-slide="numbers">总览</a>
-      <a href="#apps" class="m-nav-pill active-m" data-jump-slide="apps">AI</a>
+    <nav class="month-nav" aria-label="快速跳转">
+      <a href="#opening" class="m-nav-pill active-m">AB面</a>
+      <a href="#month-echo" class="m-nav-pill active-m">回响</a>
       {"".join(month_nav_links)}
-      <a href="#persona" class="m-nav-pill active-m" data-jump-slide="persona">人格</a>
-      <a href="#finale" class="m-nav-pill active-m" data-jump-slide="finale">总结卡</a>
+      <a href="#finale" class="m-nav-pill active-m">磁带卡</a>
     </nav>
-    <div class="mode-switch" role="group" aria-label="视图切换">
-      <button class="mode-btn active" id="btnScrollMode" type="button">☰ 逐月全景</button>
-      <button class="mode-btn" id="btnStoryMode" type="button">▶ 卡片故事</button>
+    <div class="nav-actions">
+      <button class="replay-btn" id="btnReplayIntro" type="button" title="重看磁带录制与掉落开场动画">↻ 开场秀</button>
+      <div class="mode-switch" role="group" aria-label="视图切换">
+        <button class="mode-btn active" id="btnScrollMode" type="button">☰ 全景</button>
+        <button class="mode-btn" id="btnStoryMode" type="button">▶ 故事</button>
+      </div>
     </div>
   </header>
 
@@ -998,7 +1428,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     <div class="story-bars" id="storyBars"></div>
     <div class="story-controls">
       <button class="story-btn" id="btnExitStory" type="button">✕ 返回全景</button>
-      <div class="story-counter" id="storyCounter">1 / 20</div>
+      <div class="story-counter" id="storyCounter">1 / 24</div>
       <div style="display:flex;gap:8px;">
         <button class="story-btn" id="btnPrevSlide" type="button">← 上一页</button>
         <button class="story-btn" id="btnNextSlide" type="button">下一页 →</button>
@@ -1010,138 +1440,215 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     <!-- SLIDE 1: COVER -->
     <section class="slide slide-cover" id="cover" data-slide-id="cover" data-slide-label="封面">
       {svg_motif("waves", "#1ED760")}
-      <div class="slide-inner">
-        <div class="kicker" style="background:rgba(30,215,96,0.16);color:#1ED760;">LOCAL-FIRST · ALL-AI YEAR IN REVIEW</div>
-        <div class="cover-year">{esc(year)}</div>
-        <div class="cover-wrapped">AI WRAPPED</div>
-        <div class="cover-sticker">@{esc(uname)} · 12 个月完整档案</div>
-        <p class="cover-sub">{esc(editorial.get("hero_subtitle"))}</p>
-        <div class="cover-meta">
-          <span class="meta-chip">✦ {t["ai_apps_used"]} 款 AI 软件</span>
-          <span class="meta-chip">✦ {t["active_days"]} 个活跃日</span>
-          <span class="meta-chip">✦ {t["active_months"]} / 12 个月点亮</span>
-          <span class="meta-chip">✦ 人格 {esc(pers["code"])}</span>
-        </div>
-        <div class="cover-cta-row">
-          <button class="cta-primary" id="btnStartStory" type="button">▶ 开启 Spotify 故事卡片</button>
-          <a class="cta-ghost" href="#month-01">↓ 直接看 1–12 月逐月总结</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- SLIDE 2: BIG NUMBERS -->
-    <section class="slide slide-numbers" id="numbers" data-slide-id="numbers" data-slide-label="年度总览">
-      {svg_motif("rings", "#0B0B0B")}
-      <div class="slide-inner">
-        <div class="kicker">THE BIG PICTURE · 年度体量</div>
-        <div style="font-size:18px;font-weight:900;opacity:0.78;">这一年，你和 AI 一共来回交手了</div>
-        <div class="big-hero-stat">{fmt_num(t["total_messages"])} 条</div>
-        <div style="font-size:15px;font-weight:800;opacity:0.82;">
-          覆盖 <strong>{t["sessions"]}</strong> 段独立对话 · 累计吞吐 <strong>{fmt_chars_cn(t["total_chars"])}</strong>{subagent_note}
-        </div>
-        <div class="num-grid">
-          <div class="num-card"><span>你的提问</span><strong>{fmt_num(t["user_messages"])}</strong></div>
-          <div class="num-card"><span>累计敲字</span><strong>{fmt_chars_cn(t["user_chars"])}</strong></div>
-          <div class="num-card"><span>活跃天数</span><strong>{t["active_days"]} 天</strong></div>
-          <div class="num-card"><span>全年峰值月</span><strong>{esc(peak_m_cn)}</strong></div>
-        </div>
-        <div class="spark-wrap">
-          <div class="spark-title">
-            <span>12 个月活跃节奏（点击任意月份直达当月总结）</span>
-            <span>PEAK · {esc(peak_m_cn)} ({fmt_num(peak_m["messages"])}条)</span>
+      <div class="slide-inner cover-grid">
+        <div>
+          <div class="kicker" style="background:rgba(0,229,255,0.16);color:#00E5FF;">✦ 我的 AI · AB 面 · 12个月档案</div>
+          <div class="cover-year">{esc(year)}</div>
+          <div class="cover-wrapped">AI WRAPPED</div>
+          <div class="cover-sticker">@{esc(uname)} · 跨平台全量总结</div>
+          <p class="cover-sub">{esc(editorial.get("hero_subtitle"))}</p>
+          <div class="cover-meta">
+            <span class="meta-chip">✦ {t["ai_apps_used"]} 款 AI</span>
+            <span class="meta-chip">✦ {t["active_days"]} 活跃天</span>
+            <span class="meta-chip">✦ {t["active_months"]}/12 月点亮</span>
+            <span class="meta-chip">✦ {esc(pers["code"])}</span>
           </div>
-          <div class="spark-chart">{"".join(month_spark_bars)}</div>
+          <div class="cover-cta-row">
+            <button class="cta-primary" id="btnStartStory" type="button">▶ 开启故事卡片</button>
+            <a class="cta-ghost" href="#month-echo">↓ 看 1–12 月逐月回响</a>
+          </div>
+        </div>
+        <div class="cover-tapes">
+          <div class="cover-tape-a">{cassette_svg("A", f"{year} AI MIX", f"TOP · {top_app_1}", shell_color="#00D8FF", accent="#1ED760")}</div>
+          <div class="cover-tape-b">{cassette_svg("B", "SIDE B · SECRETS", f"@{uname}", shell_color="#272B36", label_bg="#171A21", label_fg="#E5E7EB", accent="#FF2E93", spin=False)}</div>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 3: TOP AI APPS & MODELS -->
-    <section class="slide slide-apps" id="apps" data-slide-id="apps" data-slide-label="AI 阵营">
-      {svg_motif("stripes", "#FFFFFF")}
+    <!-- SLIDE 2: 3D SIDE A / SIDE B FLIP CASSETTE -->
+    <section class="slide vinyl-bg slide-opening" id="opening" data-slide-id="opening" data-slide-label="开场AB面">
       <div class="slide-inner">
-        <div class="kicker">YOUR TOP AI SQUAD · 年度 AI 阵营</div>
-        <h2 class="section-h2">你的 Top {min(5, max(1, len(top_apps)))} AI 搭档</h2>
-        <p class="section-lead">{esc(editorial.get("apps_commentary"))}</p>
-        <div class="rank-list">{"".join(app_rows_html)}</div>
-        {f'<div class="model-strip"><span style="font-size:12px;font-weight:900;opacity:0.6;margin-right:6px;">TOP 模型</span>{model_pills_html}</div>' if model_pills_html else ''}
+        <div class="opening-head" id="openingHeading"><span>{esc(year)}</span> 开场第一问</div>
+        <div class="opening-date" id="openingDateLine">{esc(op_date_line)}</div>
+
+        <div class="flip-scene" id="flipScene" title="点击翻转磁带，查看 B 面">
+          <div class="flip-card" id="flipCard">
+            <div class="flip-face flip-front">
+              {cassette_svg("A", op_title, f"{opening.get('date', year)} · {op_app}", shell_color="#00D8FF", label_bg="#F4F7FA", label_fg="#091319", accent="#FFD600")}
+            </div>
+            <div class="flip-face flip-back">
+              {cassette_svg("B", obs_name, f"FIRST OBSESSION · {obsession.get('app', op_app)}", shell_color="#8B5CF6", label_bg="#F5F3FF", label_fg="#1E1033", accent="#FF2E93")}
+            </div>
+          </div>
+        </div>
+
+        <div class="opening-quote" id="openingQuote">「{esc(op_snippet[:68])}」</div>
+        <div class="opening-sub" id="openingSub">{esc(op_app)} · SIDE A 开场记忆</div>
+        <button class="flip-btn" id="btnFlipTape" type="button">↻ 翻转磁带 · 查看 B 面「今年第一个偏爱」</button>
       </div>
     </section>
 
-    <!-- SLIDE 4: CLOCK & 3AM CLUB -->
-    <section class="slide slide-clock" id="clock" data-slide-id="clock" data-slide-label="深夜高光">
-      {svg_motif("dots", "#FF2E93")}
+    <!-- SLIDE 3: LEDGER BIG NUMBERS + FLOATING COINS + TORN B-SIDE -->
+    <section class="slide slide-numbers" id="numbers" data-slide-id="numbers" data-slide-label="总览数据">
       <div class="slide-inner">
-        <div class="kicker">LISTENING CLOCK · 作息与深夜高光</div>
-        <h2 class="section-h2">每天 {clock["peak_hour"]:02d}:00 是你的灵感爆发点</h2>
-        <p class="section-lead">{esc(editorial.get("clock_commentary"))}</p>
-        {hourly_bars}
-        <div class="clock-split">
-          <div class="late-box">
-            <div class="box-kicker">🌙 深夜高光时刻 (00:00–05:30 · 共 {clock["late_night_total"]} 条)</div>
-            {"".join(late_cards_html)}
-          </div>
-          <div class="bday-box">
-            <div class="box-kicker">🔥 年度爆肝日 · BUSIEST DAY</div>
-            <div class="bday-date">{esc(bday["date"] or "—")}</div>
-            <div class="bday-stat">单日 {fmt_num(bday["messages"])} 条消息 · {bday["sessions"]} 段对话</div>
-            <div class="bday-sub">
-              主力搭档：{esc(bday["top_app"] or "AI")}<br/>
-              当天聚焦：{esc(" / ".join(bday["topics"][:3]) or "多主题冲刺")}<br/>
-              最猛工作日：<strong>{esc(clock["peak_weekday"])}</strong>
+        <div class="coin-wall">{float_badges_html}</div>
+        <h2 class="section-h2">AI 全程在场</h2>
+        <p class="section-lead">总有几个趁手的搭档，陪你把脑洞一次次落成现实{subagent_note}</p>
+        <div class="ledger-grid">
+          <div class="ledger-item"><span>全年活跃</span><strong>{t["active_days"]}<small>天</small></strong></div>
+          <div class="ledger-item"><span>对话段数</span><strong>{fmt_num(t["sessions"])}<small>段</small></strong></div>
+          <div class="ledger-item"><span>消息总量</span><strong>{fmt_num(t["total_messages"])}<small>条</small></strong></div>
+          <div class="ledger-item"><span>累计吞吐</span><strong>{fmt_chars_cn(t["total_chars"])}</strong></div>
+        </div>
+        <div class="bside-wrap">
+          {TORN_EDGE_SVG}
+          <div class="bside-panel">
+            <span class="bside-badge">SIDE B · 你的对话结构</span>
+            <div class="pct-trio">
+              <div><div class="pct-big">{round((top_apps[0]['share'] if top_apps else 1)*100, 1)}%</div><div class="pct-lbl">交给头号主力 · {esc(top_app_1)}</div></div>
+              <div><div class="pct-big">{t["ai_apps_used"]} 款</div><div class="pct-lbl">全年跨平台调动 AI 软件</div></div>
+              <div><div class="pct-big">{t["models_used"]} 个</div><div class="pct-lbl">累计体验不同底层模型</div></div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 5: 365-DAY HEATMAP & STREAK -->
-    <section class="slide slide-heat" id="heatmap" data-slide-id="heatmap" data-slide-label="热力图">
+    <!-- SLIDE 4: HANGING TORN NOTES TOP3 + TOP5 SQUAD + RISING B-SIDE -->
+    <section class="slide slide-apps" id="apps" data-slide-id="apps" data-slide-label="AI 阵营">
       <div class="slide-inner">
-        <div class="kicker">CONSISTENCY · 365天活跃热力图</div>
-        <h2 class="section-h2">你的每一个绿色方格，都是一次推进</h2>
-        <div class="streak-row">
-          <div class="streak-card">
-            <span>最长连续打卡</span>
-            <strong>{streak["days"]} 天</strong>
-            <small>{esc(streak["start"])} → {esc(streak["end"])}</small>
-          </div>
-          <div class="streak-card">
-            <span>最长单次深聊</span>
-            <strong>{lsess.get("turns", 0)} 轮</strong>
-            <small>{esc(lsess.get("date", ""))} · {esc(lsess.get("app", ""))} · {esc(str(lsess.get("title", ""))[:22])}</small>
-          </div>
-          <div class="streak-card">
-            <span>平均每条提问</span>
-            <strong>{int(round(t["avg_user_chars"]))} 字</strong>
-            <small>{"擅长给足上下文" if t["avg_user_chars"] >= 110 else "主打短平快直给"}</small>
+        <div class="kicker" style="background:var(--lime);color:#0B0B0B;">YOUR TOP AI SQUAD · 年度阵营</div>
+        <div class="hang-stage">{hanging_notes_html}</div>
+        <h2 class="section-h2">年度 AI 搭档榜</h2>
+        <p class="section-lead">{esc(editorial.get("apps_commentary"))}</p>
+        <div class="rank-list">{"".join(app_rows_html)}</div>
+        {f'<div class="model-strip">{model_pills_html}</div>' if model_pills_html else ''}
+        <div class="bside-wrap">
+          {TORN_EDGE_SVG}
+          <div class="bside-panel">
+            <span class="bside-badge">SIDE B · 有一种搭档，用着用着成了偏爱</span>
+            <div><div class="taped-card">{esc(rising_title)}</div></div>
+            <p style="font-size:14.5px;color:rgba(255,255,255,0.84);line-height:1.6;">{esc(rising_copy)}</p>
           </div>
         </div>
-        <div class="heatmap-scroll">{heatmap_svg}</div>
       </div>
     </section>
 
-    <!-- SLIDE 6: CATCHPHRASES & KEYWORDS -->
+    <!-- SLIDE 5: 01–12 MONTH ECHO BARS + HIDDEN COMPANION B-SIDE -->
+    <section class="slide slide-echo" id="month-echo" data-slide-id="month-echo" data-slide-label="月份回响">
+      <div class="slide-inner">
+        <div class="kicker" style="background:var(--cyan);color:#061319;">MONTH BY MONTH ECHO · 月份里的回响</div>
+        <h2 class="section-h2">12 个月的声音长短</h2>
+        <p class="section-lead">长短记录每月对话体量，点击任意月份直接跳转当月 Spotify 撞色章节</p>
+        <div class="echo-list">{"".join(month_echo_rows)}</div>
+        <div class="bside-wrap">
+          {TORN_EDGE_SVG}
+          <div class="bside-panel">
+            <span class="bside-badge">SIDE B · 月度主角轮流登场，但 TA 一直藏在名单之外</span>
+            <div class="hidden-row">
+              <div class="enamel-pin">{esc(hid_name[:12])}</div>
+              <div style="flex:1;min-width:220px;">
+                <strong style="font-size:20px;display:block;margin-bottom:4px;">隐藏常客 · {esc(hid_name)}</strong>
+                <p style="font-size:14px;color:rgba(255,255,255,0.82);line-height:1.55;">{esc(hid_copy)}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: FOUR SEASONS CASSETTES -->
+    <section class="slide slide-seasons" id="seasons" data-slide-id="seasons" data-slide-label="四季磁带">
+      <div class="slide-inner">
+        <div class="kicker" style="background:var(--yellow);color:#0B0B0B;">FOUR SEASONS · 四季里的偏爱</div>
+        <h2 class="section-h2">有些项目一打开，就想起那个季节</h2>
+        <p class="section-lead">按春夏秋冬封存的 4 盘透明磁带，记录你这一年的重心迁徙</p>
+        <div class="seasons-grid">{"".join(seasons_html)}</div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: SPINNING VINYL CLOCK & 3AM CLUB -->
+    <section class="slide slide-clock" id="clock" data-slide-id="clock" data-slide-label="时刻光盘">
+      <div class="slide-inner">
+        <div class="kicker" style="background:var(--magenta);color:#0B0B0B;">LISTENING CLOCK · 你的高频时刻</div>
+        <div class="clock-hero">
+          <div class="cd-disc">
+            <div class="cd-inner">
+              <div class="cd-time-tape">{clock["peak_hour"]:02d}:00</div>
+              <div class="cd-sub">{esc(clock["peak_weekday"])}最猛</div>
+            </div>
+          </div>
+          <div>
+            <h2 class="section-h2">每天 {clock["peak_hour"]:02d}:00 是你的灵感爆发点</h2>
+            <p class="section-lead" style="margin-bottom:0;">{esc(editorial.get("clock_commentary"))}</p>
+          </div>
+        </div>
+        {hourly_bars}
+        <div class="late-box">
+          <div class="box-kicker">🌙 深夜高光时刻 (00:00–05:30 · 共 {clock["late_night_total"]} 条)</div>
+          {"".join(late_cards_html)}
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: CALENDAR BUSIEST DAY + 365 HEATMAP + REUNION B-SIDE -->
+    <section class="slide slide-heat" id="heatmap" data-slide-id="heatmap" data-slide-label="爆肝日历">
+      <div class="slide-inner">
+        <div class="kicker" style="background:var(--orange);color:#0B0B0B;">SPECIAL DAY &amp; STREAK · 这天的独家回忆</div>
+        <div class="cal-split">
+          <div>
+            <h2 class="section-h2">年度爆肝日</h2>
+            <div class="bday-big-num">{fmt_num(bday["messages"])} 条</div>
+            <p style="font-size:14.5px;color:rgba(255,255,255,0.82);line-height:1.6;">
+              <strong>{esc(bday["date"] or "—")}</strong>，你和 {esc(bday["top_app"] or "AI")} 单日连刷 {bday["sessions"]} 段对话；<br/>
+              全年最长连续打卡 <strong>{streak["days"]} 天</strong>（{esc(streak["start"])} → {esc(streak["end"])}）。
+            </p>
+          </div>
+          <div>{cal_html}</div>
+        </div>
+        <div class="heatmap-scroll">{heatmap_svg}</div>
+        <div class="bside-wrap">
+          {TORN_EDGE_SVG}
+          <div class="bside-panel">
+            <span class="bside-badge">SIDE B · 久别重逢的灵感</span>
+            <p style="font-size:14.5px;color:rgba(255,255,255,0.86);line-height:1.6;">{esc(reun_copy)}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: CATCHPHRASES -->
     <section class="slide slide-words" id="words" data-slide-id="words" data-slide-label="口头禅">
       {svg_motif("checker", "#0B0B0B")}
       <div class="slide-inner">
-        <div class="kicker">AUDIO AURA · 你的 AI 口头禅与高频词</div>
+        <div class="kicker">AUDIO AURA · 你的 AI 口头禅</div>
         <h2 class="section-h2">今年你对 AI 说得最多的话</h2>
         <p class="section-lead">{esc(editorial.get("catchphrase_commentary"))}</p>
         <div class="sticker-wall">{"".join(cp_html)}</div>
-        <div class="box-kicker" style="color:#0B0B0B;">年度高频领域 & 项目词云</div>
+        <div class="box-kicker" style="color:#0B0B0B;">年度高频词云</div>
         <div class="kw-cloud">{kw_html or '<span class="kw-tag">持续探索</span>'}</div>
       </div>
     </section>
 
     <div class="chapters-divider">
-      <h3>12 个月逐月档案 · MONTH BY MONTH</h3>
-      <p>从 01 月到 12 月，每一个月都有属于它的主题色、战绩与高光时刻</p>
+      <h3>12 个月逐月档案 · SPOTIFY CHAPTERS</h3>
+      <p>01 月到 12 月，每一个月都是独一无二的高对比霓虹撞色海报</p>
     </div>
 
-    <!-- SLIDES 7..18: 12 MONTHS -->
+    <!-- SLIDES 10..21: 12 MONTHS -->
     {"".join(month_sections_html)}
 
-    <!-- SLIDE 19: AI PERSONALITY -->
+    <!-- SLIDE 22: STACKED MIXTAPE SPINES -->
+    <section class="slide slide-mixtape" id="mixtape" data-slide-id="mixtape" data-slide-label="年度磁带单">
+      <div class="slide-inner">
+        <div class="kicker" style="background:var(--green);color:#0B0B0B;">{esc(year)} MIXTAPE · 年度名场面磁带单</div>
+        <h2 class="section-h2">把这一年的硬核深聊再听一遍</h2>
+        <p class="section-lead">按深度与热力封存的年度 Top {len(mixtape[:8])} 磁带脊条</p>
+        <div class="spines-wrap">{"".join(mixtape_html) or '<div class="spine-row"><strong>持续探索中</strong></div>'}</div>
+      </div>
+    </section>
+
+    <!-- SLIDE 23: 4-AXIS AI PERSONALITY -->
     <section class="slide slide-persona" id="persona" data-slide-id="persona" data-slide-label="AI 人格">
       {svg_motif("rings", "#00E5FF")}
       <div class="slide-inner">
@@ -1153,45 +1660,39 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             <div class="persona-en">{esc(pers["title_en"])}</div>
             <p class="persona-desc">{esc(editorial.get("personality_verdict") or pers["tagline"])}</p>
           </div>
-          <div class="axes-wrap">
-            {"".join(axes_html)}
-          </div>
+          <div class="axes-wrap">{"".join(axes_html)}</div>
         </div>
       </div>
     </section>
 
-    <!-- SLIDE 20: FINALE & SHAREABLE SUMMARY POSTER -->
-    <section class="slide slide-finale" id="finale" data-slide-id="finale" data-slide-label="总结海报">
-      {svg_motif("waves", "#1ED760")}
+    <!-- SLIDE 24: FINALE CASSETTE + SHAREABLE SPOTIFY POSTER -->
+    <section class="slide slide-finale" id="finale" data-slide-id="finale" data-slide-label="总结磁带卡" data-shell="green">
       <div class="slide-inner">
-        <div class="kicker">THAT'S A WRAP · 年度收尾与分享卡</div>
+        <div class="kicker" style="background:var(--yellow);color:#0B0B0B;">THAT'S A WRAP · @{esc(uname)} 年度总结卡</div>
         <h2 class="section-h2">致 {esc(year)} 年的 @{esc(uname)}</h2>
         <div class="letter-box">{esc(editorial.get("year_end_letter"))}</div>
 
+        <div class="finale-cassette-wrap" id="finaleCassetteWrap">
+          {cassette_svg("A", pers["title_cn"], f"{pers['code']} · {year} AI WRAPPED", shell_color="#1ED760", label_bg="#F4FBF6", label_fg="#09150E", accent="#FF2E93")}
+        </div>
+        <div class="shell-dots" aria-label="切换磁带外壳配色">
+          <button class="shell-dot active" data-shell="green" data-hex="#1ED760" style="background:#1ED760" title="Spotify 酸绿"></button>
+          <button class="shell-dot" data-shell="cyan" data-hex="#00E5FF" style="background:#00E5FF" title="酷狗电光青"></button>
+          <button class="shell-dot" data-shell="magenta" data-hex="#FF2E93" style="background:#FF2E93" title="摇滚洋红"></button>
+        </div>
+
         <div class="share-poster" id="summary-poster">
-          <div class="poster-top">
-            <strong>{esc(year)} AI WRAPPED</strong>
-            <span>@{esc(uname)}</span>
-          </div>
+          <div class="poster-top"><strong>{esc(year)} AI WRAPPED</strong><span>@{esc(uname)}</span></div>
           <div class="poster-cols">
-            <div class="poster-col">
-              <h4>TOP AI APPS</h4>
-              <ol>{poster_apps}</ol>
-            </div>
-            <div class="poster-col">
-              <h4>TOP TOPICS</h4>
-              <ol>{poster_topics}</ol>
-            </div>
+            <div class="poster-col"><h4>TOP AI APPS</h4><ol>{poster_apps}</ol></div>
+            <div class="poster-col"><h4>TOP TOPICS</h4><ol>{poster_topics}</ol></div>
           </div>
           <div class="poster-stats">
             <div><span>总消息数</span><strong>{fmt_num(t["total_messages"])}</strong></div>
             <div><span>活跃天数</span><strong>{t["active_days"]} 天</strong></div>
             <div><span>峰值月份</span><strong>{esc(peak_m_cn)}</strong></div>
           </div>
-          <div class="poster-foot">
-            <span>人格 · {esc(pers["code"])} {esc(pers["title_cn"])}</span>
-            <span>AI-WRAPPED</span>
-          </div>
+          <div class="poster-foot"><span>人格 · {esc(pers["code"])} {esc(pers["title_cn"])}</span><span>AI-WRAPPED v2</span></div>
         </div>
       </div>
     </section>
@@ -1200,17 +1701,107 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
 <script>
 (() => {{
   const slides = Array.from(document.querySelectorAll('.slide'));
+  const params = new URLSearchParams(window.location.search);
+  const cardParam = params.get('card');
+
+  // 1. Intro Theater (0% -> 100% cassette spin + physics gravity drop)
+  const theater = document.getElementById('introTheater');
+  const loader = document.getElementById('introLoader');
+  const stage = document.getElementById('introStage');
+  const pctEl = document.getElementById('introPct');
+  let introTimer = null;
+
+  function closeIntro(goStory) {{
+    clearInterval(introTimer);
+    theater.classList.add('hidden');
+    if (goStory) {{ curIdx = 1; setMode(true); }}
+  }}
+  function playIntro() {{
+    clearInterval(introTimer);
+    theater.classList.remove('hidden');
+    loader.classList.remove('done');
+    stage.classList.remove('show');
+    // Re-trigger drop animations cleanly
+    stage.querySelectorAll('.drop-item').forEach(el => {{ el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }});
+    let p = 0;
+    pctEl.textContent = '0%';
+    introTimer = setInterval(() => {{
+      p += Math.floor(Math.random() * 14) + 7;
+      if (p >= 100) {{
+        p = 100;
+        pctEl.textContent = '100%';
+        clearInterval(introTimer);
+        setTimeout(() => {{
+          loader.classList.add('done');
+          stage.classList.add('show');
+        }}, 220);
+      }} else {{
+        pctEl.textContent = p + '%';
+      }}
+    }}, 85);
+  }}
+
+  document.getElementById('btnSkipIntro').addEventListener('click', () => closeIntro(false));
+  document.getElementById('btnIntroScroll').addEventListener('click', () => closeIntro(false));
+  document.getElementById('btnIntroStory').addEventListener('click', () => closeIntro(true));
+  document.getElementById('btnReplayIntro').addEventListener('click', () => playIntro());
+
+  // 2. 3D Side A / Side B Cassette Flip
+  const flipCard = document.getElementById('flipCard');
+  const btnFlip = document.getElementById('btnFlipTape');
+  const opHead = document.getElementById('openingHeading');
+  const opDate = document.getElementById('openingDateLine');
+  const opQuote = document.getElementById('openingQuote');
+  const opSub = document.getElementById('openingSub');
+  const sideA = {{
+    head: '<span>{esc(year)}</span> 开场第一问',
+    date: {json.dumps(op_date_line, ensure_ascii=False)},
+    quote: {json.dumps("「" + op_snippet[:68] + "」", ensure_ascii=False)},
+    sub: {json.dumps(op_app + " · SIDE A 开场记忆", ensure_ascii=False)},
+    btn: '↻ 翻转磁带 · 查看 B 面「今年第一个偏爱」'
+  }};
+  const sideB = {{
+    head: '<span>{esc(year)}</span> 第一个偏爱',
+    date: {json.dumps(obs_meta, ensure_ascii=False)},
+    quote: {json.dumps("《" + obs_name + "》", ensure_ascii=False)},
+    sub: 'SIDE B · 最早让你反复回头深聊的方向',
+    btn: '↻ 翻回 A 面 · 看「开场第一问」'
+  }};
+  function toggleFlip() {{
+    const isB = flipCard.classList.toggle('flipped');
+    const d = isB ? sideB : sideA;
+    opHead.innerHTML = d.head;
+    opDate.textContent = d.date;
+    opQuote.textContent = d.quote;
+    opSub.textContent = d.sub;
+    btnFlip.textContent = d.btn;
+  }}
+  document.getElementById('flipScene').addEventListener('click', toggleFlip);
+  btnFlip.addEventListener('click', toggleFlip);
+
+  // 3. Finale Cassette Shell Color Switcher
+  const finaleSec = document.getElementById('finale');
+  document.querySelectorAll('.shell-dot').forEach(dot => {{
+    dot.addEventListener('click', () => {{
+      document.querySelectorAll('.shell-dot').forEach(d => d.classList.remove('active'));
+      dot.classList.add('active');
+      finaleSec.dataset.shell = dot.dataset.shell;
+      const hex = dot.dataset.hex;
+      finaleSec.querySelectorAll('#finaleCassetteWrap stop').forEach((st, idx) => {{
+        if (idx < 2) st.setAttribute('stop-color', hex);
+      }});
+      const win = finaleSec.querySelector('#finaleCassetteWrap rect[rx="33"]');
+      if (win) win.setAttribute('fill', hex);
+    }});
+  }});
+
+  // 4. Story Mode Deck Controller
   const btnScroll = document.getElementById('btnScrollMode');
   const btnStory = document.getElementById('btnStoryMode');
-  const btnStart = document.getElementById('btnStartStory');
-  const btnExit = document.getElementById('btnExitStory');
-  const btnPrev = document.getElementById('btnPrevSlide');
-  const btnNext = document.getElementById('btnNextSlide');
   const barsEl = document.getElementById('storyBars');
   const counterEl = document.getElementById('storyCounter');
   let curIdx = 0;
 
-  // Build story progress bars
   slides.forEach((s, i) => {{
     const seg = document.createElement('div');
     seg.className = 'story-seg';
@@ -1229,7 +1820,6 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     }});
     counterEl.textContent = (curIdx + 1) + ' / ' + slides.length + ' · ' + (slides[curIdx].dataset.slideLabel || '');
   }}
-
   function setMode(story) {{
     document.body.classList.toggle('story-mode', story);
     btnStory.classList.toggle('active', story);
@@ -1238,11 +1828,11 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
   }}
 
   btnStory.addEventListener('click', () => setMode(true));
-  btnStart.addEventListener('click', () => {{ curIdx = 0; setMode(true); }});
+  document.getElementById('btnStartStory').addEventListener('click', () => {{ curIdx = 0; setMode(true); }});
   btnScroll.addEventListener('click', () => setMode(false));
-  btnExit.addEventListener('click', () => setMode(false));
-  btnPrev.addEventListener('click', () => showSlide(curIdx - 1));
-  btnNext.addEventListener('click', () => showSlide(curIdx + 1));
+  document.getElementById('btnExitStory').addEventListener('click', () => setMode(false));
+  document.getElementById('btnPrevSlide').addEventListener('click', () => showSlide(curIdx - 1));
+  document.getElementById('btnNextSlide').addEventListener('click', () => showSlide(curIdx + 1));
 
   document.addEventListener('keydown', (e) => {{
     if (!document.body.classList.contains('story-mode')) return;
@@ -1251,7 +1841,6 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     else if (e.key === 'Escape') {{ setMode(false); }}
   }});
 
-  // Touch swipe in Story Mode
   let touchX = null;
   document.addEventListener('touchstart', (e) => {{ touchX = e.touches[0].clientX; }}, {{ passive: true }});
   document.addEventListener('touchend', (e) => {{
@@ -1261,17 +1850,18 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     touchX = null;
   }});
 
-  // URL Query hooks for ?mode=story and ?card=<slide-id> (used by headless PNG exporter)
-  const params = new URLSearchParams(window.location.search);
-  const cardParam = params.get('card');
+  // 5. Boot Mode Handling
   if (cardParam) {{
     const target = slides.find(s => s.dataset.slideId === cardParam || s.id === cardParam);
     if (target) {{
       document.body.classList.add('export-card-mode');
       target.classList.add('export-target');
     }}
-  }} else if (params.get('mode') === 'story') {{
-    setMode(true);
+  }} else if (params.get('skipIntro') === '1') {{
+    theater.classList.add('hidden');
+    if (params.get('mode') === 'story') setMode(true);
+  }} else {{
+    playIntro();
   }}
 }})();
 </script>
@@ -1290,16 +1880,18 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     peak_m = metrics["peak_month"]["month"]
     peak_m_cn = MONTH_NAMES_CN[peak_m - 1] if 1 <= peak_m <= 12 else "—"
     m_ed = editorial.get("months") or {}
+    opening = metrics.get("opening_chat") or {}
+    hidden = metrics.get("hidden_companion") or {}
 
     lines = [
-        f"# {metrics['year']} AI WRAPPED · @{metrics['user_name']} 年度总结",
+        f"# {metrics['year']} AI WRAPPED · @{metrics['user_name']} 年度总结（AB 面档案）",
         "",
         f"> {editorial.get('hero_subtitle', '')}",
         "",
         "## 年度总览",
         "",
-        f"| 指标 | 数据 |",
-        f"| :--- | :--- |",
+        "| 指标 | 数据 |",
+        "| :--- | :--- |",
         f"| 对话总数 | **{t['sessions']:,}** 段 |",
         f"| 消息总数 | **{t['total_messages']:,}** 条（提问 {t['user_messages']:,} 次） |",
         f"| 累计字数 | **{fmt_chars_cn(t['total_chars'])}**（本人敲下 {fmt_chars_cn(t['user_chars'])}） |",
@@ -1309,17 +1901,18 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         f"| 年度爆肝日 | **{metrics['busiest_day']['date']}**（{metrics['busiest_day']['messages']:,} 条消息） |",
         f"| 年度 AI 人格 | **`{p['code']}` · {p['title_cn']}** ({p['title_en']}) |",
         "",
-        "## Top AI 搭档阵营",
-        "",
     ]
+    if opening.get("date"):
+        lines.append(f"- **Side A · 年度开场第一问**：`{opening['date']} {opening.get('time', '')}` [{opening.get('app', '')}] 「{opening.get('snippet', '')[:80]}」")
+    if hidden.get("name"):
+        lines.append(f"- **Side B · 隐藏常客**：`{hidden['name']}`（从未单月第一，却跨越 {hidden['months']} 个月 / {hidden['days']} 天）")
+    lines.extend(["", "## Top AI 搭档阵营", ""])
     for i, a in enumerate(metrics["top_apps"][:5], 1):
         lines.append(f"{i}. **{a['label']}** — {a['messages']:,} 条消息 ({round(a['share']*100, 1)}%) · {a['sessions']} 段对话")
     if metrics["top_models"]:
-        lines.append("")
-        lines.append("**Top 模型**: " + " · ".join(f"`{m['model']}` ({round(m['share']*100)}%)" for m in metrics["top_models"][:5]))
+        lines.extend(["", "**Top 模型**: " + " · ".join(f"`{m['model']}` ({round(m['share']*100)}%)" for m in metrics["top_models"][:5])])
     if metrics["top_catchphrases"]:
-        lines.append("")
-        lines.append("**年度口头禅**: " + " · ".join(f"「{c['phrase']}」×{c['count']}" for c in metrics["top_catchphrases"][:6]))
+        lines.extend(["", "**年度口头禅**: " + " · ".join(f"「{c['phrase']}」×{c['count']}" for c in metrics["top_catchphrases"][:6])])
 
     lines.extend(["", "---", "", "## 12 个月逐月年终总结", ""])
     for m in metrics["months"]:
@@ -1328,7 +1921,7 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         ed = m_ed.get(mk) or {}
         if not m["active"]:
             lines.append(f"### {mk}月 · {MONTH_NAMES_EN[idx]} — {ed.get('headline', '离线充电')}")
-            lines.append(f"- 状态：未检测到本地聊天记录（可导入 ChatGPT / Claude / DeepSeek 导出包补全）")
+            lines.append("- 状态：未检测到本地聊天记录（可导入 ChatGPT / Claude / DeepSeek 导出包补全）")
             lines.append("")
             continue
         top_a = ", ".join(f"{a['label']} {round(a['share']*100)}%" for a in m["top_apps"][:3])
@@ -1340,19 +1933,12 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         lines.append(f"- **月度手记**：{ed.get('summary', '')}")
         lines.append("")
 
-    lines.extend([
-        "---",
-        "",
-        f"## 致 {metrics['year']} 年的自己",
-        "",
-        editorial.get("year_end_letter", ""),
-        "",
-    ])
+    lines.extend(["---", "", f"## 致 {metrics['year']} 年的自己", "", editorial.get("year_end_letter", ""), ""])
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Render Spotify Wrapped HTML & Markdown from AI Wrapped metrics")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v2.0 (Spotify × Tactile Cassette A/B) HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -1377,18 +1963,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     html_path.write_text(render_html(metrics, editorial), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(
-        json.dumps(
-            {
-                "status": "ok",
-                "html_path": str(html_path.resolve()),
-                "markdown_path": str(md_path.resolve()),
-                "year": metrics["year"],
-            },
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
+    print(json.dumps({"status": "ok", "version": "2.0.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"]}, ensure_ascii=False, indent=2))
     return 0
 
 
