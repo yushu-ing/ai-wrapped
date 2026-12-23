@@ -1,0 +1,8 @@
+{
+  "name": "ai-wrapped",
+  "version": "1.0.0",
+  "description": "Spotify Wrapped styled monthly & yearly AI Year-in-Review skill across all local AI software chat histories and web AI exports.",
+  "skills": [
+    "skills/ai-wrapped"
+  ]
+}
