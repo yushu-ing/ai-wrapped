@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -24,8 +25,7 @@ from urllib.parse import urlencode
 from typing import List, Optional, Sequence, Tuple
 
 
-DEFAULT_CARDS = ["cover", "opening", "numbers", "month-echo", "seasons", "finale"]
-ALL_MONTH_CARDS = [f"month-{m:02d}" for m in range(1, 13)]
+DEFAULT_CARDS = ("cover", "opening", "numbers", "apps", "month-echo", "seasons", "clock", "month-02", "starship", "models", "crowns", "finale", "ada-stinger")
 
 ASPECT_PRESETS = {
     "story": (1080, 1920),   # 9:16 Story / Phone
@@ -76,6 +76,16 @@ class CardIndex(HTMLParser):
             self.ids.append(attr["id"])
 
 
+def select_cards(selection: str, ids: Sequence[str]) -> List[str]:
+    if selection == "core":
+        return [cid for cid in ids if cid in DEFAULT_CARDS]
+    if selection == "months":
+        return [cid for cid in ids if re.fullmatch(r"month-\d{2}(?:-\d{2})?", cid)]
+    if selection == "all":
+        return list(ids)
+    return [cid.strip() for cid in selection.split(",") if cid.strip()]
+
+
 def png_size(path: pathlib.Path) -> Optional[Tuple[int, int]]:
     if not path.is_file():
         return None
@@ -121,9 +131,10 @@ def has_picture(path: pathlib.Path) -> bool:
 
 
 def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pathlib.Path,
-                size: Tuple[int, int], theme: str = "blue", side: str = "A") -> bool:
+                size: Tuple[int, int], theme: str = "blue", side: str = "A", lang: str = "zh",
+                edition: str = "auto") -> bool:
     w, h = size
-    query = urlencode({"card": card_id, "theme": theme, "side": side})
+    query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
     file_url = html_path.resolve().as_uri() + "?" + query
     # A fresh output and profile prevent a previous capture or running Chrome from
     # masking a failure. Only publish a PNG with the exact requested dimensions.
@@ -151,9 +162,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--html", required=True, help="Path to generated index.html")
     parser.add_argument("--out", default=None, help="Directory for exported PNG cards (default: <html_dir>/cards)")
     parser.add_argument("--preset", choices=list(ASPECT_PRESETS.keys()), default="card", help="Aspect ratio preset: story (9:16), card (3:4, default), poster (4:3)")
-    parser.add_argument("--cards", default="core", help="'core' (6 highlight cards), 'months' (12 months), 'all' (all 24 slides), or comma-separated IDs e.g. cover,month-07,finale")
+    parser.add_argument("--cards", default="core", help="'core' (available highlights), 'months' (rendered month cards), 'all' (all slides), or comma-separated IDs e.g. cover,month-07,finale")
     parser.add_argument("--theme", choices=("blue", "green", "red"), default="blue", help="Finale poster theme")
     parser.add_argument("--side", choices=("A", "B"), default="A", help="Opening card side")
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Language for the monthly articles and previews")
+    parser.add_argument("--edition", choices=("auto", "full"), default="auto",
+                        help="Export the full article in place of the monthly poster where available")
     args = parser.parse_args(argv)
 
     browser = find_browser()
@@ -171,23 +185,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     index = CardIndex()
     index.feed(html_path.read_text(encoding="utf-8"))
-    if args.cards == "core":
-        card_ids = DEFAULT_CARDS
-    elif args.cards == "months":
-        card_ids = ALL_MONTH_CARDS
-    elif args.cards == "all":
-        card_ids = index.ids
-    else:
-        card_ids = [c.strip() for c in args.cards.split(",") if c.strip()]
-
+    card_ids = select_cards(args.cards, index.ids)
     if not card_ids or any(cid not in index.ids or not cid.replace("-", "").isalnum() for cid in card_ids):
         parser.error("Unknown or missing card ID. Available: " + ", ".join(index.ids))
     size = ASPECT_PRESETS[args.preset]
     exported = []
     failed = []
     for idx, cid in enumerate(card_ids, 1):
-        out_png = out_dir / f"{idx:02d}-{cid}.png"
-        if export_card(browser, html_path, cid, out_png, size, args.theme, args.side):
+        suffix = "-full" if args.edition == "full" and re.fullmatch(r"month-\d{2}", cid) else ""
+        suffix += "-en" if args.lang == "en" else ""
+        out_png = out_dir / f"{idx:02d}-{cid}{suffix}.png"
+        if export_card(browser, html_path, cid, out_png, size, args.theme, args.side, args.lang, edition=args.edition):
             exported.append(str(out_png.resolve()))
         else:
             failed.append(cid)

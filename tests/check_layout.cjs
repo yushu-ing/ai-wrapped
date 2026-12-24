@@ -18,16 +18,66 @@ function checkPage() {
     const flag = msg => issues.push(slide.id + ' ' + msg);
     if (frame.width < 1 || frame.height < 1) flag('invisible');
     if (content.scrollHeight > content.clientHeight+2) flag('vertical overflow');
-    const kpis = Array.from(content.querySelectorAll('.kpis span'), e => e.getBoundingClientRect().top);
-    if (kpis.length && Math.max(...kpis)-Math.min(...kpis) > 1) flag('uneven KPI labels');
-    for (const el of content.querySelectorAll('.tower,.matrix,.heatmap-svg,.rhythm,.calendar')) {
+    if (content.scrollWidth > content.clientWidth+2) flag('horizontal overflow');
+    const clipping = slide.querySelector('.news-strip,.reader-bar');
+    if (clipping) {
+      const date = slide.querySelector('.press-date');
+      const marks = [...slide.querySelectorAll('mark.hl')].filter(el=>el.getClientRects().length);
+      if (date && (!within(date.getBoundingClientRect(), frame) || date.getBoundingClientRect().width < 1))
+        flag('missing date or date outside frame');
+      if (slide.querySelector('.reader-body,.news-strip .issue-toggle')) {
+        if (!/^2026\.\d\d\.\d\d(–\d\d)?$/.test(date?.textContent)) flag('missing issue date');
+        if (!marks.length || marks.length>2) flag('missing or excessive highlights');
+        if (parseFloat(getComputedStyle(slide.querySelector('article')).fontSize) < 12) flag('type too small');
+      }
+      if (slide.querySelector('.reader-body') && /^month-0[1-6]$/.test(slide.id)) {
+        const photos = [...slide.querySelectorAll('.news-hero')].filter(el=>el.getClientRects().length);
+        if (photos.length !== 1 || photos[0].dataset.photo !== slide.id.slice(-2)) flag('wrong article photo');
+        for (const el of photos) {
+          const photo = el.getBoundingClientRect(), style = getComputedStyle(el,'::before');
+          if (!within(photo,content.getBoundingClientRect()) || photo.height < frame.height*.14 ||
+              !style.backgroundImage.includes('data:image/jpeg;base64,')) flag('missing or clipped article photo');
+          if (style.animationName !== 'none' || style.transform !== 'none') flag('moving article photo');
+          for (const line of content.querySelectorAll('h2,h3,p,.reader-meta')) {
+            const box = line.getBoundingClientRect();
+            if (Math.min(photo.right,box.right) - Math.max(photo.left,box.left) > 1 &&
+                Math.min(photo.bottom,box.bottom) - Math.max(photo.top,box.top) > 1) flag('photo overlaps text');
+          }
+        }
+      }
+      for (const mark of marks) {
+        const ink = getComputedStyle(mark), pen = getComputedStyle(mark,'::before');
+        if (pen.backgroundColor!=='rgb(255, 232, 84)' || ink.color!=='rgb(15, 23, 42)' ||
+            !new DOMMatrix(pen.transform).isIdentity || pen.animationName!=='none') flag('unfinished highlighter');
+        if (!within(mark.getBoundingClientRect(),frame)) flag('clipped highlighter');
+        if (mark.closest('[data-edition]').dataset.edition!==document.documentElement.dataset.language)
+          flag('wrong translation');
+      }
+    }
+    const kpis = Array.from(content.querySelectorAll('.kpis div > span'), el => ({
+      item:el.parentElement.getBoundingClientRect(), label:el.getBoundingClientRect()
+    }));
+    for (const a of kpis) for (const b of kpis) {
+      // A multi-row poster can have one figure spanning several rows. Compare
+      // only labels sharing a row, leaving all text in the collision pass.
+      if (Math.abs(a.item.bottom-b.item.bottom)<1 && Math.abs(a.item.height-b.item.height)<1 &&
+          Math.abs(a.label.top-b.label.top)>1) flag('uneven KPI labels');
+    }
+    for (const el of content.querySelectorAll('.tower,.matrix,.heatmap-svg,.rhythm,.calendar,.radar,.orbit,.sparkline,.share-line,.month-ring,.month-scene,.reader-hero,.reader-duo')) {
+      if (!el.getClientRects().length) continue;
       if (!within(el.getBoundingClientRect(), frame)) flag('chart outside frame ' + el.tagName);
+    }
+    for (const el of content.querySelectorAll('.reader-hero,.reader-duo')) {
+      if (!el.getClientRects().length) continue;
+      const title = el.closest('.reader-title');
+      if (['h2','h3'].some(tag=>title.querySelector(tag).getBoundingClientRect().right > el.getBoundingClientRect().left+1))
+        flag('headline overlaps logo');
     }
     if (!within(paper.getBoundingClientRect(), frame)) flag('paper outside frame');
     for (const el of slide.querySelectorAll('article,article *')) {
-      if (el.closest('[aria-hidden=true],.landscape,svg:not(.skyline,.rhythm,.heatmap-svg)')) continue;
+      if (el.closest('[aria-hidden=true],.landscape,svg:not(.skyline,.rhythm,.heatmap-svg,.sparkline)')) continue;
       if (!el.getClientRects().length) continue;
-      if (el.matches('.tower-number,.heatmap-svg text,.skyline text,.rhythm text')) {
+      if (el.matches('.tower-number,.heatmap-svg text,.skyline text,.rhythm text,.sparkline text')) {
         if (!within(el.getBoundingClientRect(), el.ownerSVGElement.getBoundingClientRect())) flag('chart label outside SVG');
       }
       if (el instanceof SVGElement) continue;
@@ -60,6 +110,8 @@ function checkPage() {
   };
   if (target) {
     if (document.getAnimations().length) issues.push('export has live animations');
+    if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],#transition-stage[data-effect],main[data-turn],.digit-tray,video[src]')) issues.push('export has motion layers');
+    if (!target.matches('.reader-page') && !document.fonts.check('32px "Wrapped Display"', '年5')) issues.push('font not ready');
     if (document.querySelector('dialog').open || document.querySelector('nav').offsetHeight) issues.push('overlay');
     if (document.querySelectorAll('.slide.export-target').length !== 1) issues.push('not single');
     for (const el of target.querySelectorAll('.rise')) {
@@ -76,28 +128,37 @@ function checkPage() {
 }
 
 async function verify(browser) {
-  const p = await browser.newPage({viewport:{width:540,height:720}, hasTouch:true});
+  const p = await browser.newPage({viewport:{width:540,height:720}, hasTouch:true,locale:'zh-CN'});
   const problems = [];
   p.on('pageerror', e => problems.push(e.message));
   p.on('request', r => { if (/^https?:/.test(r.url())) problems.push('network request'); });
   await p.goto(report+'?skipIntro=1');
   const ids = await p.locator('.slide').evaluateAll(els => els.map(e => e.id));
-  assert.equal(ids.length,24);
+  const months = Array.from({length:12},(_,i) => 'month-'+String(i+1).padStart(2,'0'));
+  assert.deepEqual(ids.filter(id=>/^month-\d/.test(id)),months);
+  const extras = await p.locator('template[id^="edition-"]').evaluateAll(t=>t.map(e=>e.id.slice(8)));
+  const variants = [...ids,'opening&side=B','finale&theme=red','finale&theme=green',...months.map(id=>id+'&lang=en'),
+    ...extras.flatMap(id=>[id+'&edition=full',id+'&edition=full&lang=en'])];
+  const ready = () => p.evaluate(async () => { await document.fonts.ready; await new Promise(r=>requestAnimationFrame(r)); });
   for (const [width,height] of [[540,720],[540,960],[1080,1440],[1080,1920],[640,480]]) {
     await p.setViewportSize({width,height});
     let passed = 0;
-    for (const id of [...ids,'opening&side=B','finale&theme=red','finale&theme=green']) {
+    for (const id of variants) {
       await p.goto(report+'?card='+id);
+      await ready();
       const faults = await p.evaluate(checkPage);
+      if (id.includes('edition=full') && await p.locator('.export-target.reader-page .reader-body').count()!==1)
+        faults.push('full reader-page missing');
       if (faults.length) problems.push({width,height,id,faults});
       else passed++;
     }
-    console.log('Export',width,height,passed+'/'+(ids.length+3));
+    console.log('Export',width,height,passed+'/'+variants.length);
   }
   await p.emulateMedia({reducedMotion:'reduce'});
   for (const width of [320,375,390,430,540,768,960,1440]) {
     await p.setViewportSize({width,height:850});
     await p.goto(report+'?skipIntro=1');
+    await ready();
     // Visit every page so lazy layout, text fitting and off-screen pauses run
     // under the same conditions as a real reader navigating between months.
     await p.evaluate(async () => {
@@ -114,6 +175,7 @@ async function verify(browser) {
   for (const [width,height] of [[320,568],[390,844],[844,390],[1440,900]]) {
     await p.setViewportSize({width,height});
     await p.goto(report+'?skipIntro=1');
+    await ready();
     await p.click('#story');
     for (const id of ids) {
       if (id !== ids[0]) await p.keyboard.press('ArrowRight');
@@ -138,7 +200,7 @@ async function verify(browser) {
   assert.equal(await p.locator('.flip-card').getAttribute('aria-pressed'),'false');
   await p.keyboard.press('ArrowDown');
   assert.equal(await current(),'numbers');
-  assert.deepEqual(await p.locator('.counter').evaluateAll(els=>els.map(c=>c.textContent===c.dataset.final)),[true,true,true,true]);
+  assert.ok(await p.locator('#numbers .counter').evaluateAll(els=>els.length >= 4 && els.every(c=>c.textContent===c.dataset.final)));
   await p.keyboard.press('ArrowUp');
   await p.keyboard.press('ArrowLeft');
   assert.equal(await current(),'cover');
@@ -146,7 +208,7 @@ async function verify(browser) {
   assert.equal(await current(),'opening');
   const cdp = await p.context().newCDPSession(p);
   for (const [type, x] of [['touchStart',325],['touchMove',260],['touchMove',92],['touchEnd',0]]) {
-    await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:430}]:[]});
+    await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:80}]:[]});
   }
   assert.equal(await current(),'numbers');
   await p.keyboard.press('ArrowDown');
@@ -158,7 +220,7 @@ async function verify(browser) {
   await p.click('.jumps [data-to="month-12"]');
   await p.click('#story');
   assert.equal(await current(),'month-12');
-  for (let i=0;i<3;i++) await p.keyboard.press('ArrowRight');
+  for (let i=ids.indexOf('month-12');i<ids.indexOf('finale');i++) await p.keyboard.press('ArrowRight');
   assert.equal(await current(),'finale');
   await p.click('[data-theme=green]');
   assert.equal(await p.locator('#finale').getAttribute('data-swatch'),'green');
@@ -187,7 +249,7 @@ async function verify(browser) {
   await p.waitForSelector('.counter .digit-tray');
   const properties = await p.evaluate(() => [...new Set(document.getAnimations().flatMap(a =>
     a.effect.getKeyframes().flatMap(k => Object.keys(k))))]);
-  assert.deepEqual(properties.filter(k => !['offset','computedOffset','easing','composite','opacity','transform'].includes(k)),[]);
+  assert.deepEqual(properties.filter(k => !['offset','computedOffset','easing','composite','opacity','transform','strokeDashoffset'].includes(k)),[]);
   await p.waitForFunction(()=>!document.querySelector('.counter .digit-tray'));
   assert.ok(await p.locator('.counter').evaluateAll(els => els.every(c => c.textContent === c.dataset.final)));
   for (let i=2;i<8;i++) await p.keyboard.press('ArrowRight');
@@ -203,6 +265,7 @@ async function verify(browser) {
 async function checkTiming(browser) {
   const p = await browser.newPage({viewport:{width:390,height:844}, reducedMotion:'no-preference'});
   await p.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null; // Isolate the timing test from GPU workload.
     let time = 0, serial = 0;
     const tasks = new Map();
     performance.now = () => time;

@@ -34,7 +34,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "3.0.0"
+SCRIPT_VERSION = "5.0.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -1862,6 +1862,162 @@ def pick_representative_highlights(
 
 
 # ---------------------------------------------------------------------------
+# Claude account evidence. Retain only short, redacted phrases and local dates.
+# ---------------------------------------------------------------------------
+
+_CLAUDE = r"(?:claude(?:[ .-]?code|\.ai)?|anthropic|克劳德)"
+_ACCOUNT = r"(?:账户|账号|帐号|组织|号)"
+_WHEN = r"(?:(?:又一次|又|也|刚|已经|还是|突然|直接|再次|莫名其妙|莫名|今天|昨天|之前|以前|上周|上个月|前几天|刚才)\s*){0,5}"
+_BAN = rf"{_WHEN}(?:(?:被|给|遭|让)\s*){{0,2}}(?:封(?:禁|号|停|了|过|掉|(?=$|[\s，,]))|停用|禁用|冻住|冻结|挂了)"
+_PROVIDER = re.compile(_CLAUDE, re.I)
+_PERSONAL_BAN = re.compile(
+    rf"(?:我的?\s*{_WHEN}(?:那个|这个|用的|新买的|刚注册的|自己的)?\s*{_CLAUDE}\s*(?:的?\s*{_ACCOUNT}\s*)?{_BAN}"
+    rf"|{_CLAUDE}\s*{_WHEN}(?:把|将|给)?\s*我的?\s*(?:{_ACCOUNT}\s*)?{_BAN}"
+    rf"|我\s*{_WHEN}(?:被|让|遭)\s*{_CLAUDE}\s*{_BAN}"
+    rf"|\b(?:my|our)\s+{_CLAUDE}\s+(?:pro\s+|max\s+)?(?:account|organization|org)?\s*"
+    r"(?:(?:has|was|is|been|just|got|now|again|recently|permanently)\s+)*(?:banned|suspended|disabled|deactivated)\b"
+    rf"|\b(?:I|we)\s+(?:got|was|were|have been)\s+(?:banned|suspended)\s+(?:by|from|on)\s+{_CLAUDE}"
+    rf"|{_CLAUDE}\s+(?:just\s+)?(?:banned|suspended|disabled)\s+(?:me|my account|our account)\b)",
+    re.I,
+)
+_DISABLED_ERROR = re.compile(
+    r"\b(?:your |this |the )?(?:account|organi[sz]ation|org)(?:[ _-]+(?:has|been|was|is|permanently|temporarily))*"
+    r"[ _-]+(?:disabled|suspended|deactivated|banned)\b"
+    r"|(?:您的?|你的?|该|此)?(?:账户|账号|帐号|组织)(?:已|被|遭|暂时|永久)*(?:禁用|封禁|停用|冻结)", re.I,
+)
+_NON_EVENT = re.compile(
+    r"假如|假设|如果|可能|担心|是否|要是|并未|还没|没有|从未|从没|没被|未被|不会被|不是|避免|会不会|别人|朋友|网友|"
+    r"新闻|转发|网传|示例|举例|模拟|测试用例|写一篇|帮我写|翻译|封号检测|封号雷达|"
+    r"\b(?:if|not|never|without|hypothetical|example|avoid|prevent|would|might|could|article|news|quoted?|friend|translate)\b", re.I,
+)
+_LOG_TIME = re.compile(r"^\s*\[?(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?)")
+_API_FAILURE = re.compile(r"^\s*(?:\[?(?:api[ _-]?)?error\b|(?:401|403)\b|permission_error\b|\{\s*\"(?:type|error)\")", re.I)
+_LOG_PROMPT = re.compile(r"prompt|user message|tool_result|<user_request>|\[USER\]|\"role\"\s*:\s*\"user\"", re.I)
+
+
+def _project_failure(line: str) -> Tuple[Optional[float], str]:
+    obj = json.loads(line)
+    if not isinstance(obj, dict) or obj.get("type") == "user" or obj.get("isSidechain"):
+        return None, ""
+    msg = obj.get("message") or {}
+    content = extract_text_from_content(msg.get("content", msg)) if isinstance(msg, dict) else str(msg)
+    structured = (obj.get("isApiErrorMessage") or obj.get("subtype") in ("api_error", "error")
+                  or obj.get("type") == "error")
+    failure = obj.get("error") or obj.get("apiError") or (obj.get("cause") if structured else None)
+    detail = json.dumps(failure, ensure_ascii=False) if failure and not isinstance(failure, bool) else ""
+    if structured or _API_FAILURE.search(content):
+        detail += " " + content
+    return parse_timestamp(obj.get("timestamp")), detail
+
+
+def claude_log_errors(tz: dt.tzinfo, root: Optional[pathlib.Path] = None) -> Iterable[Tuple[float, str, str]]:
+    """Read structured API failures, never arbitrary assistant prose or user turns."""
+    root = root or pathlib.Path.home() / ".claude"
+    for source, files in (("claude-debug", (root / "debug").glob("*.txt")),
+                          ("claude-project", (root / "projects").rglob("*.jsonl"))):
+        for path in sorted(files):
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                with path.open(encoding="utf-8", errors="replace") as stream:
+                    for line in stream:
+                        if not _DISABLED_ERROR.search(line):
+                            continue
+                        if source == "claude-debug":
+                            stamp = _LOG_TIME.match(line)
+                            if not stamp:
+                                continue
+                            try:
+                                value = dt.datetime.fromisoformat(stamp[1].replace("Z", "+00:00"))
+                            except ValueError:
+                                continue
+                            ts = (value if value.tzinfo else value.replace(tzinfo=tz)).timestamp()
+                            detail = line[stamp.end():].strip("] ")
+                            if not (re.search(r"\berror\b|failed|permission_error|\b(?:401|403)\b|account_suspended", detail, re.I)
+                                    or _DISABLED_ERROR.match(detail) or _API_FAILURE.search(detail)):
+                                continue
+                        else:
+                            try:
+                                ts, detail = _project_failure(line)
+                            except (ValueError, OverflowError, RecursionError):
+                                continue
+                        match = _DISABLED_ERROR.search(detail)
+                        if ts and match and not _LOG_PROMPT.search(detail) and not _NON_EVENT.search(detail[:match.end()]):
+                            yield ts, source, match.group()
+            except (OSError, ValueError, OverflowError):
+                continue
+
+
+def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: dt.tzinfo,
+                       log_errors: Iterable[Tuple[float, str, str]] = (),
+                       manual_override: Optional[int] = None, cutoff: Optional[float] = None) -> Dict[str, Any]:
+    """Cluster evidence within 72 hours of the first report, independent of totals."""
+    hits: Dict[Tuple[float, str], Tuple[str, str, str]] = {}
+
+    def add(ts: float, source: str, kind: str, snippet: str) -> None:
+        if cutoff is not None and ts > cutoff:
+            return
+        try:
+            when = dt.datetime.fromtimestamp(ts, tz=tz)
+        except (OSError, ValueError, OverflowError):
+            return
+        if year and when.year != year:
+            return
+        safe = " ".join(redact_text(snippet, redact_pii=True).split())[:96]
+        hits.setdefault((ts, safe.casefold()), (source, kind, safe))
+
+    for ts, source, snippet in log_errors:
+        add(ts, source, "error_log", snippet)
+    for session in sessions:
+        if session.is_subagent:
+            continue
+        claude_source = session.source_id in ("claude-code", "claude-web", "claude")
+        for message in session.messages:
+            text = message.text
+            if not text or not (claude_source or _PROVIDER.search(text)):
+                continue
+            if message.role != "user":
+                if message.role in ("assistant", "error") and (message.role == "error" or _API_FAILURE.search(text)):
+                    match = _DISABLED_ERROR.search(text)
+                    if match and not _LOG_PROMPT.search(text) and not _NON_EVENT.search(text[:match.start()]):
+                        add(message.ts, session.source_id, "error_log", match.group())
+                continue
+            for statement in re.split(r"[。！？!?\n]|(?<=\.)\s+", text):
+                if not statement.strip() or _NON_EVENT.search(statement):
+                    continue
+                match = _PERSONAL_BAN.search(statement)
+                if not match:
+                    error = _DISABLED_ERROR.search(statement)
+                    if not error:
+                        continue
+                    window = statement[max(0, error.start()-80):error.end()+40]
+                    if not (claude_source or _PROVIDER.search(window)):
+                        continue
+                    if not (_API_FAILURE.search(statement) or re.search(r"报错|错误|API error|\b403\b|我(?:的|这边)", window, re.I)
+                            or re.fullmatch(rf"(?:{_CLAUDE}\s*[:：]?\s*)?account_suspended", statement.strip(), re.I)
+                            or re.fullmatch(rf"(?:{_CLAUDE}\s*[:：]?\s*)?(?:your |this )?(?:account|organization) has been "
+                                            r"(?:disabled|suspended)\.?", statement.strip(), re.I)):
+                        continue
+                    match = error
+                add(message.ts, session.source_id, "chat", match.group())
+                break
+
+    incidents: List[Dict[str, str]] = []
+    start = None
+    for (ts, _), (source, kind, snippet) in sorted(hits.items()):
+        event = {"date": dt.datetime.fromtimestamp(ts, tz=tz).date().isoformat(),
+                 "source": source, "kind": kind, "snippet": snippet}
+        if start is None or ts - start > 3 * 86400:
+            incidents.append(event)
+            start = ts
+        elif kind == "error_log" and incidents[-1]["kind"] == "chat":
+            incidents[-1] = event
+    errors = sum(kind == "error_log" for _, kind, _ in hits.values())
+    return {"detected_incidents": len(incidents), "confirmed_error_logs": errors,
+            "chat_mentions": len(hits)-errors, "manual_override": manual_override, "incidents": incidents}
+
+
+# ---------------------------------------------------------------------------
 # Aggregation Pipeline
 # ---------------------------------------------------------------------------
 
@@ -1874,6 +2030,9 @@ def aggregate_year(
     include_subagents: bool = False,
     max_samples_per_month: int = 18,
     user_name: str = "",
+    claude_errors: Iterable[Tuple[float, str, str]] = (),
+    claude_bans: Optional[int] = None,
+    cutoff: Optional[float] = None,
 ) -> Dict[str, Any]:
     # Count subagent sessions first
     subagent_sessions_total = sum(1 for s in all_sessions if s.is_subagent)
@@ -2484,6 +2643,7 @@ def aggregate_year(
         "target_year_int": target_year,
         "available_years": dict(sorted(year_counts.items())),
         "sources_scanned": source_inventory,
+        "claude_bans": detect_claude_bans(active_sessions, target_year, tz, claude_errors, claude_bans, cutoff),
         "totals": {
             "sessions": global_sessions_count,
             "user_messages": global_user_msgs,
@@ -2550,6 +2710,12 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
         f"- **高频口头禅**: " + (" / ".join(f"「{c['phrase']}」×{c['count']}" for c in metrics["top_catchphrases"][:8]) or "暂无显著高频口头禅"),
         f"- **高频关键词**: " + " / ".join(f"{k['word']}({k['count']})" for k in metrics["top_keywords"][:15]),
     ]
+    evidence = metrics.get("claude_bans")
+    if evidence is not None:
+        total = evidence.get("manual_override")
+        manual = f"，手动指定总数 {total} 次" if total is not None else ""
+        lines.append(f"- **Claude 封号雷达**　仅据本地记录推测 {evidence['detected_incidents']} 次"
+                     f"（错误记录 {evidence['confirmed_error_logs']} 条，聊天自述 {evidence['chat_mentions']} 条）{manual}")
     oc = metrics.get("opening_chat") or {}
     if oc.get("date"):
         lines.append(f"- **年度开场第一问 (Side A)**: `{oc['date']} {oc['time']}` [{oc['app']}] {oc.get('snippet', '')[:80]}")
@@ -2621,11 +2787,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--sources", default="all", help="Comma-separated source IDs to include (default: all)")
     parser.add_argument("--exclude", default="", help="Comma-separated source IDs to exclude")
     parser.add_argument("--redact-pii", action="store_true", help="Also redact emails, phones, and IPs in prompt samples")
+    parser.add_argument("--claude-bans", type=int, help="Manual total of Claude account suspensions, including web-only incidents")
     parser.add_argument("--include-subagents", action="store_true", help="Include automated subagent sessions in main totals")
     parser.add_argument("--max-samples-per-month", type=int, default=16, help="Max sanitized prompt highlights per month (default: 16)")
     parser.add_argument("--name", default="", help="Display name for the Wrapped report")
     parser.add_argument("--discover-only", action="store_true", help="Fast dry-run listing detected local AI sources")
     args = parser.parse_args(argv)
+    if args.claude_bans is not None and args.claude_bans < 0:
+        parser.error("--claude-bans must be a non-negative total")
 
     tz = get_tz(args.tz)
     target_year_hint = int(args.year) if args.year.isdigit() else None
@@ -2707,6 +2876,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 enriched += 1
         inventory.append({"source_id": "t3-code-titles", "label": "T3 Code (标题增强)", "files_found": 1, "available": True, "titles_enriched": enriched})
 
+    cutoff = None
     if args.as_of:
         cutoff = (args.as_of if args.as_of.tzinfo else args.as_of.replace(tzinfo=tz)).timestamp()
         for session in all_sessions:
@@ -2730,6 +2900,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         include_subagents=args.include_subagents,
         max_samples_per_month=args.max_samples_per_month,
         user_name=args.name,
+        claude_errors=claude_log_errors(tz) if wanted("claude-code") else (),
+        claude_bans=args.claude_bans,
+        cutoff=cutoff,
     )
 
     if args.as_of:

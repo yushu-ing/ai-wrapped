@@ -1,7 +1,7 @@
 {
   "name": "ai-wrapped",
-  "version": "4.0.0",
-  "description": "Offline monthly and yearly AI stories, with a NetEase Cloud Music–calibrated palette, RTX 4090 Blender Cycles 3D artwork and 60fps loops, interactive charts and shareable posters.",
+  "version": "5.0.0",
+  "description": "Offline AI year in review with monthly bilingual news, Smiley Sans posters, kinetic statistics, WebGL stories, Starship footage and personal Agent, model and word rankings.",
   "skills": [
     "skills/ai-wrapped"
   ]
