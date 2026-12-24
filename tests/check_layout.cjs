@@ -19,26 +19,89 @@ function checkPage() {
     if (frame.width < 1 || frame.height < 1) flag('invisible');
     if (content.scrollHeight > content.clientHeight+2) flag('vertical overflow');
     if (content.scrollWidth > content.clientWidth+2) flag('horizontal overflow');
-    const clipping = slide.querySelector('.news-strip,.reader-bar');
-    if (clipping) {
-      const date = slide.querySelector('.press-date');
-      const marks = [...slide.querySelectorAll('mark.hl')].filter(el=>el.getClientRects().length);
-      if (date && (!within(date.getBoundingClientRect(), frame) || date.getBoundingClientRect().width < 1))
-        flag('missing date or date outside frame');
-      if (slide.querySelector('.reader-body,.news-strip .issue-toggle')) {
-        if (!/^2026\.\d\d\.\d\d(–\d\d)?$/.test(date?.textContent)) flag('missing issue date');
-        if (!marks.length || marks.length>2) flag('missing or excessive highlights');
-        if (parseFloat(getComputedStyle(slide.querySelector('article')).fontSize) < 12) flag('type too small');
+    const chart = content.querySelector('.heatmap-svg');
+    if (chart) {
+      const tiles = [...chart.querySelectorAll('rect')];
+      const months = [...chart.querySelectorAll('text')];
+      const grid = chart.getBoundingClientRect();
+      const cell = tiles[0].getBoundingClientRect();
+      if (![365,366].includes(tiles.length) || months.length!==12 ||
+          new Set(months.map(label=>label.getAttribute('y'))).size!==2 ||
+          new Set(tiles.map(tile=>tile.getAttribute('y'))).size!==14) flag('incomplete calendar bands');
+      if (grid.width < paper.getBoundingClientRect().width*.88 || cell.width < grid.width*.029 ||
+          Math.abs(cell.width-cell.height)>.1) flag('small or distorted day tiles');
+      if (innerWidth>=360 && innerWidth<=430 && innerHeight>=640 && cell.width<9.3)
+        flag('day tiles too small on mobile');
+      for (const tile of tiles) if (!within(tile.getBoundingClientRect(),grid)) flag('clipped tile');
+    }
+    const ruler = content.querySelector('.dates b');
+    if (ruler) {
+      const row = ruler.getBoundingClientRect();
+      for (const col of content.querySelectorAll('.string b')) {
+        const month = col.getBoundingClientRect();
+        if (Math.abs(row.bottom-month.bottom)>1 || row.right>month.left)
+          flag('wrapped or overlapping day/month axis');
       }
-      if (slide.querySelector('.reader-body') && /^month-0[1-6]$/.test(slide.id)) {
-        const photos = [...slide.querySelectorAll('.news-hero')].filter(el=>el.getClientRects().length);
-        if (photos.length !== 1 || photos[0].dataset.photo !== slide.id.slice(-2)) flag('wrong article photo');
+    }
+    const clipping = slide.querySelector('.stage-head,.reader-bar');
+    if (clipping) {
+      const visible = selector => [...slide.querySelectorAll(selector)].filter(el=>el.getClientRects().length);
+      const dates = visible('.press-date'), marks = visible('mark.hl');
+      const month = clipping.querySelector('.issue-month');
+      const stage = slide.matches('.news-stage');
+      const expected = stage ? Number(slide.dataset.beat) : 1;
+      if (!month || !within(month.getBoundingClientRect(),frame) ||
+          parseFloat(getComputedStyle(month).fontSize)<42) flag('missing or small month');
+      if (slide.querySelector('.reader-body,.events')) {
+        if (dates.length !== expected) flag('missing issue date');
+        if (marks.length<expected || marks.length>3) flag('missing or excessive highlights');
+        if (parseFloat(getComputedStyle(slide.querySelector('article')).fontSize) < 12) flag('type too small');
+        for (const date of dates) {
+          if (!new RegExp('^2026\\.'+slide.id.slice(-2)+'(?:\\.\\d\\d(–\\d\\d)?)?$').test(date.textContent))
+            flag('date from a different issue');
+          if (!within(date.getBoundingClientRect(),frame) || parseFloat(getComputedStyle(date).fontSize)<26)
+            flag('missing, small or clipped date');
+        }
+      }
+      if (stage) {
+        const events = visible('.event');
+        if (events.length !== expected) flag('wrong event count');
+        for (const event of events) {
+          const box = event.getBoundingClientRect();
+          const seal = event.querySelector('.event-seal .brand').getBoundingClientRect();
+          if (!within(box,frame) || !within(seal,box) || !seal.width) flag('event or mark outside stage');
+          for (const el of event.querySelectorAll('h2,p,.event-line,.press-date,.event-line b')) {
+            if (!el.getClientRects().length) continue;
+            if (!within(el.getBoundingClientRect(),box)) flag('text outside story sheet');
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            for (const rect of range.getClientRects()) {
+              if (Math.min(rect.right,seal.right)-Math.max(rect.left,seal.left)>1 &&
+                  Math.min(rect.bottom,seal.bottom)-Math.max(rect.top,seal.top)>1) flag('story overlaps logo');
+            }
+          }
+        }
+      }
+      if (slide.querySelector('.reader-body') && /^(month|news)-0[1-6]$/.test(slide.id)) {
+        const photos = visible('.news-hero');
+        const key = slide.id.slice(-2);
+        const ratio = {'01':2,'02':12/7,'03':16/7,'05':12/7}[key];
+        if (ratio ? photos.length!==1 || photos[0].dataset.photo!==key : photos.length!==0)
+          flag('wrong article photo');
+        if (!ratio) {
+          const logos = visible('.press-brands .brand');
+          if (logos.length<2 || logos.some(el=>el.getBoundingClientRect().width<paper.getBoundingClientRect().width*.14))
+            flag('missing primary brand art');
+        }
+        if (key==='05' && !visible('figcaption')[0]?.textContent.includes('Steve Jurvetson · CC BY 2.0'))
+          flag('missing photographer credit');
         for (const el of photos) {
           const photo = el.getBoundingClientRect(), style = getComputedStyle(el,'::before');
-          if (!within(photo,content.getBoundingClientRect()) || photo.height < frame.height*.14 ||
+          if (!within(photo,content.getBoundingClientRect()) || photo.width < content.getBoundingClientRect().width*.88 ||
+              Math.abs(photo.width/photo.height-ratio)>.01 || style.backgroundSize!=='contain' ||
               !style.backgroundImage.includes('data:image/jpeg;base64,')) flag('missing or clipped article photo');
           if (style.animationName !== 'none' || style.transform !== 'none') flag('moving article photo');
-          for (const line of content.querySelectorAll('h2,h3,p,.reader-meta')) {
+          for (const line of content.querySelectorAll('h2,h3,p,.reader-meta,figcaption')) {
             const box = line.getBoundingClientRect();
             if (Math.min(photo.right,box.right) - Math.max(photo.left,box.left) > 1 &&
                 Math.min(photo.bottom,box.bottom) - Math.max(photo.top,box.top) > 1) flag('photo overlaps text');
@@ -47,7 +110,7 @@ function checkPage() {
       }
       for (const mark of marks) {
         const ink = getComputedStyle(mark), pen = getComputedStyle(mark,'::before');
-        if (pen.backgroundColor!=='rgb(255, 232, 84)' || ink.color!=='rgb(15, 23, 42)' ||
+        if (pen.backgroundColor!=='rgb(255, 232, 84)' || ink.color!=='rgb(13, 21, 48)' ||
             !new DOMMatrix(pen.transform).isIdentity || pen.animationName!=='none') flag('unfinished highlighter');
         if (!within(mark.getBoundingClientRect(),frame)) flag('clipped highlighter');
         if (mark.closest('[data-edition]').dataset.edition!==document.documentElement.dataset.language)
@@ -76,11 +139,23 @@ function checkPage() {
     if (!within(paper.getBoundingClientRect(), frame)) flag('paper outside frame');
     for (const el of slide.querySelectorAll('article,article *')) {
       if (el.closest('[aria-hidden=true],.landscape,svg:not(.skyline,.rhythm,.heatmap-svg,.sparkline)')) continue;
-      if (!el.getClientRects().length) continue;
+      if (!el.getClientRects().length && getComputedStyle(el).display!=='contents') continue;
       if (el.matches('.tower-number,.heatmap-svg text,.skyline text,.rhythm text,.sparkline text')) {
         if (!within(el.getBoundingClientRect(), el.ownerSVGElement.getBoundingClientRect())) flag('chart label outside SVG');
       }
       if (el instanceof SVGElement) continue;
+      // A long chat title has a deliberate one-line ellipsis. Its bounding
+      // box must remain entirely between the track number and the turn count.
+      if (el.matches('.tracks b')) {
+        const style = getComputedStyle(el);
+        const row = el.closest('li');
+        const rect = el.getBoundingClientRect();
+        if (style.textOverflow!=='ellipsis' || style.overflow!=='hidden' || style.whiteSpace!=='nowrap' ||
+            rect.height>parseFloat(style.lineHeight)*rect.width/el.offsetWidth+1 || !within(rect,frame) ||
+            rect.left<row.firstElementChild.getBoundingClientRect().right ||
+            rect.right>row.lastElementChild.getBoundingClientRect().left) flag('bad single-line track');
+        continue;
+      }
       // Album art is intentionally cropped to a circular portrait or a seasonal panel.
       // Still check every text fragment inside those frames below.
       if (el.clientWidth && el.scrollWidth > el.clientWidth+2 &&
@@ -108,9 +183,10 @@ function checkPage() {
       }
     }
   };
+  if (!target && document.querySelector('.toolbar').scrollWidth>innerWidth+1) issues.push('toolbar overflow');
   if (target) {
     if (document.getAnimations().length) issues.push('export has live animations');
-    if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],#transition-stage[data-effect],main[data-turn],.digit-tray,video[src]')) issues.push('export has motion layers');
+    if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],#transition-stage[data-effect],main[data-turn],#whale-stage.swimming,.digit-tray,video[src]')) issues.push('export has motion layers');
     if (!target.matches('.reader-page') && !document.fonts.check('32px "Wrapped Display"', '年5')) issues.push('font not ready');
     if (document.querySelector('dialog').open || document.querySelector('nav').offsetHeight) issues.push('overlay');
     if (document.querySelectorAll('.slide.export-target').length !== 1) issues.push('not single');
@@ -137,7 +213,8 @@ async function verify(browser) {
   const months = Array.from({length:12},(_,i) => 'month-'+String(i+1).padStart(2,'0'));
   assert.deepEqual(ids.filter(id=>/^month-\d/.test(id)),months);
   const extras = await p.locator('template[id^="edition-"]').evaluateAll(t=>t.map(e=>e.id.slice(8)));
-  const variants = [...ids,'opening&side=B','finale&theme=red','finale&theme=green',...months.map(id=>id+'&lang=en'),
+  const variants = [...ids,'opening&side=B','finale&theme=red','finale&theme=green',...ids.map(id=>id+'&lang=en'),
+    'opening&side=B&lang=en','finale&theme=green&lang=en','finale&theme=red&lang=en',
     ...extras.flatMap(id=>[id+'&edition=full',id+'&edition=full&lang=en'])];
   const ready = () => p.evaluate(async () => { await document.fonts.ready; await new Promise(r=>requestAnimationFrame(r)); });
   for (const [width,height] of [[540,720],[540,960],[1080,1440],[1080,1920],[640,480]]) {
@@ -155,9 +232,11 @@ async function verify(browser) {
     console.log('Export',width,height,passed+'/'+variants.length);
   }
   await p.emulateMedia({reducedMotion:'reduce'});
-  for (const width of [320,375,390,430,540,768,960,1440]) {
-    await p.setViewportSize({width,height:850});
-    await p.goto(report+'?skipIntro=1');
+  for (const lang of ['zh','en']) for (const [width,height] of [
+    [320,850],[360,640],[375,850],[390,844],[430,932],[540,850],[768,850],[960,850],[1440,850]
+  ]) {
+    await p.setViewportSize({width,height});
+    await p.goto(report+'?skipIntro=1&lang='+lang);
     await ready();
     // Visit every page so lazy layout, text fitting and off-screen pauses run
     // under the same conditions as a real reader navigating between months.
@@ -169,19 +248,27 @@ async function verify(browser) {
       }
     });
     const faults = await p.evaluate(checkPage);
-    if (faults.length) problems.push({width,faults});
+    if (faults.length) problems.push({lang,width,height,faults});
   }
   console.log('Scroll widths checked. Issues:',JSON.stringify(problems).slice(0,4500));
-  for (const [width,height] of [[320,568],[390,844],[844,390],[1440,900]]) {
+  for (const lang of ['zh','en']) for (const [width,height] of [[320,568],[360,640],[390,844],[430,932],[844,390],[1440,900]]) {
     await p.setViewportSize({width,height});
-    await p.goto(report+'?skipIntro=1');
+    await p.goto(report+'?skipIntro=1&lang='+lang);
     await ready();
     await p.click('#story');
     for (const id of ids) {
       if (id !== ids[0]) await p.keyboard.press('ArrowRight');
       assert.equal(await p.locator('.current').getAttribute('id'),id);
       const faults = await p.evaluate(checkPage);
-      if (faults.length) problems.push({width,height,id,faults});
+      if (faults.length) problems.push({lang,width,height,id,faults});
+      if (extras.includes(id)) {
+        assert.equal(await p.locator('.current').getAttribute('data-beat'),'1');
+        await p.keyboard.press('ArrowRight');
+        assert.equal(await p.locator('.current').getAttribute('id'),id);
+        assert.equal(await p.locator('.current').getAttribute('data-beat'),'2');
+        const pairFaults = await p.evaluate(checkPage);
+        if (pairFaults.length) problems.push({lang,width,height,id,beat:2,pairFaults});
+      }
     }
   }
   console.log('Story layouts checked. Issues:',JSON.stringify(problems).slice(0,4500));
@@ -220,7 +307,10 @@ async function verify(browser) {
   await p.click('.jumps [data-to="month-12"]');
   await p.click('#story');
   assert.equal(await current(),'month-12');
-  for (let i=ids.indexOf('month-12');i<ids.indexOf('finale');i++) await p.keyboard.press('ArrowRight');
+  for (let i=ids.indexOf('month-12');i<ids.indexOf('finale');i++) {
+    if (extras.includes(ids[i])) await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('ArrowRight');
+  }
   assert.equal(await current(),'finale');
   await p.click('[data-theme=green]');
   assert.equal(await p.locator('#finale').getAttribute('data-swatch'),'green');

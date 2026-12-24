@@ -229,19 +229,24 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertEqual(html_doc.count('class="tower"'), 12)
         self.assertEqual(html_doc.count('class="disc"'), 4)
         self.assertEqual(html_doc.count('class="trait rise"'), 4)
-        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 5 + len(rw.NEWS_PHOTOS))
+        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 7 + len(rw.NEWS_PHOTOS))
         self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
         self.assertFalse("setInterval(" in html_doc or "https://fonts." in html_doc)
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 28)
-        self.assertEqual(index.ids[9:21], [f"month-{n:02}" for n in range(1, 13)])
-        self.assertEqual(index.ids[-7:], ["starship", "mixtape", "persona", "models", "crowns", "finale", "ada-stinger"])
+        self.assertEqual(len(index.ids), 29 + metrics["totals"]["active_months"])
+        self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
+        self.assertEqual(index.ids[-8:], ["starship", "starship-log", "mixtape", "persona", "models",
+                                         "crowns", "finale", "ada-stinger"])
         self.assertIn("story-mode", html_doc)
-        self.assertEqual(html_doc.count('class="slide reader-page quiet"'), 7)
-        self.assertEqual(html_doc.count('class="news-strip rise"'), 5)
-        self.assertEqual(md_doc.count('月科技新闻**'), 12)
+        self.assertEqual(len(ec.select_cards("news", index.ids)), 5)
+        for month in metrics["months"]:
+            position = index.ids.index("month-" + month["key"])
+            if month["active"]:
+                self.assertEqual(index.ids[position+1], "news-" + month["key"])
+        self.assertEqual(md_doc.count("月科技新闻**"), 6)
+        self.assertIn("## 星舰飞行志", md_doc)
         self.assertIn("## 12 个月逐月年终总结", md_doc)
 
 
@@ -270,7 +275,7 @@ class TestV3Data(unittest.TestCase):
         self.assertEqual([q["time"] for q in metrics["clock"]["late_night_moments"]], ["05:30"])
         self.assertIn("凌晨 00:00–05:30 有 1 次用户提问", cc.build_prompt_digest(metrics))
         self.assertIn(f"还有<br><em>{rw.count(3)}</em> 条消息", rw.clock_card(metrics, rw.build_default_editorial(metrics)))
-        tallies = re.findall(r'class="tower".*?<title>(.*?)</title>', rw.night_city(metrics))
+        tallies = re.findall(r'class="tower".*?<title[^>]*>(.*?)</title>', rw.night_city(metrics))
         self.assertEqual(tallies[:3], ["1 月 · 1 条", "2 月 · 2 条", "3 月 · 0 条"])
         # A v2 report has only prompt counts. Never re-label those as evening messages.
         for month in metrics["months"]:
@@ -316,7 +321,8 @@ class TestV3Data(unittest.TestCase):
         data = self.series([self.msg("2024-02-29T11:00"), self.msg("2024-12-31T18:12")], "2024")
         chart = rw.render_heatmap_svg(data)
         self.assertEqual(chart.count("<rect "), 366)
-        self.assertEqual(re.findall(r'>([A-Z]{3})</text>', chart), rw.MONTH_NAMES_SHORT)
+        self.assertEqual(re.findall(r'data-en="([A-Z]{3})"', chart), rw.MONTH_NAMES_SHORT)
+        self.assertEqual(re.findall(r'>(\d+)月</text>', chart), [str(i) for i in range(1,13)])
         self.assertIn("2024-02-29 · 1 条消息", chart)
         self.assertIn("2024-12-31 · 1 条消息", chart)
         tracks = rw.light_tracks(data)
@@ -433,12 +439,12 @@ class TestV3Export(unittest.TestCase):
         doc_with = rw.render_html(data, ed, include_video=True)
         doc_without = rw.render_html(data, ed, include_video=False)
         self.assertIn('id="cinema-3d"', doc_with)
-        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 7)
-        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 7)
+        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 9)
+        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 9)
         self.assertEqual(doc_with.count('data-loop="hero_horizon"'), 2)
         self.assertEqual(doc_with.count('data-loop="crystal_vinyl"'), 2)
         self.assertIn('data-loop="crystal_vinyl"', doc_with.split('</dialog>')[0])
-        self.assertEqual(len(payload), 5)
+        self.assertEqual(len(payload), 7)
         for key, encoded in payload.items():
             source = rw.ASSETS / "cinema3d" / (key + "_loop.mp4")
             self.assertEqual(base64.b64decode(encoded), source.read_bytes())
@@ -461,6 +467,14 @@ class TestV3Export(unittest.TestCase):
             self.assertFalse(ec.has_picture(path))
             path.write_bytes(picture(bytes(11) + b"\x80"))
             self.assertTrue(ec.has_picture(path))
+            original = path.read_bytes()
+            ec.credit_news_image(path)
+            credited = path.read_bytes()
+            self.assertTrue(ec.has_picture(path))
+            self.assertIn(b"iTXtCopyright\x00", credited)
+            self.assertIn(b"Steve Jurvetson", credited)
+            self.assertIn(b"creativecommons.org/licenses/by/2.0/", credited)
+            self.assertTrue(credited.endswith(original[33:]))
             path.write_bytes(b"bad")
             self.assertFalse(ec.has_picture(path))
             self.assertIsNone(ec.png_size(path))
@@ -607,7 +621,7 @@ class TestClaudeRadar(unittest.TestCase):
                 cc.main(args+["--claude-bans","-1"])
 
 
-class TestV5Story(unittest.TestCase):
+class TestV6Story(unittest.TestCase):
     @staticmethod
     def report(months=(7, 8, 9, 10, 11, 12), year="2026", edits=None):
         msgs = [TestV3Data.msg(f"{year}-{n:02}-01T13:00") for n in months]
@@ -622,23 +636,32 @@ class TestV5Story(unittest.TestCase):
     def test_each_month_gets_its_own_issue_or_headline(self):
         doc = self.report()
         cards = self.sections(doc)
-        self.assertEqual(list(cards)[9:21], [f"month-{i:02}" for i in range(1, 13)])
-        self.assertNotIn("reader-page", cards)
+        ids = list(cards)
+        self.assertEqual(ec.select_cards("months",ids), [f"month-{i:02}" for i in range(1, 13)])
+        self.assertEqual(ec.select_cards("news",ids), [f"news-{i:02}" for i in range(7, 13)])
         self.assertEqual(set(rw.ISSUES), {f"{i:02}" for i in range(1, 13)})
         for n in range(1, 13):
             key = f"{n:02}"
             page = cards[f"month-{key}"]
-            self.assertEqual(page.count('data-lang="zh"'), 1)
-            self.assertEqual(page.count('data-lang="en"'), 1)
-            for lang in ("zh", "en"):
-                article = rw.ISSUES[key][lang]
-                self.assertEqual(len(article["paragraphs"]), 3)
-                self.assertIn(rw.esc(article["title" if n < 7 else "brief"]), re.sub(r"<[^>]+>", "", page))
-            self.assertIn("ai-dispatch.local", page)
             self.assertEqual('class="kpis rise"' in page, n >= 7)
             self.assertEqual('class="reader-body"' in page, n < 7)
-            self.assertEqual('class="news-strip rise"' in page, n >= 7)
             self.assertIn(f'data-to="month-{key}"', cards["month-echo"])
+            self.assertNotIn('class="news-strip', page)
+            if n >= 7:
+                self.assertNotIn('class="press-date"', page)
+                self.assertNotIn('class="issue-toggle"', page)
+                self.assertEqual(ids[ids.index("month-"+key)+1], "news-"+key)
+                page = cards[f"news-{key}"]
+                self.assertIn('data-beat="2"', page)
+                self.assertEqual(page.count('class="event"'), 2)
+            self.assertEqual(page.count('class="issue-month"'), 1)
+            self.assertIn(f'>{key} 月<', page)
+            for lang in ("zh", "en"):
+                article = rw.ISSUES[key][lang]
+                self.assertGreaterEqual(len(article["paragraphs"]), 2)
+                titles = [article["title"]] if n<7 else [event[lang]["title"] for event in rw.ISSUES[key]["beats"]]
+                for title in titles:
+                    self.assertIn(rw.esc(title), re.sub(r"<[^>]+>", "", page))
         self.assertIn("全民「养龙虾」", cards["month-02"])
         self.assertIn("500 元", cards["month-02"])
         self.assertIn("The Lobster Rush", cards["month-02"])
@@ -654,9 +677,9 @@ class TestV5Story(unittest.TestCase):
         all_active = self.report(range(1, 13))
         other_year = self.report((), year="2024")
         custom = self.report(edits={"months": {"01": {"chronicle": False}, "02": {"chronicle": "本月自定义"}}})
-        for month in range(1, 7):
-            key = f"{month:02d}"
-            data = (rw.ASSETS / "news" / f"news_{key}.jpg").read_bytes()
+        for key, rel in rw.NEWS_PHOTOS.items():
+            month = int(key)
+            data = (rw.ASSETS / rel).read_bytes()
             self.assertTrue(data.startswith(b"\xff\xd8"))
             encoded = base64.b64encode(data).decode("ascii")
             self.assertEqual(doc.count(encoded), 1)
@@ -664,8 +687,24 @@ class TestV5Story(unittest.TestCase):
             self.assertEqual(pages[f"month-{key}"].count(f'data-photo="{key}"'), 2)
             self.assertNotIn(encoded, other_year)
             self.assertEqual(encoded in custom, month > 2)
-        self.assertNotIn('data-photo="', other_year)
-        self.assertNotIn('class="news-hero"', pages["month-07"])
+        for unillustrated in ("04", "06", "07"):
+            self.assertNotIn('class="news-hero"', pages[f"month-{unillustrated}"])
+        self.assertNotIn('class="news-hero"', other_year)
+        self.assertNotIn('SpaceX Starship ignition during IFT-5', other_year)
+        self.assertEqual(set(rw.NEWS_PHOTOS), {"01", "02", "03", "05"})
+        self.assertIn("第 5 飞资料图", pages["month-05"])
+        self.assertIn("Flight 5 archive", pages["month-05"])
+        self.assertIn("第 12 飞", pages["month-05"])
+        self.assertIn("Codex CLI 产品资料图", pages["month-02"])
+        for document, prefix in ((doc, "month-"), (all_active, "news-")):
+            index = ec.CardIndex()
+            index.feed(document)
+            self.assertEqual(index.illustrated, {prefix+k for k in rw.NEWS_PHOTOS})
+            self.assertTrue(index.illustrated_card("month-05", "full"))
+            self.assertEqual(index.illustrated_card("month-05", "auto"), prefix=="month-")
+            self.assertFalse(index.illustrated_card("month-06", "full"))
+        for term in ("CC BY 2.0", "Steve Jurvetson", "Apache License", "OpenClaw Foundation", "Nous Research"):
+            self.assertIn(term, doc)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rw, 'ASSETS', pathlib.Path(tmp)):
             self.assertNotIn('class="news-hero"', rw.issue_card(2, "2026", rw.ISSUES["02"]))
 
@@ -684,32 +723,45 @@ class TestV5Story(unittest.TestCase):
 
     def test_dated_editions_highlight_literal_phrases_in_either_format(self):
         dates = ("27–30", "05–19", "05–18", "21–23", "19–28", "08–30",
-                 "08–28", "16", "03–29", "06–26", "14–20", "11–22")
+                 "08–28", "13–16", "03–29", "06–26", "13–23", "11–22")
+        pairs = {7: ("08–28", "24"), 8: ("13–16", ""), 9: ("03–29", "28"),
+                 10: ("06", "07–26"), 11: ("20", "13–14"), 12: ("21–22", "11–21")}
         for month, day in enumerate(dates, 1):
             issue = rw.ISSUES[f"{month:02d}"]
-            date = f"2026.{month:02d}.{day}"
+            prefix = f"2026.{month:02d}"
+            date = prefix + "." + day
             self.assertEqual(issue["date"], date)
-            for layout in (rw.news_strip(month, issue), rw.issue_card(month, "2026", issue)):
-                self.assertEqual(layout.count(f'<span class="press-date">{date}</span>'), 1)
+            layout = rw.issue_card(month, "2026", issue)
+            self.assertEqual(layout.count(f'<span class="press-date">{date}</span>'), 1)
+            for lang in ("zh", "en"):
+                article = issue[lang]
+                plain = re.sub(r"<[^>]+>", "", layout)
+                for line in article["paragraphs"]:
+                    self.assertIn(rw.esc(line), plain)
+                expected = [w for w in article["focus"] if w in "".join(article["paragraphs"])]
+                self.assertIn(len(expected), (1, 2, 3))
+                for phrase in expected:
+                    self.assertIn(f'<mark class="hl">{rw.esc(phrase)}</mark>', layout)
+            if month not in pairs:
+                self.assertNotIn("beats", issue)
+                continue
+            paired = rw.breaking_stage(month, issue)
+            self.assertEqual(len(issue["beats"]), 2)
+            for beat, day in zip(issue["beats"], pairs[month]):
+                self.assertEqual(beat["date"], prefix + ("."+day if day else ""))
+                self.assertEqual(paired.count(f'class="press-date">{beat["date"]}<'), 1)
+                self.assertIn(f'data-brand="{beat["brand"]}"', paired)
                 for lang in ("zh", "en"):
-                    article = issue[lang]
-                    # A model label or a topic containing punctuation must survive
-                    # highlighting without changing the actual displayed text.
-                    full = 'class="reader-body"' in layout
-                    lines = (article["paragraphs"] if full else
-                             [article["brief"], article.get("dispatch", "")])
-                    expected = [word for word in article["focus"] if any(word in line for line in lines)]
-                    self.assertIn(len(expected), (1, 2))
-                    for phrase in expected:
-                        self.assertIn(f'<mark class="hl">{rw.esc(phrase)}</mark>', layout)
-                    plain = re.sub(r"<[^>]+>", "", layout)
-                    for line in lines:
-                        self.assertIn(rw.esc(line), plain)
+                    self.assertIn(rw.esc(beat[lang]["lead"]), re.sub(r"<[^>]+>", "", paired))
+                    self.assertEqual(len(beat[lang]["focus"]), 1)
+                    self.assertIn(f'<mark class="hl">{rw.esc(beat[lang]["focus"][0])}</mark>', paired)
         active = self.report(range(1, 13))
-        self.assertEqual(active.count('<template id="edition-month-'), 12)
-        # The fixture has no model tags. Supplemental issues do not add pages.
-        self.assertEqual(len(self.sections(active)), 27)
-        self.assertNotIn('id="edition-month-', self.report(()))
+        self.assertEqual(active.count('<template id="edition-news-'), 6)
+        self.assertNotIn('class="slide reader-page quiet"', active)
+        self.assertEqual(active.count('class="slide reader-page"'), 6)
+        # No model tags in this fixture. Twelve active months each have an independent news page.
+        self.assertEqual(len(self.sections(active)), 40)
+        self.assertNotIn('id="edition-news-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
         for lang in ("zh", "en"):
@@ -735,7 +787,12 @@ class TestV5Story(unittest.TestCase):
             layout = rw.READER_LAYOUTS[(month-1) % 6]
             self.assertIn(f'data-layout="{rw.POSTER_LAYOUTS[(month-1) % 6]}"', poster)
             self.assertIn(f'data-layout="{layout}"', reader)
-            self.assertIn(f'<template id="edition-{key}" data-layout="{layout}"', active)
+            news = f"news-{month:02}"
+            if month >= 7:
+                self.assertIn(f'<template id="edition-{news}" data-layout="{layout}"', active)
+            else:
+                self.assertIn(f'data-layout="{layout}"', posters[news])
+                self.assertIn('class="reader-body"', posters[news])
             self.assertEqual('class="month-ring rise"' in poster, month in (2,8))
             self.assertEqual('class="summit"' in poster, month in (5,11))
             self.assertEqual('class="reader-hero"' in reader, month in (2,8))
@@ -761,28 +818,29 @@ class TestV5Story(unittest.TestCase):
         custom = {"zh": "重读 <原文> 与 A+B", "en": "A+B and news", "date": "<b>7 July</b>",
                   "highlight": {"zh": "<原文>", "en": "A+B"}}
         doc = self.report(edits={"months": {"07": {"chronicle": custom}}})
-        card = self.sections(doc)["month-07"]
+        card = self.sections(doc)["news-07"]
         self.assertIn('<mark class="hl">&lt;原文&gt;</mark>', card)
         self.assertIn('<mark class="hl">A+B</mark>', card)
         self.assertIn('&lt;b&gt;7 July&lt;/b&gt;', card)
         self.assertNotIn('2026.07.08', doc)
-        self.assertNotIn('edition-month-07', doc)
+        self.assertNotIn('edition-news-07', doc)
         self.assertNotIn('Grok 4.5', card)
         self.assertIn('class="press-date">2026.07</span>',
-                      rw.news_strip(7, rw.month_news({"target_year_int": 2026}, 7, {"chronicle": "自定义"})))
+                      rw.issue_card(7, "2026", rw.month_news({"target_year_int": 2026}, 7, {"chronicle": "自定义"})))
 
     def test_turns_and_charts_encode_the_final_data_before_animation(self):
         data = TestV3Data.series([TestV3Data.msg("2026-07-01T02:00"),
                                   TestV3Data.msg("2026-07-31T23:00"),
                                   TestV3Data.msg("2026-07-31T23:05")])
         cards = self.sections(rw.render_html(data, rw.build_default_editorial(data), False))
-        for key, style in {"heatmap": "push", "month-01": "page-flip",
-                           "clock": "pixel-dissolve", "starship": "warp-zoom", "apps": "iris"}.items():
+        for key, style in {"heatmap": "push-up", "month-03": "deck-3d", "month-08": "whale-push-left",
+                           "clock": "push-left", "starship": "warp-zoom", "starship-log": "warp-zoom",
+                           "news-07": "logo-burst", "apps": "iris-bloom"}.items():
             self.assertIn(f'data-transition="{style}"', cards[key])
         self.assertIn('stroke-dashoffset="0.62500"', rw.orbit(.375, "test"))
         self.assertIn('width:37.5000%', rw.share_line(.375))
         day = rw.daily_sparkline(data, 7)
-        self.assertEqual(day.count("<title>"), 31)
+        self.assertEqual(day.count("<title "), 31)
         self.assertIn("7 月 31 日 · 2 条", day)
         self.assertIn('class="crest" cx="413.00" cy="4.00"', day)
         self.assertEqual(rw.daily_sparkline(data, 6), "")
@@ -802,12 +860,12 @@ class TestV5Story(unittest.TestCase):
         self.assertIn("&lt;龙虾&gt;", cards["month-01"])
         self.assertIn("News &amp; notes", cards["month-01"])
         self.assertIn('data-brand="openclaw"', cards["month-01"])
-        self.assertEqual(cards["month-07"].count("编辑手记"), 2)
-        self.assertIn('class="news-strip rise"', cards["month-07"])
+        self.assertEqual(cards["news-07"].count("编辑手记"), 2)
+        self.assertIn('class="custom-issue"', cards["news-07"])
         self.assertIn("本月未检测到本地记录", cards["month-02"])
         quiet = self.sections(self.report(edits={"months": {"02": {"chronicle": False}, "7": {"chronicle": False}}}))
         self.assertNotIn("Lobster Rush", quiet["month-02"])
-        self.assertNotIn("news-strip", quiet["month-07"])
+        self.assertNotIn("news-07", quiet)
 
     def test_real_assets_and_safe_fallbacks_for_brand_families(self):
         matches = {
@@ -815,7 +873,7 @@ class TestV5Story(unittest.TestCase):
             "o1": "openai", "o3-mini": "openai", "o4-mini": "openai", "codex": "openai",
             "claude-code": "claude", "deepseek-v4-pro": "deepseek", "kimi-k2": "kimi",
             "kimi-code": "kimi-app", "qwen3": "qwen", "grok-4": "grok",
-            "antigravity": "antigravity", "pi-agent": "pi", "opencode": "opencode",
+            "SpaceX": "spacex", "Starship": "spacex", "antigravity": "antigravity", "pi-agent": "pi", "opencode": "opencode",
         }
         for value, brand in matches.items():
             self.assertEqual(rw.brand_key(value), brand)
@@ -829,6 +887,112 @@ class TestV5Story(unittest.TestCase):
         self.assertEqual(doc.count('<symbol id="brand-openai"'), 1)
         self.assertGreater(doc.count('href="#brand-openai"'), 3)
 
+    def test_global_language_and_source_preservation(self):
+        doc = self.report(edits={"hero_subtitle_en": "Say <hello>", "top_topics_en": ["A & B"],
+                                 "months": {"07": {"headline_en": "July's <story>", "topics_en": ["A && B"]}}})
+        self.assertEqual(doc.count('id="language"'), 1)
+        self.assertIn('<html lang="zh-CN" data-language="zh">', doc)
+        self.assertNotIn("navigator.language", doc)
+        for fragment in ("Say &lt;hello&gt;", "A &amp; B", "July&#x27;s &lt;story&gt;", "A &amp;&amp; B"):
+            self.assertIn(fragment, doc)
+        for stray in ("SIDE A", "SIDE B", ">WRAPPED<", "FILM / SPACEX", "ai-dispatch.local"):
+            self.assertNotIn(stray, doc)
+        for phrase in ("pixel-dissolve", "mosaic", "image-rendering: pixelated", "news-strip"):
+            self.assertNotIn(phrase, doc)
+
+    def test_english_month_captions_are_grounded_and_editable(self):
+        metrics = TestV3Data.series([TestV3Data.msg("2026-07-04T12:00"),
+                                     TestV3Data.msg("2026-08-09T08:00"),
+                                     TestV3Data.msg("2026-08-09T08:04", "assistant")])
+        editorial = rw.build_default_editorial(metrics)
+        july = editorial["months"]["07"]
+        self.assertEqual(july["headline_en"], "Every message with Codex")
+        self.assertIn("1 chat over 1 active day.", july["summary_en"])
+        self.assertIn("2026-07-04 was your busiest day, with 1 message.", july["highlight_en"])
+        self.assertEqual(editorial["months"]["08"]["headline_en"], "Your busiest month")
+        edited = rw.merge_editorial(editorial, {"months": {"07": {"headline_en": "A new beginning"}}})
+        self.assertEqual(edited["months"]["07"]["headline_en"], "A new beginning")
+        self.assertEqual(edited["months"]["07"]["headline"], july["headline"])
+
+    def test_year_specific_flights_and_whale_embed(self):
+        doc = self.report()
+        cards = self.sections(doc)
+        self.assertEqual(list(cards)[list(cards).index("starship")+1], "starship-log")
+        self.assertEqual(re.findall(r'data-final="(\d+)"', cards["starship-log"]), ["5", "3", "1"])
+        for k in (12,13,14,15,16):
+            self.assertIn(f"<b>F{k}</b>", cards["starship-log"])
+        self.assertIn("低燃料",cards["starship-log"])
+        self.assertIn("助推器返航失利或中止", cards["starship-log"])
+        self.assertNotIn("发射失败", cards["starship-log"])
+        self.assertIn('id="brand-spacex" fill="currentColor" viewBox="40 0 2176 831"', doc)
+        for name in ("deepseek_whale_girl.webp", "crown_monolith.jpg", "starship_orbit_3d.jpg"):
+            encoded = base64.b64encode((rw.ASSETS / "art" / name).read_bytes()).decode()
+            self.assertEqual(doc.count(encoded), 1)
+        self.assertNotIn("starship-log", self.sections(self.report((7,), "2024")))
+        no_movies = rw.embedded_cinema_loops(True, "<section></section>")
+        self.assertFalse(no_movies)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(rw, "ASSETS", pathlib.Path(folder)):
+            self.assertNotEqual(rw.transition_for("month-08"), "whale-push-left")
+            self.assertFalse(rw.embedded_cinema_loops())
+
+    def test_running_sprite_frames_attribution_and_opt_out(self):
+        sprite = (rw.ASSETS / "art/deepseek_whale_girl.webp").read_bytes()
+        self.assertEqual(sprite[:4], b"RIFF")
+        self.assertEqual(sprite[8:12], b"WEBP")
+        chunks = []
+        offset = 12
+        while offset < len(sprite):
+            key, size = struct.unpack_from("<4sI", sprite, offset)
+            chunks.append((key, sprite[offset+8:offset+8+size]))
+            offset += 8 + size + (size & 1)
+        vp8x = dict(chunks)[b"VP8X"]
+        self.assertEqual(vp8x[0] & 0x12, 0x12)  # animated and transparent
+        self.assertEqual([1+int.from_bytes(vp8x[i:i+3],"little") for i in (4,7)], [440,400])
+        frames = [int.from_bytes(chunk[12:15],"little") for key,chunk in chunks if key == b"ANMF"]
+        self.assertEqual(frames, [105]*4)
+        self.assertEqual(dict(chunks)[b"ANIM"][4:6], b"\x00\x00")
+        doc = self.report()
+        for term in ("上善无形", "ZipZipPipe", "CC BY-NC-SA 4.0", "EDMOK/fishrunning", "蓝色大肥鱼档案馆"):
+            self.assertIn(term, doc)
+        data = TestV3Data.series([TestV3Data.msg("2026-08-08T02:00")])
+        plain = rw.render_html(data, rw.build_default_editorial(data), include_mascot=False)
+        self.assertIn('data-transition="push-left"', self.sections(plain)["month-08"])
+        self.assertNotIn(base64.b64encode(sprite).decode(), plain)
+        self.assertNotIn("ZipZipPipe", plain)
+
+    def test_two_heatmap_bands_retain_dates_weekdays_and_daily_counts(self):
+        for year in (2024, 2026, 2029):
+            data = TestV3Data.series([TestV3Data.msg(f"{year}-07-01T10:00")], str(year))
+            svg = rw.render_heatmap_svg(data)
+            self.assertEqual(svg.count("<text "), 12)
+            daily = re.findall(r'<rect x="(\d+)" y="(\d+)" width="14" height="14".*?--wave:\d+ms.*?<title data-en="([\d-]+) · ([\d,]+) messages"', svg)
+            self.assertEqual(len(daily), (dt.date(year+1,1,1)-dt.date(year,1,1)).days)
+            self.assertEqual(len({(x,y) for x,y,*_ in daily}), len(daily))
+            for index,(x,y,date,count) in enumerate(daily):
+                day = dt.date(year,1,1) + dt.timedelta(days=index)
+                self.assertEqual(date, day.isoformat())
+                self.assertEqual(int(y), 28 + 17*day.weekday() + (166 if day.month > 6 else 0))
+                # July 1 can be a Sunday, requiring a 28th column on Dec 31.
+                start = dt.date(year, 7 if day.month>6 else 1, 1)
+                self.assertEqual(int(x), 2 + 17*((start.weekday() + (day-start).days)//7))
+                self.assertLessEqual(int(x)+14, int(svg.split('viewBox="0 0 ')[1].split()[0]))
+                self.assertEqual(count, "1" if date.endswith("07-01") else "0")
+
+    def test_one_personal_highlight_and_short_news_with_archive_in_markdown(self):
+        data = TestV3Data.series([TestV3Data.msg("2026-08-08T02:00")])
+        ed = rw.build_default_editorial(data)
+        ed["months"]["08"]["summary"] = "仅存入文字版的月度手记"
+        doc = rw.render_html(data, ed)
+        self.assertNotIn(ed["months"]["08"]["summary"], doc)
+        self.assertIn(ed["months"]["08"]["summary"], rw.render_markdown(data, ed))
+        self.assertEqual(self.sections(doc)["month-08"].count('class="highlight rise"'), 1)
+        for issue in rw.ISSUES.values():
+            for lang in ("zh", "en"):
+                self.assertEqual(len(issue[lang]["paragraphs"]), 2)
+                for beat in issue.get("beats", []):
+                    self.assertNotIn("detail", beat[lang])
+                    self.assertLessEqual(len(beat[lang]["lead"]), 80 if lang == "zh" else 160)
+
     def test_display_subset_and_offline_policy(self):
         doc = self.report()
         self.assertIn('id="webgl-stage"', doc)
@@ -841,6 +1005,20 @@ class TestV5Story(unittest.TestCase):
         self.assertIn("SIL OPEN FONT LICENSE", doc)
         self.assertNotRegex(doc, r'(?:src|href)="(?:https?:)?//|@import\s|url\(["\']?https?:')
         self.assertIn('向上 / 向左滑动切换', doc)
+
+    def test_language_cli_and_portable_render_without_mascot_or_video(self):
+        metrics = TestV3Data.series([TestV3Data.msg("2026-08-01T08:00")])
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            source = pathlib.Path(folder) / "raw-metrics.json"
+            source.write_text(json.dumps(metrics), encoding="utf-8")
+            args = ["--metrics", str(source), "--no-video", "--no-mascot", "--lang", "en"]
+            self.assertEqual(rw.main(args), 0)
+            doc = source.with_name("index.html").read_text(encoding="utf-8")
+            self.assertIn('<body data-default-lang="en">', doc)
+            self.assertNotIn('<video ', doc)
+            self.assertNotIn('ZipZipPipe', doc)
+            self.assertNotIn('data-transition="whale-push-left"', doc)
+            self.assertIn('data-transition="push-left"', self.sections(doc)["month-08"])
 
     def test_labeled_reels_preserve_numbers_and_compact_decimals(self):
         for value, label, raw in ((15410, "15,410", "15410"), ("300.2万", "300.2万", "300.2"),
@@ -860,9 +1038,10 @@ class TestV5Story(unittest.TestCase):
             self.assertIn('class="counter"', cards[key], key)
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
-        ids = ["cover", "month-echo", "month-02", "month-07", "starship", "finale"]
+        ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "starship-log", "finale"]
+        self.assertEqual(ec.select_cards("news", ids), ["news-07"])
         self.assertEqual(ec.select_cards("months", ids), ["month-02", "month-07"])
-        self.assertEqual(ec.select_cards("core", ids), ["cover", "month-echo", "month-02", "starship", "finale"])
+        self.assertEqual(ec.select_cards("core", ids), ["cover", "month-echo", "month-02", "starship", "starship-log", "finale"])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(ec, "find_browser", return_value="chrome"):
             path = pathlib.Path(directory) / "index.html"
             path.write_text("".join(f'<section class="slide" id="{key}"></section>' for key in ids))

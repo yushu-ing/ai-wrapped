@@ -7,6 +7,7 @@ const {resolve} = require('node:path');
 const url = pathToFileURL(resolve(process.argv[2])).href;
 const problems = [];
 const tested = new Set();
+const surfaces = new Set();
 const bind = page => {
   page.on('pageerror', e => problems.push(e.message));
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text().slice(0,200)); });
@@ -101,6 +102,7 @@ async function playing(page, container, name, expected=[name]) {
   await visibleFootage(page, selector);
   if (name==='starship_catch') assert.deepEqual(info.slice(3),[540,720]);
   tested.add(name);
+  surfaces.add(container);
   return info[1];
 }
 
@@ -110,7 +112,7 @@ async function wheelsAndDrags(page, discSource) {
   await mouse.wheel(4,96);
   await page.waitForSelector('#opening.current');
   const surge = await inspectGPU(page,'webgl2');
-  assert.equal(surge.axis,'y');
+  assert.equal(surge.axis,'x'); // A downward wheel swings this deck horizontally.
   assert.ok(surge.state.Warp > .01);
   for (const amount of [82,61,45,23,9,4,1]) await mouse.wheel(0,amount);
   await ready(page);
@@ -218,9 +220,9 @@ async function verifyHighlighter(page) {
       return {delay,duration,scales,origin:getComputedStyle(mark,'::before').transformOrigin};
     });
   });
-  assert.ok(samples.length>0 && samples.length<=2);
+  assert.ok(samples.length>0 && samples.length<=3);
   for (const sample of samples) {
-    assert.ok(sample && sample.delay>=380 && sample.delay<=650);
+    assert.ok(sample && sample.delay>=380 && sample.delay<=800);
     assert.match(sample.origin,/^0px /);
     const [start,mid,end] = sample.scales;
     assert.ok(start===0 && mid>0 && mid<1 && end===1,JSON.stringify(sample));
@@ -273,45 +275,52 @@ async function verifyMotion(browser) {
   assert.equal(await photo.getAttribute('data-photo'),'02');
   assert.equal(await photo.evaluate(el=>getComputedStyle(el,'::before').animationName),'pan');
   assert.match(await paper.innerText(),/2026\.02\.05–19/);
-  await page.click('.current [data-lang=en]');
+  await page.click('#language');
   await verifyHighlighter(page);
-  assert.match(await paper.innerText(),/ai-dispatch.local/);
   assert.match(await paper.innerText(),/The Lobster Rush/);
   assert.equal(await photo.getAttribute('data-photo'),'02');
   assert.doesNotMatch(await paper.innerText(),/[\u4e00-\u9fff]{2}/);
-  assert.equal(await page.locator('[data-lang=en][aria-pressed=true]').count(),12);
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  assert.equal(await page.locator('.toolbar').innerText().then(t=>t.includes('Panorama')),true);
   await page.click('.current .jump-issue');
   assert.equal(await current(page),first);
   await ready(page);
-  assert.match(await page.locator('.current .news-strip').innerText(),/ai-dispatch\.local/);
-  await page.click('.current [data-lang=zh]');
-  await verifyHighlighter(page);
-  assert.match(await page.locator('.current .news-strip').innerText(),/ai-dispatch\.local/);
-  assert.equal(await page.locator('[data-lang=zh][aria-pressed=true]').count(),12);
-  const issueDate = await paper.locator('.press-date').innerText();
-  const posterLayout = await page.locator('.current').getAttribute('data-layout');
-  const readerLayout = await page.locator('#edition-'+first).getAttribute('data-layout');
+  assert.equal(await page.locator('.current .event').count(),0);
+  await page.click('#language');
+  assert.equal(await page.locator('html').getAttribute('lang'),'zh-CN');
+  const news = first.replace('month-','news-');
+  const readerLayout = await page.locator('#edition-'+news).getAttribute('data-layout');
   const kpiValues = await paper.locator('.kpis .counter').evaluateAll(nodes=>nodes.map(n=>n.dataset.final));
+  await next(page,news);
+  await verifyHighlighter(page);
+  await ready(page);
+  const date = await paper.locator('.press-date:visible').innerText();
   await paper.locator('.issue-toggle').click();
-  assert.equal(await current(page),first);
-  assert.equal(await paper.locator('.press-date').innerText(),issueDate);
+  assert.equal(await current(page),news);
+  assert.equal(await paper.locator('.press-date').innerText(),date);
   assert.equal(await page.locator('.current.reader-page .reader-copy:visible').count(),1);
   assert.equal(await page.locator('.current').getAttribute('data-layout'),readerLayout);
-  assert.notEqual(readerLayout,posterLayout);
   assert.equal(await page.locator('#webgl-stage.live').count(),0);
   await verifyHighlighter(page);
-  await page.click('.current [data-lang=en]');
-  assert.match(await paper.innerText(),/ai-dispatch.local/);
+  await page.click('#language');
+  assert.match(await paper.innerText(),/July/);
   await page.keyboard.press('Escape');
-  assert.equal(await current(page),first);
+  assert.equal(await current(page),news);
+  assert.ok((await page.locator('.location').innerText()).endsWith('1/2'));
+  await page.click('#language');
+  assert.ok(!await page.evaluate(()=>document.getAnimations().some(a=>a.id==='read-edition')));
+  await page.click('#language');
   assert.equal(await page.locator('.current.reader-page').count(),0);
-  assert.equal(await page.locator('.current').getAttribute('data-layout'),posterLayout);
-  assert.match(await paper.innerText(),/ai-dispatch\.local/);
-  assert.deepEqual(await paper.locator('.kpis .counter').evaluateAll(nodes=>nodes.map(n=>n.dataset.final)),kpiValues);
+  assert.equal(await page.locator('.current').getAttribute('data-layout'),null);
+  assert.equal(await page.locator('.current').getAttribute('data-beat'),'1');
+  assert.match(await paper.innerText(),/July/);
   await paper.locator('.issue-toggle').click();
   await paper.locator('footer .issue-toggle').click();
-  assert.equal(await page.locator('.current .news-strip').count(),1);
+  assert.equal(await page.locator('.current .event:visible').count(),1);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await paper.locator('.kpis .counter').evaluateAll(nodes=>nodes.map(n=>n.dataset.final)),kpiValues);
   await page.waitForSelector('#webgl-stage.live');
+
   await page.click('#replay');
   await page.click('dialog.ready .jump-active');
   assert.equal(await current(page),first);
@@ -323,7 +332,7 @@ async function verifyMotion(browser) {
 
   // Start a clean traversal to assert every visible statistic, including decimals
   // and separators, owns a compositor reel for each of its digits.
-  await page.goto(url+'?skipIntro=1&lang=en');
+  await page.goto(url+'?skipIntro=1');
   await page.click('#story');
   const ids = await page.locator('.slide').evaluateAll(nodes=>nodes.map(el=>el.id));
   const rolled = new Map();
@@ -339,6 +348,9 @@ async function verifyMotion(browser) {
       assert.equal(animations,rolling,id+' compositor animations');
       labels.add(label);
     }
+    if (/^news-/.test(id)) await next(page,id);
+    if (id==='starship-log') await playing(page,'#starship-log','starship_orbit_3d');
+    if (id==='crowns') await playing(page,'#crowns','crown_monolith');
     if (id==='starship') {
       await playing(page,'#starship','starship_catch');
       await ready(page);
@@ -358,7 +370,7 @@ async function verifyMotion(browser) {
       }
     }
   }
-  for (const id of ['cover','numbers','apps','clock','heatmap','words','mixtape','persona','models','crowns','finale']) {
+  for (const id of ['cover','numbers','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
     assert.ok(rolled.get(id)>0,id+' did not roll');
   }
   for (const id of await page.locator('.active-month').evaluateAll(els=>els.map(b=>b.dataset.to))) {
@@ -369,13 +381,16 @@ async function verifyMotion(browser) {
   assert.equal(await current(page),'ada-stinger');
   assert.equal(await page.locator('#next').isDisabled(),true);
   assert.ok(await page.locator('video').evaluateAll(nodes=>nodes.every(v=>v.paused)));
-  assert.equal(tested.size,5);
+  assert.equal(tested.size,7);
+  assert.equal(surfaces.size,9);
+  assert.equal(await page.locator('video').count(),9);
+  assert.equal(await page.locator('dialog video[src]').count(),0); // This pass skipped the intro.
   await ready(page);
   await page.keyboard.press('ArrowLeft');
   assert.ok((await reelLabels(page)).every(s=>s.rolling>0),'re-entry did not roll');
   await page.waitForFunction(()=>!document.querySelector('.digit-tray'));
   assert.ok(await page.locator('.counter').evaluateAll(nodes=>nodes.every(c=>c.textContent===c.dataset.final)));
-  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All five movies, themes and re-entry passed.');
+  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All seven movies, themes and re-entry passed.');
 
   await page.keyboard.press('ArrowLeft');
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -390,12 +405,172 @@ async function verifyMotion(browser) {
   await page.click('#cover .jump-active');
   assert.equal(await current(page),first);
   assert.equal(await page.locator('html').getAttribute('data-language'),'en');
+  await next(page,news);
   await page.click('.current .issue-toggle');
   assert.equal(await page.evaluate(()=>document.getAnimations().length),0);
   assert.ok(await page.locator('.current mark.hl:visible').first().evaluate(el=>
     new DOMMatrix(getComputedStyle(el,'::before').transform).isIdentity));
   await page.close();
   console.log('Dated clippings, marker sweep and in-place full editions passed in both languages.');
+}
+
+// Real wheel input sets the direction. The chapter chooses its camera path.
+// Advance a movie to one exact instant to compare the swimmer to the page edge.
+async function inspectSwimmer(page, direction) {
+  await page.waitForSelector('#whale-stage.swimming');
+  const frame = await page.evaluate(sign => {
+    const $ = sel => document.querySelector(sel);
+    const stage = $('#whale-stage'), girl = $('.whale-swimmer'), leaving = $('.leaving');
+    const motions = document.getAnimations().filter(a=>a.id==='whale-crossing' || a.id.startsWith('whale-push-left-'));
+    for (const motion of motions) {
+      motion.pause();
+      motion.currentTime = .295*motion.effect.getTiming().duration;
+    }
+    const box = girl.getBoundingClientRect(), paper = leaving.getBoundingClientRect();
+    return {count:motions.length, sprite:getComputedStyle(girl,'::before').backgroundImage.startsWith('url("data:image/webp;base64,'),
+      bubbles:girl.querySelectorAll('i').length, axis:$('#webgl-stage').dataset.axis,
+      turn:$('main').dataset.turn, width:box.width, moving:getComputedStyle(girl,'::before').animationName,
+      ratio:box.width/box.height, fit:getComputedStyle(girl,'::before').backgroundSize,
+      top:box.top-stage.getBoundingClientRect().top, bottom:stage.getBoundingClientRect().bottom-box.bottom,
+      vx:box.left+box.width*(sign>0?.1:.9), edge:sign>0?paper.right:paper.left,
+      within:box.right>0 && box.left<innerWidth && stage.clientWidth===innerWidth};
+  },direction);
+  assert.equal(frame.count,3);
+  assert.equal(frame.turn,'whale-push-left');
+  assert.equal(frame.axis,'x');
+  assert.equal(frame.moving,'swim');
+  assert.equal(frame.fit,'contain');
+  assert.ok(Math.abs(frame.ratio-1.1)<.001 && frame.top>=0 && frame.bottom>=0,JSON.stringify(frame));
+  assert.ok(frame.within && frame.sprite && frame.width>180 && frame.bubbles>=6,JSON.stringify(frame));
+  assert.ok(Math.abs(frame.vx-frame.edge)<3,JSON.stringify(frame));
+  await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='paused').forEach(a=>a.play()));
+}
+
+async function verifyBeats(browser) {
+  const page = bind(await browser.newPage({locale:'en-US',hasTouch:true,viewport:{width:390,height:844}}));
+  await page.goto(url);
+  await page.click('dialog.ready .jump-active');
+  await ready(page);
+  const wheel = async (dy,id,beat) => {
+    await page.mouse.wheel(0,dy);
+    await page.waitForFunction(([id,beat])=>{
+      const s=document.querySelector('.current');
+      return s.id===id && (!beat || s.dataset.beat===beat);
+    },[id,beat]);
+  };
+  const phone = await page.context().newCDPSession(page);
+  const touch = (type,x,y) => phone.send('Input.dispatchTouchEvent',{type,touchPoints:x ? [{x,y}] : []});
+  const checkBeat = async (id,number) => {
+    const currentSlide = page.locator('.current');
+    assert.equal(await currentSlide.getAttribute('id'),id);
+    assert.equal(await currentSlide.getAttribute('data-beat'),String(number));
+    assert.equal(await currentSlide.locator('.event:visible').count(),number);
+    assert.equal(await currentSlide.locator('.press-date:visible').count(),number);
+    assert.equal(await currentSlide.locator('.event-seal:visible svg[data-brand]').count(),number);
+    assert.equal(await currentSlide.locator('mark:visible').count(),number);
+    assert.ok((await page.locator('.location').innerText()).endsWith(number+'/2'));
+    const shots = await currentSlide.evaluate((s,n)=>{
+      const item = s.querySelector('[data-event="'+n+'"]');
+      const motions = item.getAnimations({subtree:true});
+      const marks = motions.map(a=>a.id);
+      const logo = motions.find(a=>a.id==='logo-punch');
+      const poses = logo?.effect.getKeyframes().map(f=>f.transform);
+      return {marks, poses, names: motions.map(a=>a.animationName)};
+    },number);
+    for (const anim of ['logo-punch','sheet-unfold','headline-in']) assert.ok(shots.marks.includes(anim),id+' '+anim);
+    if (number===2) assert.ok(shots.marks.includes('insert-story'));
+    assert.match(shots.poses[1],/scale\(2\./);
+    await page.waitForFunction(()=>!document.getAnimations().some(a=>a.id==='logo-punch'||a.id==='headline-in'));
+    await ready(page);
+    assert.equal(await page.locator('#webgl-stage.live').count(),0);
+  };
+  for (let m=7;m<=12;m++) {
+    const key = String(m).padStart(2,'0'), id = 'news-'+key;
+    assert.equal(await current(page),'month-'+key);
+    assert.equal(await page.locator('.current :is(.press-date,.issue-toggle,.event)').count(),0);
+    await wheel(105,id,'1');
+    assert.equal(await page.locator('main').getAttribute('data-turn'),'logo-burst');
+    await checkBeat(id,1);
+    if (m===8) {
+      await touch('touchStart',290,480);
+      await touch('touchMove',205,485);
+      await page.waitForSelector('.current .event.inserting');
+      assert.equal(await page.locator('.peeking').count(),0);
+      await touch('touchCancel');
+      assert.equal(await page.locator('.current .inserting').count(),0);
+      assert.equal(await page.locator('.current').getAttribute('data-beat'),'1');
+      await page.waitForSelector('.current .departing',{state:'detached'});
+      assert.equal(await page.locator('.current .event:visible').count(),1);
+      await touch('touchStart',290,490);
+      await touch('touchMove',270,390);
+      await touch('touchMove',270,172);
+      await touch('touchEnd');
+    } else if (m===9) {
+      await page.mouse.move(303,430);
+      await page.mouse.down();
+      await page.mouse.move(73,432,{steps:5});
+      await page.waitForSelector('.current .inserting');
+      assert.equal(await page.locator('.peeking').count(),0);
+      await page.mouse.up();
+    } else {
+      await wheel(105,id,'2');
+    }
+    await checkBeat(id,2);
+    if (m===7) {
+      await touch('touchStart',245,620);
+      await touch('touchMove',248,390);
+      await page.waitForSelector('#whale-stage.swimming');
+      const gap = await page.evaluate(()=>{
+        const girl = document.querySelector('.whale-swimmer').getBoundingClientRect();
+        return girl.left + girl.width*.1 - document.querySelector('.current').getBoundingClientRect().right;
+      });
+      assert.ok(Math.abs(gap)<3,'hand follows the page during a vertical drag');
+      await touch('touchCancel');
+      await page.waitForSelector('#whale-stage.swimming',{state:'detached'});
+      assert.equal(await current(page),id);
+      assert.equal(await page.locator('.peeking,.leaving').count(),0);
+      await wheel(105,'month-08');
+      await inspectSwimmer(page,1);
+      await ready(page);
+      assert.equal(await page.locator('#whale-stage.swimming').count(),0);
+      await wheel(-105,id,'2');
+      await inspectSwimmer(page,-1);
+      await ready(page);
+      await wheel(-105,id,'1');
+      await page.waitForSelector('.departing',{state:'detached'});
+      assert.equal(await page.locator('.current .event:visible').count(),1);
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await current(page),'month-07');
+      await next(page,id);
+      await next(page,id);
+      assert.equal(await page.locator('.current').getAttribute('data-beat'),'2');
+      await next(page,'month-08');
+      await page.waitForSelector('#whale-stage.swimming');
+      await page.click('#scroll');
+      assert.equal(await page.locator('#whale-stage.swimming,.leaving,.inserting,.departing').count(),0);
+      assert.equal(await page.locator('.news-stage .event:visible').count(),12);
+      await page.click('#story');
+      await ready(page);
+    } else {
+      const destination = m===12 ? 'starship' : 'month-'+String(m+1).padStart(2,'0');
+      await wheel(105,destination);
+      if (m===9) {
+        const path = await page.evaluate(()=>{
+          const s=document.querySelector('.leaving');
+          const a=s.getAnimations().find(a=>a.id==='push-left-exit');
+          return {turn:document.querySelector('main').dataset.turn,axis:document.querySelector('#webgl-stage').dataset.axis,
+            pose:a?.effect.getKeyframes().at(-1).transform};
+        });
+        assert.equal(path.turn,'push-left');
+        assert.equal(path.axis,'x');
+        assert.match(path.pose,/translate3d\(-104%, 0px,/);
+      }
+      await ready(page);
+    }
+  }
+  await phone.detach();
+  await page.close();
+  console.log('Six two-part news stages, wheel-driven horizontal turns, drag, touch, reversal, whale hand alignment and interruption passed.');
 }
 
 async function verifyKinetics(browser) {
@@ -420,6 +595,7 @@ async function verifyKinetics(browser) {
     // can complete a short entrance. Subsequent turns also exercise interruption.
     const state = await page.evaluate(({id,checks})=>{
       const $ = sel=>document.querySelector(sel);
+      if ($('.current.news-stage[data-beat="1"]')) $('#next').click();
       $('#next').click();
       const s = $('.current');
       const style = s.dataset.transition;
@@ -432,12 +608,18 @@ async function verifyKinetics(browser) {
         if (s.dataset.layout==='orbital-ring') checks['.month-ring .segment']='ringSegment';
         if (s.dataset.layout==='wave-sprint') checks['.sparkline .beacon']='sonar';
       }
-      if (/^month-\d\d$/.test(id)) {
+      if (s.matches('.reader-page,.news-stage')) {
         const marks = [...s.querySelectorAll('.hl')].filter(m=>m.getClientRects().length);
         track.marker = marks.length>0 && marks.every(m=>m.getAnimations({subtree:true}).some(a=>a.animationName==='highlight'));
-        if (s.matches('.reader-page') && /^month-0[1-6]$/.test(id)) {
+        if (s.matches('.reader-page') && /^(month|news)-0[1-6]$/.test(id)) {
           const photo = s.querySelector('.reader-copy[data-edition=zh] .news-hero');
-          track.photo = photo?.dataset.photo===id.slice(-2) && getComputedStyle(photo,'::before').animationName==='pan';
+          if (['01','02','03','05'].includes(id.slice(-2))) {
+            track.photo = photo?.dataset.photo===id.slice(-2) &&
+              getComputedStyle(photo,'::before').animationName==='pan' &&
+              getComputedStyle(photo,'::before').backgroundSize==='contain';
+          } else {
+            track.wordmarks = !photo && s.querySelectorAll('.press-brands .brand').length>=2;
+          }
         }
       }
       for (const logo of s.querySelectorAll('.brand[data-brand]')) {
@@ -462,11 +644,10 @@ async function verifyKinetics(browser) {
     assert.equal(state.id,id);
     assert.equal(state.leaving,1,id+' left a ghost slide');
     assert.equal(state.style,state.turn);
-    assert.ok(state.duration>=520 && state.duration<=780,id+' turn duration');
+    assert.ok(state.duration>=520 && state.duration<=(state.turn==='whale-push-left'?1120:780),id+' turn duration');
     assert.ok(state.enter?.length>=2 && state.exit?.length>=2,id+' missing WAAPI turn');
     assert.ok(state.enter.at(-1)==='none',id+' final transform');
-    if (state.news) assert.equal(state.turn,'page-flip');
-    if (state.turn==='page-flip') assert.match(state.exit.join(' '),/rotateY\(90deg\)/);
+    if (state.turn==='deck-3d') assert.match(state.exit.join(' '),/rotateY\(-58deg\)/);
     if (state.turn==='warp-zoom') {
       assert.match(state.enter.join(' '),/scale\(0\.86\)/);
       assert.match(state.exit.join(' '),/scale\(1\.14\)/);
@@ -476,7 +657,7 @@ async function verifyKinetics(browser) {
       assert.equal(state.heat.length,365);
       assert.ok(new Set(state.heat).size>100,'expected a staggered diagonal wave');
     }
-    if (['iris','pixel-dissolve'].includes(state.turn)) {
+    if (state.turn==='iris-bloom') {
       assert.equal(state.effect,state.turn);
       if (!visual.has(state.turn)) {
         await page.waitForFunction(() => {
@@ -497,7 +678,10 @@ async function verifyKinetics(browser) {
       }
     } else assert.equal(state.effect,undefined);
     if (id==='month-echo') {
-      const beam = page.locator('.current .string.peak');
+      // A pointer parked over a translating column can leave it before the
+      // brightness transition finishes. Hover its fixed month label at rest.
+      await ready(page);
+      const beam = page.locator('.current .string.peak > b');
       await beam.hover();
       await page.waitForFunction(()=>+getComputedStyle(document.querySelector('.current .string.peak .filament'),'::after').opacity>.9);
     }
@@ -507,19 +691,20 @@ async function verifyKinetics(browser) {
     assert.deepEqual(state.props.filter(k=>!allowed.includes(k)),[],id+' animates a layout property');
     motions.add(state.turn);
   }
-  assert.deepEqual([...motions].sort(),['iris','page-flip','pixel-dissolve','push','warp-zoom']);
+  assert.deepEqual([...motions].sort(),['deck-3d','iris-bloom','logo-burst','push-left','push-up','warp-zoom','whale-push-left']);
   await ready(page);
   const cancelled = await page.evaluate(()=>{
     const $ = selector=>document.querySelector(selector);
-    for (let i=0;i<4;i++) $('#previous').click();
+    $('#previous').click();
+    $('#previous').click();
     const start = [$('.current').id,$('#transition-stage').dataset.effect];
-    $('#next').click();
-    const effects = document.querySelectorAll('#transition-stage[data-effect],.peeking').length;
+    $('#previous').click();
+    const effects = document.querySelectorAll('#transition-stage[data-effect],.peeking,.swimming').length;
     $('#previous').click();
     const restarted = !!$('.current .constellation').getAnimations().find(a=>a.animationName==='ignite');
     return {start,effects,restarted};
   });
-  assert.deepEqual(cancelled,{start:['persona','pixel-dissolve'],effects:0,restarted:true});
+  assert.deepEqual(cancelled,{start:['crowns','iris-bloom'],effects:0,restarted:true});
   await page.emulateMedia({reducedMotion:'reduce'});
   await ready(page);
   await page.waitForFunction(()=>!document.getAnimations().length);
@@ -531,7 +716,7 @@ async function verifyKinetics(browser) {
   });
   assert.deepEqual(clean,['mixtape',0,'none',0]);
   await page.close();
-  console.log('All five directional turns, nonempty mosaic and iris pixels, chart entrances, interrupted replay and clean cancellation passed.');
+  console.log('Seven directional turns, iris pixels, chart entrances, interrupted replay and clean cancellation passed.');
 }
 
 async function verifyFallbacks(browser) {
@@ -546,7 +731,11 @@ async function verifyFallbacks(browser) {
     },webgl1);
     await p.goto(url+'?skipIntro=1');
     await p.click('#story');
-    assert.equal(await p.locator('html').getAttribute('data-language'),'en');
+    assert.equal(await p.locator('html').getAttribute('data-language'),'zh');
+    assert.doesNotMatch(await p.locator('.toolbar').innerText(),/[A-Za-z]/);
+    assert.doesNotMatch(await p.locator('#cover').innerText(),/WRAPPED/i);
+    assert.equal(await p.locator('#language').count(),1);
+    assert.doesNotMatch(await p.locator('script').last().textContent(),/pixel-dissolve|mosaic|pixelated/i);
     if (webgl1) await inspectGPU(p,'webgl');
     else assert.equal(await p.locator('#webgl-stage.live').count(),0);
     await next(p,'opening');
@@ -560,6 +749,6 @@ async function verifyFallbacks(browser) {
 
 (async()=>{
   const browser = await chromium.launch({channel:'chrome',headless:true});
-  try { await verifyMotion(browser); await verifyKinetics(browser); await verifyFallbacks(browser); }
+  try { await verifyMotion(browser); await verifyBeats(browser); await verifyKinetics(browser); await verifyFallbacks(browser); }
   finally { await browser.close(); }
 })().catch(e=>{console.error(e,problems);process.exitCode=1;});

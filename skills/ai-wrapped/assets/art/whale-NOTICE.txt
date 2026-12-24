@@ -1,0 +1,14 @@
+蓝色大肥鱼 · 鲸鱼娘
+原设 上善无形，女仆鲸鱼娘二创 ZipZipPipe（CC BY-NC-SA 4.0）。
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+来源为非官方同人站「蓝色大肥鱼档案馆」与 EDMOK/fishrunning。
+https://fisharchive.cc/
+https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md
+
+The supplied four-frame running sprite was mirrored to face left, resized
+and packaged as a transparent animated WebP for this local demonstration.
+Credit the character artists above. The fan design is attributed under
+CC BY-NC-SA 4.0 (attribution, noncommercial, share alike). The upstream
+game's MIT code license does not cover runtime artwork. Confirm separate
+sprite rights before redistribution. This fan work is independent of
+DeepSeek. Render with --no-mascot to omit the sprite entirely.

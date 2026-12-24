@@ -7,31 +7,27 @@
     "zh": {
       "brief": "从 Clawdbot 到 OpenClaw，一只「龙虾」两度改名",
       "title": "龙虾破壳前夜",
-      "deck": "一个月，三个名字",
+      "deck": "一个月，三块招牌",
       "desk": "开源现场",
       "focus": [
-        "新名字 OpenClaw",
-        "一只「龙虾」两度改名"
+        "定名为 OpenClaw"
       ],
       "paragraphs": [
-        "一只红龙虾，接连换了两块招牌。先叫 Clawdbot，再叫 Moltbot。1 月 29 日，开发者公布了新名字 OpenClaw。",
-        "坐在回家的地铁上，给聊天窗口发一条消息，家里的电脑就开始替你查邮件、核对日程。会聊天的助手，终于能替人动鼠标了。",
-        "交出鼠标之前，还有一道选择题。你愿意让它读哪些文件，替你点下哪些按钮？"
+        "从 Clawdbot 到 Moltbot，红龙虾连换两次名字。1 月 29 日，它定名为 OpenClaw。",
+        "在手机上发条消息，家里的电脑就能替你查邮件、点鼠标。"
       ]
     },
     "en": {
       "brief": "Clawdbot becomes Moltbot, then OpenClaw",
       "title": "A lobster hatches",
-      "deck": "Three names in a single month",
+      "deck": "Three names in one month",
       "desk": "Open source",
       "focus": [
-        "settled on OpenClaw",
-        "then OpenClaw"
+        "settled on OpenClaw"
       ],
       "paragraphs": [
-        "The little red lobster changed its name twice. First came Clawdbot, then Moltbot. On Jan. 29 its creator settled on OpenClaw.",
-        "Text it on the train and your computer at home could check your inbox and calendar. A chatbot that used to explain where to click could now take the mouse.",
-        "That left a very personal decision. Which files could it read, and which buttons could it press on your behalf?"
+        "First Clawdbot, then Moltbot. On Jan. 29, the project’s creator settled on OpenClaw.",
+        "A text from your phone could put your home computer to work checking email or clicking through a website."
       ]
     },
     "slug": "clawdbot"
@@ -46,31 +42,29 @@
     "zh": {
       "brief": "OpenClaw 催生代装生意，Claude Opus 4.6 走红，GPT-4o 退役",
       "title": "全民「养龙虾」",
-      "deck": "OpenClaw 催生了一门装机生意",
+      "deck": "从开源爆红到 500 元上门装机",
       "desk": "数字生活",
       "focus": [
         "免费帮装到 500 元上门",
         "Claude Opus 4.6"
       ],
       "paragraphs": [
-        "二月，OpenClaw 作者宣布加入 OpenAI。到三月初，项目星标已破 20 万。3 月 6 日，深圳腾讯楼下排起长队。从免费帮装到 500 元上门，朋友圈和闲鱼都有人接单。",
-        "2 月 5 日，Claude Opus 4.6 与 GPT-5.3-Codex 同日亮相。新出的 Codex 桌面应用让 Mac 上的几项编程任务并排开工。",
-        "13 日，GPT-4o 从 ChatGPT 退役。19 日，Gemini 3.1 Pro 亮相。"
+        "OpenClaw 作者加入 OpenAI。到三月，项目已破 20 万星，从免费帮装到 500 元上门，深圳掀起装机热。",
+        "2 月 5 日 Claude Opus 4.6 和 GPT-5.3-Codex 同日发布。13 日 GPT-4o 告别 ChatGPT，19 日 Gemini 3.1 Pro 登场。"
       ]
     },
     "en": {
       "brief": "The OpenClaw rush, Claude Opus 4.6 and GPT-4o’s farewell",
       "title": "The Lobster Rush",
-      "deck": "How OpenClaw created a market for setup calls",
+      "deck": "From viral repo to house-call installs",
       "desk": "Digital life",
       "focus": [
         "free installs to ¥500 house calls",
         "Claude Opus 4.6"
       ],
       "paragraphs": [
-        "In February, OpenClaw’s creator announced a move to OpenAI. By early March, the project had 200,000 GitHub stars. From Tencent’s March 6 clinic in Shenzhen to Xianyu, offers ran from free installs to ¥500 house calls.",
-        "Claude Opus 4.6 and GPT-5.3-Codex landed on Feb. 5. The new Codex app for Mac could juggle several coding jobs at once.",
-        "GPT-4o left ChatGPT on Feb. 13. Google released Gemini 3.1 Pro six days later."
+        "OpenClaw’s creator joined OpenAI. By March it had 200k stars. Setup offers ranged from free installs to ¥500 house calls.",
+        "Claude Opus 4.6 and GPT-5.3-Codex arrived Feb. 5. GPT-4o left ChatGPT on Feb. 13. Gemini 3.1 Pro followed Feb. 19."
       ]
     },
     "slug": "openclaw"
@@ -84,16 +78,14 @@
     "zh": {
       "brief": "Hermes Agent 边做边学，GPT-5.4 把电脑操作带进 Codex",
       "title": "会写笔记的助手",
-      "deck": "Hermes Agent 把经验变成技能",
+      "deck": "Hermes Agent 边做边攒技能",
       "desk": "智能体观察",
       "focus": [
-        "经验写成技能",
-        "Hermes Agent 边做边学"
+        "经验写成技能"
       ],
       "paragraphs": [
-        "做完一件难事，先给自己留份笔记。二月开源的 Hermes Agent 凭着把经验写成技能、还能自行修订的本领，在三月接过了「龙虾」的话题。",
-        "3 月 5 日，GPT-5.4 登陆 Codex。它能看截图、点鼠标、敲键盘。改完代码，再打开浏览器试一遍，成了同一件差事。",
-        "智能体从三月的 GTC 火到秋天。十月，Hermes 背后的 Nous Research 宣布融资 9,000 万美元。"
+        "做完一件事，Hermes Agent 会把经验写成技能，下次还能自己修订。开发团队 Nous Research 在十月公布了 9,000 万美元融资。",
+        "3 月 5 日，GPT-5.4 登陆 Codex。它能读屏、点鼠标，还能在浏览器里跑测试。"
       ]
     },
     "en": {
@@ -102,13 +94,11 @@
       "deck": "Hermes Agent learns on the job",
       "desk": "Agents",
       "focus": [
-        "skills it could revise",
-        "Hermes learns on the job"
+        "skills it could revise"
       ],
       "paragraphs": [
-        "How do you teach a bot a new trick? In February, Nous Research open-sourced Hermes Agent. By March it was known for skills it could revise.",
-        "On March 5, GPT-5.4 arrived in Codex. It could read screenshots, click and type. A single assignment could now include a bug fix and a browser test.",
-        "Agents took the stage at GTC that month. In October, Nous announced a $90 million funding round."
+        "Hermes Agent turned experience into skills it could revise. Its developer, Nous Research, announced a $90 million round in October.",
+        "On March 5, GPT-5.4 brought screen reading and mouse control to Codex for tasks like testing websites."
       ]
     },
     "slug": "hermes"
@@ -122,32 +112,28 @@
     ],
     "zh": {
       "brief": "GPT Image 2 写好汉字，Kimi K2.6 与 DeepSeek V4 开放权重",
-      "title": "汉字排版，终于写对了",
-      "deck": "GPT Image 2 接下排版活",
+      "title": "海报上的汉字，写对了",
+      "deck": "GPT Image 2 挑战中文排版",
       "desk": "视觉与设计",
       "focus": [
-        "汉字、字号和布局",
-        "GPT Image 2 写好汉字"
+        "汉字、字号和布局"
       ],
       "paragraphs": [
-        "4 月 21 日，ChatGPT Images 2.0 亮相。过去做中文海报，常得擦掉错字再重排。这回，从菜单到杂志封面，汉字、字号和布局一起成了考题。",
-        "23 日，GPT-5.5 发布。同一周，月之暗面开放了万亿参数模型 Kimi K2.6 的权重，演示了需要多轮测试和修改的编程任务。",
-        "24 日，DeepSeek 推出 V4-Pro 与 V4-Flash 预览版。两款模型都支持百万 token 上下文。"
+        "4 月 21 日，ChatGPT Images 2.0 登场。一张中文菜单，考的是汉字、字号和布局。",
+        "同周，GPT-5.5 发布，Kimi K2.6 开放权重，DeepSeek V4 开启百万上下文预览。"
       ]
     },
     "en": {
       "brief": "GPT Image 2 tackles type as Kimi K2.6 and DeepSeek V4 open up",
       "title": "Type finds its place",
-      "deck": "GPT Image 2 takes on Chinese text",
+      "deck": "GPT Image 2 tackles Chinese posters",
       "desk": "Design",
       "focus": [
-        "legibility and layout",
-        "GPT Image 2 tackles type"
+        "legibility and layout"
       ],
       "paragraphs": [
-        "April 21 brought ChatGPT Images 2.0. Chinese posters had often needed fresh type by hand. Now menus and magazine covers became tests of legibility and layout.",
-        "GPT-5.5 followed on April 23. That week, Moonshot released the weights of Kimi K2.6, a trillion-parameter model demonstrated on long coding jobs.",
-        "On April 24, DeepSeek previewed V4-Pro and V4-Flash, both with a million tokens of context."
+        "When ChatGPT Images 2.0 arrived April 21, a menu in Chinese became a test of legibility and layout.",
+        "The same week brought GPT-5.5, open weights for Kimi K2.6 and a million-token preview of DeepSeek V4."
       ]
     },
     "slug": "images"
@@ -157,36 +143,35 @@
     "brands": [
       "antigravity",
       "gemini",
-      "claude"
+      "claude",
+      "spacex"
     ],
     "zh": {
-      "brief": "Google I/O 推出 Antigravity 2.0 和 Gemini 3.5 Flash，Claude Opus 4.8 接棒",
-      "title": "一人，几支队伍",
-      "deck": "Google I/O 推出 Antigravity 2.0",
+      "brief": "谷歌推出 Antigravity 2.0，第三代星舰在第 12 飞首次升空。",
+      "title": "一张桌面，几支队伍",
+      "deck": "从 Google I/O 到星舰第 12 飞",
       "desk": "开发者大会",
       "focus": [
         "多个智能体",
-        "Antigravity 2.0"
+        "星舰第 12 飞"
       ],
       "paragraphs": [
-        "一边改网页，一边跑测试，还有一位助手在核对资料。5 月 19 日，谷歌把多个智能体放上了同一张桌子。",
-        "在 Google I/O 的演示里，开发者可以用 Antigravity 2.0 的独立桌面应用给不同项目分派任务，回来再看计划、截图和执行结果。",
-        "谷歌同期推出 Gemini 3.5 Flash。九天后，5 月 28 日，Anthropic 发布 Claude Opus 4.8。"
+        "5 月 19 日，Antigravity 2.0 让多个智能体并行写代码、跑测试。Gemini 3.5 Flash 和 Claude Opus 4.8 也在当月发布。",
+        "22 日，星舰第 12 飞首用第三代飞船和猛禽 3。飞船受控溅落印度洋，助推器返航点火失利。"
       ]
     },
     "en": {
-      "brief": "Google I/O brings Antigravity 2.0 and Gemini 3.5 Flash. Claude Opus 4.8 follows.",
+      "brief": "Google unveils Antigravity 2.0. Starship Flight 12 marks the debut of Block 3.",
       "title": "A desk for agents",
-      "deck": "Antigravity 2.0 takes the I/O stage",
+      "deck": "From Google I/O to Starship Flight 12",
       "desk": "Developers",
       "focus": [
         "a single desktop",
-        "Antigravity 2.0"
+        "Flight 12"
       ],
       "paragraphs": [
-        "One agent edits a page. A second runs tests. A third checks the research. On May 19, Google brought the team to a single desktop.",
-        "At I/O, developers saw how to use the new Antigravity 2.0 app to assign work across projects and review plans, screenshots and results.",
-        "Google also introduced Gemini 3.5 Flash. Nine days later, on May 28, Anthropic released Claude Opus 4.8."
+        "On May 19, Antigravity 2.0 put multiple agents on a single desktop. Gemini 3.5 Flash and Claude Opus 4.8 also arrived in May.",
+        "Flight 12 debuted Block 3 and Raptor 3 on May 22. The ship splashed down in the Indian Ocean. The booster’s return burn failed."
       ]
     },
     "slug": "google-io"
@@ -200,15 +185,14 @@
     "zh": {
       "brief": "Claude Sonnet 5 与 GPT-5.6 Sol 亮相，WWDC 展示 Siri AI",
       "title": "助手学会了接力",
-      "deck": "Claude Sonnet 5 在月末登场",
+      "deck": "Claude Sonnet 5 月末登场",
       "desk": "人机交互",
       "focus": [
         "Claude Sonnet 5"
       ],
       "paragraphs": [
-        "从邮件里找出航班，再把起飞时间记进日历。6 月 8 日，苹果在 WWDC 展示了 Siri AI 怎样带着一个要求，在不同应用间接力。",
-        "26 日，OpenAI 开放 GPT-5.6 Sol 预览。30 日，Anthropic 发布 Claude Sonnet 5。两家的助手都把手伸向了需要多轮修订的长任务。",
-        "一份报告改到第十版，助手还记得第一版的要求吗？"
+        "6 月 8 日，苹果在 WWDC 展示 Siri AI。邮件里的航班信息，一句话就能记进日历。",
+        "26 日，GPT-5.6 Sol 开放预览。30 日，Claude Sonnet 5 登场，把重点放在需要反复修改的长任务上。"
       ]
     },
     "en": {
@@ -220,9 +204,8 @@
         "Claude Sonnet 5"
       ],
       "paragraphs": [
-        "Find the flight in an email, then add the departure to the calendar. At WWDC on June 8, Apple showed how Siri AI could carry an instruction from one app to the next.",
-        "On June 26, OpenAI previewed GPT-5.6 Sol. Four days later, Anthropic unveiled Claude Sonnet 5. Both were taking on jobs that stretched over many revisions.",
-        "Ten drafts in, would the assistant still remember the original brief?"
+        "At WWDC on June 8, Apple showed Siri AI turning flight details in Mail into a Calendar entry with one instruction.",
+        "GPT-5.6 Sol entered preview June 26. Claude Sonnet 5 arrived June 30 for tasks that take several rounds of revision."
       ]
     },
     "slug": "sonnet"
@@ -231,7 +214,8 @@
     "date": "2026.07.08–28",
     "brands": [
       "claude",
-      "grok"
+      "grok",
+      "spacex"
     ],
     "zh": {
       "brief": "Claude Opus 5 带来百万上下文，Grok 4.5 同月登场",
@@ -239,14 +223,13 @@
       "deck": "Opus 5 带来百万上下文",
       "desk": "模型前线",
       "focus": [
-        "百万 token 的窗口",
-        "百万上下文"
+        "百万 token 的窗口"
       ],
       "paragraphs": [
-        "7 月 24 日，Claude Opus 5 登场。百万 token 的窗口，让开发者能把一摞文档和项目代码一起摊开，先请它读完，再商量从哪里改起。",
-        "Grok 4.5 也在七月亮相。测试新模型，有人拿出了抽屉里那件一直没做完的老任务。",
-        "读过几百页以后，它还能找到第一页上那句限制吗？"
-      ]
+        "7 月 16 日，Grok 4.5 登场。24 日，Claude Opus 5 带来百万 token 的窗口，代码和文档可以一起读。",
+        "同日，星舰第 13 飞在亚轨道释放 20 颗第三代星链卫星。助推器着陆点火失利，坠入海中。"
+      ],
+      "dispatch": "7 月 24 日，星舰第 13 飞释放第三代星链卫星，助推器着陆点火失利。"
     },
     "en": {
       "brief": "Claude Opus 5 brings 1M context as Grok 4.5 lands",
@@ -254,19 +237,60 @@
       "deck": "A million tokens for Opus 5",
       "desk": "Models",
       "focus": [
-        "million-token context",
-        "1M context"
+        "million-token context"
       ],
       "paragraphs": [
-        "Claude Opus 5 arrived on July 24. A million-token context window put whole stacks of documents and code on the same desk. Developers could ask it to read the project before proposing a change.",
-        "Grok 4.5 also arrived in July. For anyone comparing the releases, a familiar unfinished job made an unusually good test.",
-        "Hundreds of pages later, could the model find the constraint on page one?"
-      ]
+        "Grok 4.5 arrived July 16. On July 24, Claude Opus 5 opened a million-token context window for code and documentation.",
+        "That day, Flight 13 released 20 Starlink V3 satellites on a suborbital test. The booster was lost during its landing burn."
+      ],
+      "dispatch": "Flight 13 deployed Starlink V3 satellites on July 24 and lost its booster during the landing burn."
     },
-    "slug": "opus-5"
+    "slug": "opus-5",
+    "beats": [
+      {
+        "date": "2026.07.08–28",
+        "brand": "claude",
+        "zh": {
+          "desk": "模型前线",
+          "title": "一口气读完代码库",
+          "lead": "7 月 16 日 Grok 4.5 登场。24 日，Claude Opus 5 带来百万上下文，代码和文档可以一起读。",
+          "focus": [
+            "百万上下文"
+          ]
+        },
+        "en": {
+          "desk": "Models",
+          "title": "A codebase in one go",
+          "lead": "Grok 4.5 arrived July 16. On July 24, Claude Opus 5 opened a million-token window for code and documentation.",
+          "focus": [
+            "a million-token window"
+          ]
+        }
+      },
+      {
+        "date": "2026.07.24",
+        "brand": "spacex",
+        "zh": {
+          "desk": "航天现场",
+          "title": "星舰放出 20 颗卫星",
+          "lead": "星舰第 13 飞在亚轨道释放 20 颗第三代星链卫星。助推器着陆点火失利，坠入海中。",
+          "focus": [
+            "释放 20 颗第三代星链卫星"
+          ]
+        },
+        "en": {
+          "desk": "Spaceflight",
+          "title": "Starlink leaves the ship",
+          "lead": "Flight 13 released 20 Starlink V3 satellites on a suborbital test. The booster was lost on landing.",
+          "focus": [
+            "20 Starlink V3 satellites"
+          ]
+        }
+      }
+    ]
   },
   "08": {
-    "date": "2026.08.16",
+    "date": "2026.08.13–16",
     "brands": [
       "deepseek",
       "gemini"
@@ -277,13 +301,11 @@
       "deck": "DeepSeek-V4-Pro 正式上线",
       "desk": "开源现场",
       "focus": [
-        "8 月 13 日正式上线",
-        "DeepSeek-V4-Pro 全面开放"
+        "8 月 13 日正式上线"
       ],
       "paragraphs": [
-        "4 月开放预览，8 月 13 日正式上线。DeepSeek-V4-Pro 去掉了名字旁的预览标签。开发者又翻出了自己的长文、代码和任务清单。",
-        "是一摞报告，还是几行改写？用 Pro 还是 Flash，既要看效果，也要看要等多久、花多少钱。",
-        "中文社区里，「哈基米又拉了」成了调侃 Gemini 的一句话。几个月后，这句玩笑还会迎来一次反转。"
+        "DeepSeek-V4-Pro 8 月 13 日正式上线，摘掉预览标签，蓝色「大肥鱼」刷爆评论区。",
+        "另一边，Gemini 口碑遇冷，「哈基米又拉了」成了八月热梗，直到十一月才反转。"
       ]
     },
     "en": {
@@ -292,22 +314,63 @@
       "deck": "DeepSeek-V4-Pro leaves preview",
       "desk": "Open source",
       "focus": [
-        "left preview on Aug. 13",
-        "DeepSeek-V4-Pro went live"
+        "left preview on Aug. 13"
       ],
       "paragraphs": [
-        "Four months after its debut, DeepSeek-V4-Pro left preview on Aug. 13. Developers dusted off their own long documents and code to compare it with Flash.",
-        "A folder of reports and a quick rewrite made for different tests. The choice came down to quality, waiting time and cost.",
-        "Some Chinese fans joked that “Hajimi,” their nickname for Gemini, had lost its touch. A few months later, they would revisit that verdict."
+        "DeepSeek-V4-Pro left preview on Aug. 13, sending the big blue whale racing across feeds.",
+        "“Has Gemini lost its touch?” Chinese fans poked fun at the model they call “Hajimi” until its November comeback."
       ]
     },
-    "slug": "deepseek"
+    "slug": "deepseek",
+    "beats": [
+      {
+        "date": "2026.08.13–16",
+        "brand": "deepseek",
+        "zh": {
+          "desk": "开源热议",
+          "title": "大肥鱼游回来了",
+          "lead": "8 月 13 日，DeepSeek-V4-Pro 全面开放。开发者又算起了写代码和推理的成本。",
+          "focus": [
+            "DeepSeek-V4-Pro 全面开放"
+          ]
+        },
+        "en": {
+          "desk": "Open source",
+          "title": "The blue whale is back",
+          "lead": "DeepSeek-V4-Pro left preview on Aug. 13. Developers ran the numbers again on what coding and reasoning would cost.",
+          "focus": [
+            "DeepSeek-V4-Pro left preview"
+          ]
+        }
+      },
+      {
+        "date": "2026.08",
+        "brand": "gemini",
+        "zh": {
+          "desk": "社区回声",
+          "title": "「哈基米又拉了？」",
+          "lead": "八月，网友调侃 Gemini 又退步了。等到十一月，他们又喊起「哈基米回来了」。",
+          "focus": [
+            "网友调侃 Gemini 又退步了"
+          ]
+        },
+        "en": {
+          "desk": "Community",
+          "title": "A rough month for Gemini",
+          "lead": "“Has Gemini lost its touch?” Chinese fans teased the model they call “Hajimi” until its November comeback.",
+          "focus": [
+            "Has Gemini lost its touch?"
+          ]
+        }
+      }
+    ]
   },
   "09": {
     "date": "2026.09.03–29",
     "brands": [
       "openai",
-      "claude"
+      "claude",
+      "spacex"
     ],
     "zh": {
       "brief": "GPT-6 Astra、Claude 5.5、GPT-6.1 Sol 和 Dots 连发，「震惊瘫坐」老梗又火了。",
@@ -318,11 +381,10 @@
         "纳维–斯托克斯方程",
         "上界从 246 降至 186"
       ],
-      "dispatch": "OpenAI 发布纳维–斯托克斯方程证明稿。Astra 助力素数间隔上界从 246 降至 186（Lean 4）。",
+      "dispatch": "OpenAI 发布纳维–斯托克斯方程证明稿。Astra 助力素数间隔上界从 246 降至 186（Lean 4）。28 日，星舰第 14 飞首次入轨。",
       "paragraphs": [
-        "9 月 3 日 GPT-6 Astra 登场，22 日轮到 Claude Opus 5.5。29 日，GPT-6.1 Sol 和常驻助手 Dots 一起亮相。网友又玩起「震惊瘫坐于工学椅」的老梗。",
-        "8 日，OpenAI 公布纳维–斯托克斯方程的证明稿和 Lean 代码。作者称流体可在有限时间内出现奇点。这份千禧年难题答卷仍待学界评议。",
-        "有界素数间隔的上界从 246 降至 186。研究者先推进到 240，再借助 GPT-6 Astra 达到 186。结果由 Lean 4 检查。"
+        "GPT-6 Astra、Claude Opus 5.5、GPT-6.1 Sol 接连炸场，「震惊瘫坐于工学椅」老梗再次刷屏。",
+        "OpenAI 公布纳维–斯托克斯方程证明稿，Astra 助推素数间隔上界从 246 降至 186（Lean 4）；28 日星舰第 14 飞首次入轨。"
       ]
     },
     "en": {
@@ -332,16 +394,57 @@
       "desk": "Science & tech",
       "focus": [
         "Navier–Stokes",
-        "prime gaps from 246 to 186"
+        "246 to 186"
       ],
-      "dispatch": "OpenAI posts a proposed Navier–Stokes proof. Astra helps cut the bound on prime gaps from 246 to 186, checked in Lean 4.",
+      "dispatch": "OpenAI posts a proposed Navier–Stokes proof. Astra helps cut the bound on prime gaps from 246 to 186, checked in Lean 4. Flight 14 reached orbit on Sept. 28.",
       "paragraphs": [
-        "GPT-6 Astra came on Sept. 3, Claude Opus 5.5 on Sept. 22. On Sept. 29 came GPT-6.1 Sol and Dots. Tech feeds revived the old joke about collapsing into ergonomic chairs.",
-        "On Sept. 8, OpenAI published a proposed solution to the Navier–Stokes Millennium problem, with Lean code. It argues that a singularity can form in finite time.",
-        "Researchers lowered the bound on prime gaps from 246 to 186. Julia Stadlmann reached 240 first. Work with Astra took it to 186, checked in Lean 4."
+        "GPT-6 Astra, Claude Opus 5.5, and GPT-6.1 Sol landed back-to-back, reviving the office-chair shock meme.",
+        "OpenAI posted a proposed Navier–Stokes proof. The prime-gap bound fell from 246 to 186 in Lean 4. Flight 14 reached orbit Sept. 28."
       ]
     },
-    "slug": "astra"
+    "slug": "astra",
+    "beats": [
+      {
+        "date": "2026.09.03–29",
+        "brand": "openai",
+        "zh": {
+          "desk": "超级发布月",
+          "title": "「震惊瘫坐」又刷屏了",
+          "lead": "GPT-6 Astra 与 Claude 5.5 接连发布。纳维–斯托克斯证明稿公开，素数间隔上界降至 186。",
+          "focus": [
+            "素数间隔上界降至 186"
+          ]
+        },
+        "en": {
+          "desk": "Launch month",
+          "title": "A September of surprises",
+          "lead": "GPT-6 Astra and Claude 5.5 arrived alongside a proposed Navier–Stokes proof and a new prime-gap bound of 186.",
+          "focus": [
+            "prime-gap bound of 186"
+          ]
+        }
+      },
+      {
+        "date": "2026.09.28",
+        "brand": "spacex",
+        "zh": {
+          "desk": "航天现场",
+          "title": "这一次，真的入轨了",
+          "lead": "星舰第 14 飞首次成功入轨，顺利部署 26 颗第三代星链卫星。",
+          "focus": [
+            "第 14 飞首次成功入轨"
+          ]
+        },
+        "en": {
+          "desk": "Spaceflight",
+          "title": "At last, orbit",
+          "lead": "Starship reached orbit for the first time on Flight 14 with 26 Starlink V3 satellites.",
+          "focus": [
+            "reached orbit for the first time"
+          ]
+        }
+      }
+    ]
   },
   "10": {
     "date": "2026.10.06–26",
@@ -353,86 +456,168 @@
     "zh": {
       "brief": "10 月 6 日，OpenAI 公开 722 份 AI 数学手稿，网友称之为「Mathocalypse」。",
       "title": "一夜之间，722 份",
-      "deck": "OpenAI 公开数学手稿，横跨 17 个领域",
+      "deck": "横跨 17 个领域的数学冲击波",
       "desk": "数学与模型",
       "focus": [
         "722 份 AI 数学手稿"
       ],
       "dispatch": "Gemini 4 Argon 扩大开放，Claude Haiku 5.5 与 GPT-6.1 Terra 相继登场。",
       "paragraphs": [
-        "10 月 6 日，openai/math 首批公开 722 份 AI 数学手稿，分属 372 组结果。数学圈给这场集中发布起了个绰号，叫「Mathocalypse」。",
-        "首批 Lean 形式化目录列出 162 份手稿。一份准黎曼猜想手稿给出 Re(s) > 7/8 的无零区域。各篇核验进度不一。",
-        "7 日，Claude Haiku 5.5 发布。13 日，Gemini 4 Argon 扩大开放。26 日，GPT-6.1 Terra 登场。"
+        "10 月 6 日，openai/math 公开 722 份 AI 数学手稿。首批 372 组结果里，有一份给出 Re(s) > 7/8 的无零区域。Lean 清单有 162 条。",
+        "这场「Mathocalypse」之后，Claude Haiku 5.5、Gemini 4 Argon 和 GPT-6.1 Terra 接连传来新消息。"
       ]
     },
     "en": {
       "brief": "On Oct. 6, OpenAI posted 722 AI math manuscripts. Readers called it the “Mathocalypse.”",
       "title": "722 in a single day",
-      "deck": "OpenAI publishes research across 17 fields",
+      "deck": "AI math sweeps 17 fields",
       "desk": "Mathematics",
       "focus": [
         "722 AI math manuscripts"
       ],
       "dispatch": "Gemini 4 Argon rolled out more widely, alongside Claude Haiku 5.5 and GPT-6.1 Terra.",
       "paragraphs": [
-        "On Oct. 6, openai/math released 722 AI math manuscripts in 372 families. Readers dubbed the flood of papers the “Mathocalypse.”",
-        "The Lean catalog listed 162 papers. One manuscript claimed a zero-free region for Re(s) > 7/8 in the quasi-Riemann hypothesis. Verification varied by result.",
-        "Claude Haiku 5.5 landed on Oct. 7. Gemini 4 Argon reached a wider public on Oct. 13. GPT-6.1 Terra followed on Oct. 26."
+        "On Oct. 6, openai/math published 722 AI math manuscripts in 372 groups. One reports a zero-free region for Re(s) > 7/8. The Lean index lists 162 entries.",
+        "The “Mathocalypse” was followed by Claude Haiku 5.5, wider Gemini 4 Argon access and GPT-6.1 Terra."
       ]
     },
-    "slug": "math"
+    "slug": "math",
+    "beats": [
+      {
+        "date": "2026.10.06",
+        "brand": "openai",
+        "zh": {
+          "desk": "数学前沿",
+          "title": "一夜公开 722 份手稿",
+          "lead": "OpenAI 放出 722 份 AI 数学手稿，横跨 17 个领域，数学圈称之为「Mathocalypse」。",
+          "focus": [
+            "722 份 AI 数学手稿"
+          ]
+        },
+        "en": {
+          "desk": "Research desk",
+          "title": "722 papers in one day",
+          "lead": "OpenAI posted 722 AI math manuscripts across 17 fields—dubbed the “Mathocalypse.”",
+          "focus": [
+            "722 AI math manuscripts"
+          ]
+        }
+      },
+      {
+        "date": "2026.10.07–26",
+        "brand": "gemini",
+        "zh": {
+          "desk": "模型接力",
+          "title": "十月，三家接力",
+          "lead": "7 日，Claude Haiku 5.5 登场。13 日，Gemini 4 Argon 扩大开放。26 日轮到 GPT-6.1 Terra。",
+          "focus": [
+            "Gemini 4 Argon 扩大开放"
+          ]
+        },
+        "en": {
+          "desk": "Model watch",
+          "title": "Three launches in relay",
+          "lead": "Claude Haiku 5.5 arrived Oct. 7. Gemini 4 Argon opened more widely on Oct. 13, followed by GPT-6.1 Terra on Oct. 26.",
+          "focus": [
+            "Gemini 4 Argon"
+          ]
+        }
+      }
+    ]
   },
   "11": {
-    "date": "2026.11.14–20",
+    "date": "2026.11.13–23",
     "brands": [
       "gemini",
       "claude",
-      "openai"
+      "openai",
+      "spacex"
     ],
     "zh": {
       "brief": "星舰第 15 飞首次夹住二级飞船。Gemini 4 Neon 让「哈基米」翻盘，GPT-6.2 登场。",
       "title": "「筷子」接住飞船",
-      "deck": "星舰第 15 飞，数学界迎来两项新进展",
+      "deck": "第 15 飞与广义黎曼猜想",
       "desk": "航天与数学",
       "focus": [
         "首次夹住二级飞船",
         "广义黎曼猜想"
       ],
-      "dispatch": "11 月 20 日，Alpöge 宣布与 Claude 完成广义黎曼猜想的 Lean 4 证明。47 年的 Valiant 猜想也有新稿。",
+      "dispatch": "11 月 20 日，Alpöge 公布与 Claude 完成的狄利克雷 L 函数广义黎曼猜想 Lean 4 证明。23 日，Valiant 猜想也有新稿。",
       "paragraphs": [
-        "11 月 14 日，星舰第 15 飞，发射塔首次夹住二级飞船。17 日 GPT-6.2 发布。继 Carbon 后，18 日 Gemini 4 Neon 开放，网友改口说「哈基米又杀回来了」。",
-        "20 日，数学家 Levent Alpöge 宣布与 Claude 完成狄利克雷 L 函数广义黎曼猜想的 Lean 4 证明，涵盖经典情形。",
-        "23 日，Anthropic 公开 Claude 写下的 70 页证明稿，挑战已有 47 年历史的 Valiant 猜想（VP ≠ VNP）。"
+        "14 日，星舰第 15 飞首次夹住二级飞船。助推器因低燃料报警中止返塔。GPT-6.2 和 Gemini 4 Neon 接连登场，「哈基米」口碑回暖。",
+        "20 日，Alpöge 公布与 Claude 完成的广义黎曼猜想 Lean 4 证明，范围为狄利克雷 L 函数。23 日，47 年的 Valiant 猜想迎来 70 页证明稿。"
       ]
     },
     "en": {
       "brief": "Starship’s first ship catch, a Gemini 4 Neon comeback and the debut of GPT-6.2.",
       "title": "Starship comes home",
-      "deck": "A first for Flight 15 and a big claim in maths",
+      "deck": "Flight 15 & Generalized Riemann",
       "desk": "Space & maths",
       "focus": [
         "first ship catch",
         "Generalized Riemann Hypothesis"
       ],
-      "dispatch": "Nov. 20 brought Alpöge’s Claude-assisted Lean 4 proof of the Generalized Riemann Hypothesis. A second paper tackled Valiant’s conjecture.",
+      "dispatch": "On Nov. 20, Alpöge announced a Claude-assisted Lean 4 proof of GRH for Dirichlet L-functions. A paper on Valiant’s conjecture followed Nov. 23.",
       "paragraphs": [
-        "Starship’s first ship catch came on Flight 15 on Nov. 14. GPT-6.2 arrived on Nov. 17. A day later, Gemini 4 Neon joined Carbon, to cheers from fans of “Hajimi.”",
-        "On Nov. 20, Levent Alpöge announced a Claude-assisted Lean 4 proof of the Generalized Riemann Hypothesis for Dirichlet L-functions, including the classical case.",
-        "On Nov. 23, Anthropic shared Claude’s 70-page manuscript on Valiant’s 47-year-old conjecture, arguing that VP ≠ VNP."
+        "On Nov. 14, Flight 15 made the first ship catch. A low-fuel alert diverted the booster. GPT-6.2 arrived, and Gemini 4 Neon won back fans.",
+        "On Nov. 20, Alpöge announced a Claude-assisted Lean 4 proof of the Generalized Riemann Hypothesis for Dirichlet L-functions. A 70-page paper on Valiant’s conjecture followed Nov. 23."
       ]
     },
-    "slug": "riemann"
+    "slug": "riemann",
+    "beats": [
+      {
+        "date": "2026.11.20",
+        "brand": "claude",
+        "zh": {
+          "desk": "数学前沿",
+          "title": "黎曼猜想迎来证明稿",
+          "lead": "Alpöge 与 Claude 公布广义黎曼猜想的 Lean 4 证明，范围为狄利克雷 L 函数。23 日，47 年的 Valiant 猜想也有新稿。",
+          "focus": [
+            "广义黎曼猜想"
+          ]
+        },
+        "en": {
+          "desk": "Research desk",
+          "title": "A proof for Riemann?",
+          "lead": "Alpöge announced a Lean 4 proof of GRH for Dirichlet L-functions with Claude. A paper on Valiant’s conjecture followed Nov. 23.",
+          "focus": [
+            "GRH for Dirichlet L-functions"
+          ]
+        }
+      },
+      {
+        "date": "2026.11.13–14",
+        "brand": "spacex",
+        "zh": {
+          "desk": "航天与翻盘",
+          "title": "「筷子」首夹二级飞船",
+          "lead": "第 15 飞首次夹住二级飞船，助推器因低燃料中止返塔。18 日，Gemini 4 Neon 让「哈基米」口碑回暖。",
+          "focus": [
+            "首次夹住二级飞船"
+          ]
+        },
+        "en": {
+          "desk": "Space & AI",
+          "title": "A first for the tower",
+          "lead": "Flight 15 caught the ship for the first time. Low fuel diverted the booster. Gemini 4 Neon won back fans on Nov. 18.",
+          "focus": [
+            "caught the ship for the first time"
+          ]
+        }
+      }
+    ]
   },
   "12": {
     "date": "2026.12.11–22",
     "brands": [
       "openai",
-      "claude"
+      "claude",
+      "spacex"
     ],
     "zh": {
       "brief": "星舰第 16 飞「筷子」双回收。GPT-6.3 Astra、Claude 5.6 与 GPT-Ada 邀请预览压轴。",
       "title": "星舰双回收",
-      "deck": "第 16 飞，两级先后落入塔臂",
+      "deck": "第 16 飞两级同归塔臂",
       "desk": "年终特刊",
       "focus": [
         "「筷子」双回收",
@@ -440,27 +625,67 @@
       ],
       "dispatch": "BSD 猜想的秩部分、150 年的布罗卡–拉马努金问题迎来证明稿。《科学》评 AI 数学研究为年度突破。",
       "paragraphs": [
-        "按得州当地时间，12 月 21 日接住助推器，22 日又接住飞船，星舰第 16 飞实现「筷子」双回收。11 日 GPT-6.3 Astra 发布。18 日 Gemini Helium 开放。21 日 Claude 5.6 亮相，GPT-Ada 向受邀机构开放预览。",
-        "19 日，OpenAI 公开 896 页手稿及 Lean 材料，讨论有理数上椭圆曲线的 BSD 猜想。手稿给出秩部分的证明，一般情形的首项系数仍待确定。",
-        "GPT-6.3 Astra 还参与了 150 年的布罗卡–拉马努金问题的证明。《科学》将 AI 数学研究评为年度突破。"
+        "12 月 21–22 日，星舰第 16 飞实现「筷子」双回收。GPT-6.3 Astra 和 Claude 5.6 登场，GPT-Ada 开放邀请预览。",
+        "有理数上椭圆曲线的 BSD 猜想秩等式和 150 年的布罗卡–拉马努金问题迎来证明稿。《科学》评 AI 数学研究为年度突破。"
       ]
     },
     "en": {
       "brief": "Flight 16’s double catch, GPT-6.3 Astra, Claude 5.6 and a private preview of GPT-Ada.",
       "title": "The double catch",
-      "deck": "Both stages return on Flight 16",
+      "deck": "Both stages caught on Flight 16",
       "desk": "Year in review",
       "focus": [
         "double catch",
         "AI in mathematics"
       ],
-      "dispatch": "New proofs address BSD ranks and the 150-year-old Brocard–Ramanujan problem. Science names AI in mathematics its breakthrough of the year.",
+      "dispatch": "New manuscripts address BSD ranks and the 150-year-old Brocard–Ramanujan problem. Science names AI in mathematics its breakthrough of the year.",
       "paragraphs": [
-        "Flight 16 achieved a double catch. In Texas, the booster returned on Dec. 21, the ship on Dec. 22. GPT-6.3 Astra landed on Dec. 11, Gemini Helium on Dec. 18. Dec. 21 brought Claude 5.6 and an invitation-only preview of GPT-Ada.",
-        "On Dec. 19, OpenAI posted an 896-page manuscript and Lean material on BSD ranks for elliptic curves over the rationals. The general leading coefficient remains open.",
-        "GPT-6.3 Astra helped prove the 150-year-old Brocard–Ramanujan conjecture. Science named AI in mathematics its breakthrough of the year."
+        "Flight 16 achieved a double catch Dec. 21–22. GPT-6.3 Astra and Claude 5.6 arrived, and GPT-Ada entered a private preview.",
+        "Manuscripts addressed BSD ranks over the rationals and the 150-year-old Brocard–Ramanujan problem. Science named AI in mathematics its breakthrough of the year."
       ]
     },
-    "slug": "starship"
+    "slug": "starship",
+    "beats": [
+      {
+        "date": "2026.12.21–22",
+        "brand": "spacex",
+        "zh": {
+          "desk": "年度现场",
+          "title": "两级火箭双双回家",
+          "lead": "星舰第 16 飞完成人类首次「筷子」双回收：21 日接助推器，22 日接二级飞船。",
+          "focus": [
+            "「筷子」双回收"
+          ]
+        },
+        "en": {
+          "desk": "Year in review",
+          "title": "Both stages caught",
+          "lead": "Flight 16 achieved the first double catch: booster on Dec. 21, ship on Dec. 22.",
+          "focus": [
+            "first double catch"
+          ]
+        }
+      },
+      {
+        "date": "2026.12.11–21",
+        "brand": "openai",
+        "zh": {
+          "desk": "年末压轴",
+          "title": "百年难题再翻一页",
+          "lead": "BSD 猜想的秩部分和 150 年的布罗卡–拉马努金问题迎来证明稿。GPT-6.3 Astra 与 Claude 5.6 压轴登场。",
+          "focus": [
+            "BSD 猜想的秩部分"
+          ]
+        },
+        "en": {
+          "desk": "Mathematics",
+          "title": "A century-old milestone",
+          "lead": "Papers tackled BSD ranks and the 150-year-old Brocard–Ramanujan problem. GPT-6.3 Astra and Claude 5.6 rounded out the year.",
+          "focus": [
+            "BSD ranks"
+          ]
+        }
+      }
+    ]
   }
 }

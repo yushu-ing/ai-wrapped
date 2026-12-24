@@ -5,7 +5,10 @@
   const slides = Array.from(document.querySelectorAll('.slide'));
   const monthLinks = Array.from(document.querySelectorAll('.jumps button'));
   const params = new URLSearchParams(location.search);
-  const target = slides.find(slide => slide.id === params.get('card'));
+  const card = params.get('card');
+  const full = params.get('edition') === 'full';
+  const feature = full && card?.match(/^month-\d\d$/) && document.getElementById(card.replace('month-', 'news-'));
+  const target = feature || slides.find(slide => slide.id === card);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const theater = $('#intro-theater');
   const flip = $('.flip-card');
@@ -68,23 +71,41 @@
     }
   }
 
-  function setLanguage(requested) {
-    const language = ['zh', 'en'].includes(requested) ? requested
-      : /^en\b/i.test(navigator.language || '') ? 'en' : 'zh';
-    root.dataset.language = language;
-    document.querySelectorAll('[data-lang]').forEach(b => {
-      b.setAttribute('aria-pressed',String(b.dataset.lang === language));
-    });
-    document.querySelectorAll('.reader-page').forEach(s => {
-      s.lang = language === 'zh' ? 'zh-CN' : 'en';
-      const m = Number(s.id.slice(-2));
-      s.setAttribute('aria-label', language === 'zh' ? m+' 月科技新闻' : 'AI Dispatch · '+s.id.slice(-2));
-    });
+  // Explicit language travels with a shared URL. System locale never chooses
+  // an edition on the reader's behalf. Only renderer-owned strings change.
+  const languageButton = $('#language');
+  const sourceText = new WeakMap();
+  function localize(container) {
+    const english = root.dataset.language === 'en';
+    for (const el of container.querySelectorAll('[data-en], [data-en-label], [data-en-title]')) {
+      // Chinese already ships in the DOM, including every calendar tooltip.
+      if (!english && !sourceText.has(el)) continue;
+      if (!sourceText.has(el)) sourceText.set(el, {
+        text: el.hasAttribute('data-en') ? el.textContent : '',
+        label: el.getAttribute('aria-label'), title: el.getAttribute('title')
+      });
+      const zh = sourceText.get(el);
+      if (el.hasAttribute('data-en')) el.textContent = english ? el.dataset.en : zh.text;
+      if (el.dataset.enLabel) el.setAttribute('aria-label', english ? el.dataset.enLabel : zh.label);
+      const tooltip = el.dataset.enTitle || (zh.title && zh.title===zh.label && el.dataset.enLabel);
+      if (tooltip) el.setAttribute('title',english ? tooltip : zh.title);
+    }
   }
-  setLanguage(params.get('lang'));
+  function setLanguage(requested) {
+    const previous = root.dataset.language;
+    const english = requested === 'en';
+    root.dataset.language = english ? 'en' : 'zh';
+    root.lang = english ? 'en' : 'zh-CN';
+    languageButton.title = english ? 'Switch to Chinese' : '切换到英语';
+    languageButton.setAttribute('aria-label',languageButton.title);
+    languageButton.querySelector('span').textContent = english ? 'English' : '中文';
+    if (previous !== root.dataset.language) localize(document);
+    showSide(flip.getAttribute('aria-pressed') === 'true');
+  }
+  setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
-  // Swap the article body with its inert template. The poster keeps its own
-  // data, controls and page number, and never duplicates an active story.
+  // The complete feature and the live stage exchange the same article node.
+  // Nothing is copied, and the reader can return to the exact beat they left.
   function swapEdition(slide) {
     const template = document.getElementById('edition-'+slide.id);
     if (!template) return;
@@ -92,22 +113,14 @@
     const previous = Array.from(article.children);
     article.replaceChildren(template.content);
     template.content.replaceChildren(...previous);
-    [slide.dataset.layout, template.dataset.layout] = [template.dataset.layout, slide.dataset.layout];
     const reading = slide.classList.toggle('reader-page');
-    slide.classList.toggle('month',!reading);
-    if (reading) {
-      slide.dataset.posterLabel = slide.getAttribute('aria-label');
-      slide.dataset.posterTurn = slide.dataset.transition;
-      slide.dataset.transition = 'page-flip';
-    } else {
-      slide.removeAttribute('lang');
-      slide.setAttribute('aria-label',slide.dataset.posterLabel);
-      slide.dataset.transition = slide.dataset.posterTurn;
-    }
+    slide.classList.toggle('news-stage',!reading);
+    if (reading) slide.dataset.layout = template.dataset.layout;
+    else delete slide.dataset.layout;
     slide.classList.remove('compact');
     article.style.removeProperty('font-size');
     fitted.delete(slide);
-    setLanguage(root.dataset.language);
+    localize(slide);
   }
 
   function pickTheme(name) {
@@ -120,7 +133,9 @@
     flip.setAttribute('aria-pressed', String(back));
     $('.side-a').setAttribute('aria-hidden', String(back));
     $('.side-b').setAttribute('aria-hidden', String(!back));
-    $('.flip-toggle span').textContent = back ? '回到第一句提问' : '看看第一个偏爱';
+    $('.flip-toggle span').textContent = root.dataset.language==='en'
+      ? (back ? 'Back to the first question' : 'See the first favorite')
+      : (back ? '回到第一句提问' : '看看第一个偏爱');
   }
   pickTheme(['red', 'green'].includes(params.get('theme')) ? params.get('theme') : 'blue');
   showSide(params.get('side') === 'B');
@@ -134,7 +149,7 @@
     sizeArt();
   });
   if (target) {
-    if (params.get('edition') === 'full') swapEdition(target);
+    if (full) swapEdition(target);
     root.classList.add('export');
     target.classList.add('export-target','seen');
     sizeArt();
@@ -455,7 +470,8 @@
           blue:['#2868fc','#a89aff'], green:['#0ba788','#99f6cd'], red:['#ed224e','#fa8da8'],
           opening:['#5c48df','#ec90ff'], clock:['#7551e1','#d68cff'], apps:['#2868fc','#a89aff'],
           numbers:['#1089aa','#67ffc3'], heatmap:['#0d968e','#8ef6cd'], seasons:['#0f9480','#83c8f7'],
-          persona:['#0a9b78','#76e9ad'], words:['#ba1760','#ff90b5'], crowns:['#cb215e','#ffd36d'],
+          persona:['#0a9b78','#76e9ad'], words:['#ba1760','#ff90b5'], crowns:['#523597','#ffd36d'],
+          'starship-log':['#2885ff','#76d4ff'],
           starship:['#ff682c','#ffd08c'], 'ada-stinger':['#3682ff','#acdfff']
         };
         const tones = moods[swatch || slide.id] || (slide.classList.contains('month') ?
@@ -468,7 +484,7 @@
       },
       surge(direction, sign, style) {
         axis = direction === 'y' ? [0,sign] : [sign,0];
-        const thrust = style === 'warp-zoom' ? 49 : style === 'page-flip' ? 24 : 33;
+        const thrust = style === 'warp-zoom' ? 49 : style === 'deck-3d' ? 24 : 33;
         bend = Math.min(56,bend+thrust);
         canvas.dataset.axis = direction;
       },
@@ -547,8 +563,8 @@
   function syncStage(inTransit = false) {
     const enabled = !reduced.matches && !document.hidden && !theater.open && (story || active.size > 0);
     // The reading surface keeps its original contrast, even in a two-column panorama.
-    const print = story ? slides[index].classList.contains('reader-page')
-      : Array.from(active.keys()).some(s=>s.classList.contains('reader-page'));
+    const print = story ? slides[index].matches('.reader-page,.news-stage')
+      : Array.from(active.keys()).some(s=>s.matches('.reader-page,.news-stage'));
     const project = enabled && (!print || inTransit);
     stage.classList.toggle('print-edge',print && inTransit);
     if (project && !flight && !noGPU) {
@@ -666,7 +682,7 @@
   }
   function highlightMonth() {
     for (const b of monthLinks) {
-      if (b.dataset.to === slides[index].id) b.setAttribute('aria-current','true');
+      if (b.dataset.to === slides[index].id.replace(/^news-/, 'month-')) b.setAttribute('aria-current','true');
       else b.removeAttribute('aria-current');
     }
   }
@@ -727,7 +743,9 @@
     $('#previous').disabled = index === 0;
     $('#next').disabled = index === slides.length - 1;
     const position = String(index+1).padStart(2,'0')+' / '+String(slides.length).padStart(2,'0');
-    $('.location').textContent = position+'　'+slides[index].getAttribute('aria-label');
+    const chapter = slides[index];
+    const beat = chapter.matches('.news-stage') ? '　'+chapter.dataset.beat+'/2' : '';
+    $('.location').textContent = position+'　'+chapter.getAttribute('aria-label')+beat;
     $('.progress i').style.transform = 'scaleX(' + (index+1)/slides.length + ')';
     pager.classList.toggle('hint',!learned && index === 0 && !reduced.matches);
   }
@@ -741,60 +759,164 @@
     return 'translate3d('+x+','+y+','+(-d*185)+'px) rotateX('+
       (axis==='y'?-tilt:0)+'deg) rotateY('+(axis==='x'?tilt:0)+'deg) scale('+(1-.105*d)+')';
   }
-  // A coarse canvas is enough for square grains. The wipe owns one rAF only
-  // during its turn, and holds no screenshot or readback of the private slide.
+  // Only the current story owns animations. Synchronous cancellation also
+  // clears a departing second story when another gesture wins the race.
+  const beatMotions = new Set();
+  function animateBeat(el, id, frames, duration, delay = 0, easing = spring) {
+    const a = el.animate(frames,{duration,delay,easing,fill:'backwards'});
+    a.id = id;
+    beatMotions.add(a);
+    a.onfinish = () => beatMotions.delete(a);
+    return a;
+  }
+  function clearBeatMotion() {
+    for (const motion of beatMotions) motion.cancel();
+    beatMotions.clear();
+    for (const seal of main.querySelectorAll('.punch')) seal.classList.remove('punch');
+    for (const el of main.querySelectorAll('.inserting,.departing')) {
+      el.classList.remove('inserting','departing');
+      el.style.removeProperty('--peek');
+      el.style.removeProperty('--sheet-height');
+    }
+  }
+  function burst(slide, number, progress = 0) {
+    if (reduced.matches || !story || !slide.matches('.news-stage')) return;
+    const event = slide.querySelector('[data-event="'+number+'"]');
+    const seal = event.querySelector('.event-seal');
+    const first = number === 1;
+    seal.classList.add('punch');
+    // Put the logo in the optical center, then resolve it into the byline.
+    const centerX = event.clientWidth/2-seal.offsetLeft-seal.offsetWidth/2;
+    const centerY = event.clientHeight/2-seal.offsetTop-seal.offsetHeight/2;
+    const size = first ? 2.08 : 2.5;
+    const at = (x,y,s) => 'translate3d('+x+'px,'+y+'px,0) scale('+s+')';
+    const delay = first ? 70 : 0;
+    animateBeat(seal, 'logo-punch', [
+      {transform:at(490*(1-progress)+centerX,centerY,.74), opacity:progress, easing:'cubic-bezier(.17,.67,.22,1)'},
+      {transform:at(centerX-7,centerY,size*1.08), opacity:1, offset:.33, easing:spring},
+      {transform:at(centerX,centerY,size), opacity:1, offset:.48, easing:'cubic-bezier(.55,.04,.1,1)'},
+      {transform:'none', opacity:1}
+    ], first ? 960 : 760,delay,'linear');
+    animateBeat(event.querySelector('.event-surface'),'sheet-unfold',[
+      {transform:'scale(.09)', opacity:progress},
+      {transform:'scale(1.015)', opacity:1, offset:.79},
+      {transform:'none', opacity:1}
+    ],first ? 550 : 465,delay+(first ? 410 : 275));
+    for (const part of event.querySelectorAll('.event-line,.event-copy')) {
+      animateBeat(part,'headline-in',[
+        {opacity:0,transform:'translate3d(44px,0,0)'},
+        {opacity:1,transform:'none'}
+      ],450,delay+(first ? 580 : 430)+(part.matches('.event-copy') ? 65 : 0));
+    }
+  }
+  function canStepWithin(slide, direction) {
+    return slide.matches('.news-stage') &&
+      ((direction===1 && slide.dataset.beat==='1') || (direction===-1 && slide.dataset.beat==='2'));
+  }
+  function prepareStage(slide, direction) {
+    if (!slide.hasAttribute('data-beat')) return;
+    if (story && slide.matches('.reader-page')) swapEdition(slide);
+    const beat = story && direction>0 ? '1' : '2';
+    if (slide.dataset.beat !== beat) {
+      slide.dataset.beat = beat;
+      fitted.delete(slide);
+    }
+  }
+  // The same sheet can leave on a backward turn or spring back after a
+  // cancelled preview. Keep its measured height while it is out of flow.
+  function dismissSheet(lower, height, start, cancelled = false) {
+    lower.style.setProperty('--sheet-height',height+'px');
+    lower.classList.add('departing');
+    const departure = animateBeat(lower,'remove-story',[
+      {transform:'translate3d('+start+'%,0,0)',opacity:1},
+      {transform:'translate3d(110%,0,0)',opacity:0}
+    ],cancelled ? 310 : 340,0,cancelled ? spring : 'ease-in');
+    departure.addEventListener('finish',()=>{
+      lower.classList.remove('departing');
+      lower.style.removeProperty('--sheet-height');
+    });
+  }
+  function changeBeat(slide, direction, offset) {
+    resetMotion();
+    const top = slide.querySelector('.event');
+    const lower = slide.querySelector('[data-event="2"]');
+    const parts = Array.from(top.querySelectorAll('.event-surface,.event-seal,.event-line,.event-copy'));
+    const rects = parts.map(el => el.getBoundingClientRect());
+    const height = lower.offsetHeight;
+    slide.dataset.beat = direction>0 ? '2' : '1';
+    fitted.delete(slide);
+    fitText([slide]);
+    setPager();
+    if (reduced.matches) return true;
+    // FLIP the first sheet from its actual size at this viewport and zoom.
+    const zoom = top.getBoundingClientRect().width/top.offsetWidth;
+    const ends = parts.map(el => el.getBoundingClientRect());
+    parts.forEach((el,i)=>{
+      const first = rects[i], end = ends[i];
+      if (!end.width || !end.height) return;
+      const x = (first.left-end.left+(first.width-end.width)/2)/zoom;
+      const y = (first.top-end.top+(first.height-end.height)/2)/zoom;
+      const scale = el.matches('.event-surface,.event-seal')
+        ? 'scale('+(first.width/end.width)+','+(first.height/end.height)+')' : 'scale(1.05)';
+      animateBeat(el,'headline-reflow',[
+        {transform:'translate3d('+x+'px,'+y+'px,0) '+scale}, {transform:'none'}
+      ],515);
+    });
+    const progress = Math.abs(offset);
+    if (direction>0) {
+      animateBeat(lower,'insert-story',[
+        {transform:'translate3d('+(1-progress)*100+'%,0,0) rotateY('+(progress ? 0 : -12)+'deg)'},
+        {transform:'none'}
+      ],530);
+      burst(slide,2,progress);
+    } else {
+      dismissSheet(lower,height,progress*100);
+    }
+    return true;
+  }
+  function step(direction, axis, offset = 0) {
+    const current = slides[index];
+    if (story && canStepWithin(current,direction)) return changeBeat(current,direction,offset);
+    return turn(index+direction,axis,offset);
+  }
+
+  const whale = $('#whale-stage'), swimmer = whale.firstElementChild;
+  let swimMotion;
+  function swimPose(sign, fraction) {
+    return 'translate3d('+(sign===1 ? 100-100*fraction : 100*fraction)+
+      'vw,0,0) translateX('+(sign===1 ? '-10%' : '-90%')+') scaleX('+sign+')';
+  }
+  function swim(sign, duration, easing, progress) {
+    whale.classList.add('swimming');
+    // The hand and the trailing edge of the old page share a trajectory.
+    // Leave some overrun for the tail to clear the viewport.
+    const finish = 1+swimmer.offsetWidth/innerWidth;
+    swimMotion = swimmer.animate([
+      {transform:swimPose(sign,progress)}, {transform:swimPose(sign,finish)}
+    ],{duration,easing});
+    swimMotion.id = 'whale-crossing';
+    return finish;
+  }
+
   const overlay = $('#transition-stage');
   let overlayFrame = 0;
   function clearOverlay() {
+    swimMotion?.cancel();
+    swimMotion = null;
+    swimmer.style.removeProperty('transform');
+    whale.classList.remove('swimming');
     cancelAnimationFrame(overlayFrame);
     overlayFrame = 0;
     if (!overlay.dataset.effect) return;
     delete overlay.dataset.effect;
     overlay.width = overlay.height = 1;
   }
-  function startWipe(style, axis, sign, duration) {
+  function startWipe(axis, sign, duration) {
     const ctx = overlay.getContext('2d',{alpha:true});
     if (!ctx) return;
-    const pixel = style === 'pixel-dissolve';
-    const unit = Math.max(12,Math.sqrt(innerWidth*innerHeight/2100));
-    const columns = Math.ceil(innerWidth/unit), rows = Math.ceil(innerHeight/unit);
-    const w = overlay.width = pixel ? columns*6 : Math.min(innerWidth,1420);
-    const h = overlay.height = pixel ? rows*6 : Math.round(w*innerHeight/innerWidth);
-    overlay.dataset.effect = style;
-    const tiles = [];
-    if (pixel) {
-      for (let y=0;y<rows;y++) {
-        for (let x=0;x<columns;x++) {
-          const along = axis === 'y' ? y/rows : x/columns;
-          const across = axis === 'y' ? x/columns : y/rows;
-          const noise = Math.random();
-          const start = .38*(sign>0 ? 1-along : along) + .105*noise + .06*Math.sin(across*6.28);
-          tiles.push({x:x*6,y:y*6,start,noise});
-        }
-      }
-    }
-    // The dense wave darkens the outgoing art. Behind its crest, bright chips
-    // shrink into cool ash and drift away in the direction of the gesture.
-    function mosaic(t) {
-      for (const {x,y,start,noise} of tiles) {
-        const progress = (t-start)/.45;
-        if (progress <= 0 || progress >= 1) continue;
-        const swell = Math.sin(Math.PI*progress);
-        const dust = Math.max(0,progress-.51)*2;
-        const size = Math.ceil(6*Math.min(1,swell*1.55)*(1-dust*.38));
-        const lift = Math.round(dust*dust*(4+noise*13))*sign;
-        const u = x+((6-size)>>1)-(axis==='x' ? lift : 0);
-        const v = y+((6-size)>>1)-(axis==='y' ? lift : 0);
-        ctx.globalAlpha = swell*(.68+.31*noise);
-        ctx.fillStyle = noise > .94 ? '#c9e2ff' : noise > .81 ? '#748bb5' :
-          noise > .52 ? '#293960' : noise > .23 ? '#142247' : '#08132d';
-        ctx.fillRect(u,v,size,size);
-        if (noise>.82 && dust>.12) {
-          ctx.fillStyle = '#f0f7ff';
-          ctx.fillRect(u+size+1,v-3,1,1);
-        }
-      }
-    }
+    const w = overlay.width = Math.min(innerWidth,1420);
+    const h = overlay.height = Math.round(w*innerHeight/innerWidth);
+    overlay.dataset.effect = 'iris-bloom';
     function iris(t) {
       const p = t < .37 ? 1-t/.37 : (t-.37)/.63;
       const r = Math.hypot(w,h)*.58*p*p*(3-2*p);
@@ -820,54 +942,51 @@
       const t = Math.max(0,(now-start)/duration);
       if (t >= 1) return clearOverlay();
       ctx.clearRect(0,0,w,h);
-      if (pixel) mosaic(t);
-      else iris(t);
+      iris(t);
       overlayFrame = requestAnimationFrame(wipe);
     }
     overlayFrame = requestAnimationFrame(wipe);
   }
 
-  // The first keyframes reuse the exact pose painted during the drag. The
-  // destination then chooses its own camera path, independent of input source.
-  function choreograph(previous, current, axis, sign, offset) {
-    const style = current.dataset.transition;
+  function choreograph(previous, current, inputAxis, sign, offset) {
+    // Walking backwards across the same boundary should replay its path in reverse.
+    const style = (sign<0 ? previous : current).dataset.transition;
     const progress = Math.abs(offset);
-    const times = {push:660, 'page-flip':735, 'pixel-dissolve':780, 'warp-zoom':675, iris:720};
-    const duration = Math.max(520, Math.round(times[style]-progress*168));
+    const axis = ['push-left','whale-push-left','logo-burst','deck-3d'].includes(style) ? 'x'
+      : style==='push-up' ? 'y' : inputAxis;
+    const duration = Math.max(500, Math.round(({
+      'push-left':660,'push-up':660,'whale-push-left':1120,'logo-burst':760,
+      'deck-3d':740,'warp-zoom':675,'iris-bloom':720
+    })[style]-progress*165));
     main.dataset.turn = style;
     previous.classList.add('leaving');
     if (stage.classList.contains('live')) flight.surge(axis,sign,style);
-    const along = (pct,z) => 'translate3d('+(axis==='x'?pct+'%':'0')+','+
+    const along = (pct,z=0) => 'translate3d('+(axis==='x'?pct+'%':'0')+','+
       (axis==='y'?pct+'%':'0')+','+z+'px)';
-    const hinge = deg => axis==='x' ? ' rotateY('+sign*deg+'deg)' : ' rotateX('+(-sign*deg)+'deg)';
+    const hinge = degrees => ' rotateY('+sign*degrees+'deg)';
     const last = {transform:'none',opacity:1};
-    const dragFrom = {transform:pose(axis,offset),opacity:1-.32*progress};
-    const dragTo = {transform:pose(axis,sign+offset,true),opacity:Math.min(1,.45+progress)};
+    const dragFrom = {transform:pose(inputAxis,offset),opacity:1-.32*progress};
+    const dragTo = {transform:pose(inputAxis,sign+offset,true),opacity:Math.min(1,.45+progress)};
     let enter, leave, easing = spring;
     switch (style) {
-      case 'page-flip': {
-        const edge = sign*50;
-        const fold = along(-edge,0)+hinge(90)+along(edge,0);
-        // A page is opaque until seen edge-on. Fading it would double-print
-        // the two headlines where the sheets overlap.
-        leave = [dragFrom,{transform:fold,opacity:1}];
-        enter = [offset ? dragTo : {transform:along(sign*5,-180)+hinge(-7)+' scale(.96)',opacity:.58},last];
+      case 'whale-push-left': {
+        easing = 'cubic-bezier(.38,0,.28,1)';
+        const finish = swim(sign,duration,easing,progress);
+        leave = [{transform:along(-sign*progress*100)},{transform:along(-sign*finish*100)}];
+        enter = [{transform:'scale(' + (.94+.06*progress) + ')',opacity:.45+.55*progress},last];
         break;
       }
-      case 'pixel-dissolve':
-        easing = 'linear';
-        leave = [dragFrom,{transform:along(-sign*(4+progress*100),-80)+' scale(.96)',opacity:0,offset:.43},
-          {transform:'none',opacity:0}];
-        enter = [offset ? dragTo : {transform:along(sign*5,-75)+' scale(.96)',opacity:0},
-          {transform:along(sign*(1-progress)*3,-42)+' scale(.97)',opacity:offset ? .56 : .05,offset:.32,easing:spring},last];
-        startWipe(style,axis,sign,duration);
+      case 'deck-3d':
+        leave = [dragFrom,{transform:along(-sign*56,-280)+hinge(-58)+' scale(.82)',opacity:0}];
+        enter = [offset ? dragTo : {transform:along(sign*90,-270)+hinge(53)+' scale(.88)',opacity:.68},
+          {transform:along(-sign*1.4,12)+hinge(-2),opacity:1,offset:.78},last];
         break;
       case 'warp-zoom':
-        leave = [dragFrom,{transform:along(-sign*(4+progress*100),180)+' scale(1.14)',opacity:0,offset:.64},
+        leave = [dragFrom,{transform:along(-sign*(4+progress*100),sign*180)+' scale('+(sign>0?1.14:.86)+')',opacity:0,offset:.64},
           {transform:'scale(1.14)',opacity:0}];
-        enter = [offset ? dragTo : {transform:along(sign*6,-295)+' scale(.86)',opacity:.08},last];
+        enter = [offset ? dragTo : {transform:along(sign*6,-sign*295)+' scale('+(sign>0?.86:1.14)+')',opacity:.08},last];
         break;
-      case 'iris':
+      case 'iris-bloom':
         easing = 'linear';
         leave = [dragFrom,{transform:along(offset*100,-110)+' scale(.95)',opacity:1,offset:.29},
           {transform:along(offset*100,-120)+' scale(.94)',opacity:0,offset:.39},
@@ -875,16 +994,17 @@
         enter = [offset ? dragTo : {transform:'scale(1.13)',opacity:0},
           {transform:'scale(1.09)',opacity:offset ? 1 : 0,offset:.3},
           {transform:'scale(1.08)',opacity:1,offset:.39,easing:spring},last];
-        startWipe(style,axis,sign,duration);
+        startWipe(axis,sign,duration);
         break;
       default:
-        leave = [dragFrom,{transform:pose(axis,-sign*Math.max(.72,progress+.16)),opacity:0}];
-        enter = [offset ? dragTo : {transform:pose(axis,sign*.56,true),opacity:.34},last];
+        leave = [dragFrom,{transform:along(-sign*104,-85)+' scale(.95)',opacity:.68}];
+        enter = [offset ? dragTo : {transform:along(sign*100,-56)+' scale(.98)',opacity:.94},last];
     }
     const outgoing = exitMotion = previous.animate(leave,{duration,easing});
     const incoming = enterMotion = current.animate(enter,{duration,easing});
     outgoing.id = style+'-exit';
     incoming.id = style+'-enter';
+    if (sign>0) burst(current,1);
     outgoing.onfinish = () => {
       if (exitMotion === outgoing) previous.classList.remove('leaving');
     };
@@ -892,9 +1012,10 @@
       if (enterMotion !== incoming) return;
       delete main.dataset.turn;
       clearOverlay();
-      if (current.classList.contains('reader-page')) syncStage();
+      if (current.matches('.reader-page,.news-stage')) syncStage();
     };
   }
+
   function turn(next, axis = 'x', offset = 0) {
     if (next < 0 || next >= slides.length || next === index || !story) return false;
     resetMotion();
@@ -906,6 +1027,7 @@
     previous.inert = true;
     current.classList.add('current');
     current.inert = false;
+    prepareStage(current,sign);
     fitText([current]);
     reveal(current);
     clearTilt();
@@ -936,12 +1058,14 @@
     slides.forEach((slide,i) => {
       slide.classList.toggle('current',story && n === i);
       slide.inert = story && n !== i;
+      prepareStage(slide,1);
       pause(slide);
     });
     sizeArt();
     if (story) {
       window.scrollTo(0,0);
       reveal(slides[n]);
+      burst(slides[n],1);
       setPager();
     } else {
       moveTo(n,false);
@@ -953,9 +1077,11 @@
     if (!drag) return;
     cancelAnimationFrame(dragFrame);
     dragFrame = 0;
-    const {slide,peek,pointer} = drag;
+    const {slide,peek,pointer,within,swimming} = drag;
     drag = null;
     main.classList.remove('dragging');
+    if (within) clearBeatMotion();
+    if (swimming) clearOverlay();
     if (main.hasPointerCapture(pointer)) main.releasePointerCapture(pointer);
     for (const el of [slide,peek]) {
       if (!el) continue;
@@ -969,7 +1095,8 @@
     if (!drag || !drag.axis || reduced.matches) return;
     const {axis,slide,distance,size} = drag;
     const direction = -Math.sign(distance);
-    const adjacent = direction ? slides[index+direction] : null;
+    const within = canStepWithin(slide,direction);
+    const adjacent = direction && !within ? slides[index+direction] : null;
     if (drag.peek !== adjacent) {
       if (drag.peek) {
         drag.peek.classList.remove('peeking');
@@ -979,12 +1106,38 @@
       drag.peek = adjacent;
       if (adjacent) {
         adjacent.classList.add('peeking');
+        prepareStage(adjacent,direction);
         fitText([adjacent]);
       }
     }
     const fraction = distance/size;
+    if (drag.within && !within) clearBeatMotion();
+    drag.within = within;
+    const swimming = adjacent && (direction>0 ? adjacent : slide).dataset.transition==='whale-push-left';
+    if (drag.swimming && !swimming) clearOverlay();
+    drag.swimming = swimming;
+    if (within) {
+      slide.style.removeProperty('transform');
+      slide.style.removeProperty('opacity');
+      drag.offset = Math.sign(distance)*Math.min(.92,Math.abs(fraction)*1.25);
+      const lower = slide.querySelector('[data-event="2"]');
+      lower.classList.add('inserting');
+      lower.style.setProperty('--peek',Math.abs(drag.offset));
+      return;
+    }
     const amount = adjacent ? Math.min(.92,Math.abs(fraction)*.93) : .14*(1-Math.exp(-Math.abs(fraction)*3));
     drag.offset = Math.sign(distance)*amount;
+    if (swimming) {
+      // A vertical drag still pushes sideways at this boundary. Align the
+      // swimmer's hands with the page from first contact through release.
+      whale.classList.add('swimming');
+      swimmer.style.transform = swimPose(direction,amount);
+      slide.style.transform = 'translate3d('+drag.offset*100+'%,0,0)';
+      slide.style.removeProperty('opacity');
+      adjacent.style.transform = 'scale(' + (.94+.06*amount) + ')';
+      adjacent.style.opacity = .45+.55*amount;
+      return;
+    }
     slide.style.transform = pose(axis,drag.offset);
     slide.style.opacity = 1-.32*amount;
     if (adjacent) {
@@ -996,16 +1149,32 @@
     if (!drag || (e && e.pointerId !== drag.pointer)) return;
     if (!cancelled) moveDrag(e);
     if (!drag.axis) return clearDrag();
-    const {axis,offset,velocity,distance,size,slide,lastTime} = drag;
-    const next = index-Math.sign(distance);
+    const {axis,offset,velocity,distance,size,slide,lastTime,within,swimming} = drag;
     const quick = Math.abs(distance) > 13 && Math.sign(velocity) === Math.sign(distance)
       && Math.abs(velocity) > .48 && e && e.timeStamp-lastTime < 100;
     const commit = !cancelled && (Math.abs(distance) > Math.min(110,size*.16) || quick);
+    const lower = within && slide.querySelector('[data-event="2"]');
+    const height = lower && !commit && lower.offsetHeight;
     clearDrag();
-    if (commit && turn(next,axis,offset)) {
+    if (commit && step(-Math.sign(distance),axis,offset)) {
       learnedSwipe();
     } else if (!reduced.matches && offset) {
-      snapMotion = slide.animate([{transform:pose(axis,offset)}, {transform:'none'}],{duration:380,easing:spring});
+      if (within) {
+        if (offset<0) dismissSheet(lower,height,(1+offset)*100,true);
+        else animateBeat(lower,'restore-story',[
+          {transform:'translate3d('+offset*100+'%,0,0)'}, {transform:'none'}
+        ],310);
+        return;
+      }
+      const from = swimming ? 'translate3d('+offset*100+'%,0,0)' : pose(axis,offset);
+      snapMotion = slide.animate([{transform:from}, {transform:'none'}],{duration:380,easing:spring});
+      if (swimming) {
+        const sign = -Math.sign(offset);
+        whale.classList.add('swimming');
+        const bounce = swimMotion = swimmer.animate([{transform:swimPose(sign,Math.abs(offset))},{transform:swimPose(sign,0)}],
+          {duration:380,easing:spring});
+        bounce.onfinish = () => { if (swimMotion === bounce) clearOverlay(); };
+      }
     }
   }
   function moveDrag(e) {
@@ -1028,6 +1197,7 @@
     if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
   }
   function resetDragAnimations() {
+    clearBeatMotion();
     clearOverlay();
     delete main.dataset.turn;
     snapMotion?.cancel();
@@ -1082,7 +1252,7 @@
     if (Math.abs(gesture.sum) < 32) return;
     gesture.fired = true;
     gesture.firedAt = now;
-    if (turn(index+Math.sign(gesture.sum),gesture.axis)) learnedSwipe();
+    if (step(Math.sign(gesture.sum),gesture.axis)) learnedSwipe();
   },{passive:false});
 
   const percent = $('#percent'), tape = $('.tape i');
@@ -1151,8 +1321,8 @@
   $('#panorama').onclick = () => dismiss(false,slides.indexOf($('#month-01')));
   theater.oncancel = event => { event.preventDefault(); dismiss(story,index); };
   $('#replay').onclick = playIntro;
-  $('#previous').onclick = () => turn(index-1);
-  $('#next').onclick = () => turn(index+1);
+  $('#previous').onclick = () => step(-1);
+  $('#next').onclick = () => step(1);
   $('#story').onclick = () => { if (!story) mode(true); };
   $('#scroll').onclick = () => { if (story) mode(false); };
   flip.onclick = $('.flip-toggle').onclick = () => showSide(flip.getAttribute('aria-pressed') !== 'true');
@@ -1176,31 +1346,34 @@
     reveal(slide);
     syncStage();
     slide.querySelector('.issue-toggle').focus({preventScroll:true});
-    if (!reduced.matches) slide.querySelector('article').animate(
+    if (story) setPager();
+    if (!reduced.matches) animateBeat(slide.querySelector('article'),'read-edition',
       [{opacity:.45,transform:'perspective(1200px) rotateX(-12deg) translateZ(-45px)'},{opacity:1,transform:'none'}],
-      {duration:450,easing:spring});
+      450);
   }
   main.addEventListener('click',event => {
-    const button = event.target.closest('[data-lang],.issue-toggle');
-    if (!button) return;
-    if (button.classList.contains('issue-toggle')) readEdition(button.closest('.slide'));
-    else {
-      setLanguage(button.dataset.lang);
-      sizeArt();
-    }
-    if (story) setPager();
+    const button = event.target.closest('.issue-toggle');
+    if (button) readEdition(button.closest('.slide'));
   });
+  languageButton.onclick = () => {
+    resetMotion();
+    clearTilt();
+    for (const slide of slides) settleNumbers(slide);
+    setLanguage(root.dataset.language === 'en' ? 'zh' : 'en');
+    sizeArt();
+    if (story) setPager();
+  };
   addEventListener('keydown', event => {
     if (event.key === 'Escape' && !theater.open) {
       const issue = (story ? slides[index] : event.target.closest('.slide'));
-      if (issue?.matches('.reader-page[data-poster-label]')) return readEdition(issue);
+      if (issue?.matches('.reader-page[data-beat]')) return readEdition(issue);
     }
     if (theater.open || !story || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') return mode(false);
     if (event.code === 'Space' && event.target.closest('button:focus-visible')) return;
     const delta = ['ArrowRight','ArrowDown',' '].includes(event.key) ? 1
       : ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 0;
-    if (delta) { event.preventDefault(); turn(index+delta,['ArrowDown','ArrowUp'].includes(event.key)?'y':'x'); }
+    if (delta) { event.preventDefault(); step(delta,['ArrowDown','ArrowUp'].includes(event.key)?'y':'x'); }
   });
   for (const event of ['pointerdown','touchstart','keydown']) {
     addEventListener(event, () => { preferred = -1; }, {passive:true});

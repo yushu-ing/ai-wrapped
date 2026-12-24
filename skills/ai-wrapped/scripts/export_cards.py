@@ -25,7 +25,9 @@ from urllib.parse import urlencode
 from typing import List, Optional, Sequence, Tuple
 
 
-DEFAULT_CARDS = ("cover", "opening", "numbers", "apps", "month-echo", "seasons", "clock", "month-02", "starship", "models", "crowns", "finale", "ada-stinger")
+DEFAULT_CARDS = ("cover", "opening", "numbers", "apps", "month-echo", "seasons", "clock",
+                 "month-02", "news-08", "news-10", "starship", "starship-log",
+                 "models", "crowns", "finale", "ada-stinger")
 
 ASPECT_PRESETS = {
     "story": (1080, 1920),   # 9:16 Story / Phone
@@ -69,11 +71,21 @@ class CardIndex(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.ids: List[str] = []
+        self.illustrated = set()
 
     def handle_starttag(self, tag, attrs):
         attr = dict(attrs)
         if tag == "section" and "slide" in (attr.get("class") or "").split() and attr.get("id"):
             self.ids.append(attr["id"])
+        if tag == "div" and attr.get("data-photo") and self.ids:
+            self.illustrated.add(self.ids[-1])
+
+    def illustrated_card(self, card_id: str, edition: str) -> bool:
+        if edition == "full" and card_id.startswith("month-"):
+            news_id = card_id.replace("month-", "news-", 1)
+            if news_id in self.ids:
+                card_id = news_id
+        return card_id in self.illustrated
 
 
 def select_cards(selection: str, ids: Sequence[str]) -> List[str]:
@@ -81,6 +93,8 @@ def select_cards(selection: str, ids: Sequence[str]) -> List[str]:
         return [cid for cid in ids if cid in DEFAULT_CARDS]
     if selection == "months":
         return [cid for cid in ids if re.fullmatch(r"month-\d{2}(?:-\d{2})?", cid)]
+    if selection == "news":
+        return [cid for cid in ids if re.fullmatch(r"news-\d{2}", cid)]
     if selection == "all":
         return list(ids)
     return [cid.strip() for cid in selection.split(",") if cid.strip()]
@@ -130,9 +144,21 @@ def has_picture(path: pathlib.Path) -> bool:
     return False
 
 
+def credit_news_image(path: pathlib.Path) -> None:
+    """Carry the image notice with a detached card, without altering its pixels."""
+    notice = pathlib.Path(__file__).resolve().parents[1] / "assets/news/NOTICE.txt"
+    # Uncompressed UTF-8 PNG iTXt with empty language and translated keyword.
+    data = b"Copyright\0\0\0\0\0" + notice.read_bytes()
+    payload = b"iTXt" + data
+    chunk = struct.pack(">I", len(data)) + payload + struct.pack(">I", zlib.crc32(payload))
+    png = path.read_bytes()
+    # A validated PNG starts with its signature and a fixed-size IHDR.
+    path.write_bytes(png[:33] + chunk + png[33:])
+
+
 def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pathlib.Path,
                 size: Tuple[int, int], theme: str = "blue", side: str = "A", lang: str = "zh",
-                edition: str = "auto") -> bool:
+                edition: str = "auto", illustrated: bool = False) -> bool:
     w, h = size
     query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
     file_url = html_path.resolve().as_uri() + "?" + query
@@ -153,6 +179,8 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
             return False
         if proc.returncode or png_size(dest) != size or not has_picture(dest):
             return False
+        if illustrated:
+            credit_news_image(dest)
         dest.replace(out_png)
     return True
 
@@ -162,12 +190,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--html", required=True, help="Path to generated index.html")
     parser.add_argument("--out", default=None, help="Directory for exported PNG cards (default: <html_dir>/cards)")
     parser.add_argument("--preset", choices=list(ASPECT_PRESETS.keys()), default="card", help="Aspect ratio preset: story (9:16), card (3:4, default), poster (4:3)")
-    parser.add_argument("--cards", default="core", help="'core' (available highlights), 'months' (rendered month cards), 'all' (all slides), or comma-separated IDs e.g. cover,month-07,finale")
+    parser.add_argument("--cards", default="core", help="core, months, news (standalone stories), all, or comma-separated IDs")
     parser.add_argument("--theme", choices=("blue", "green", "red"), default="blue", help="Finale poster theme")
     parser.add_argument("--side", choices=("A", "B"), default="A", help="Opening card side")
-    parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Language for the monthly articles and previews")
+    parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Report language, including news and captions")
     parser.add_argument("--edition", choices=("auto", "full"), default="auto",
-                        help="Export the full article in place of the monthly poster where available")
+                        help="Export full articles for news-MM or month-MM IDs when available")
     args = parser.parse_args(argv)
 
     browser = find_browser()
@@ -192,10 +220,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     exported = []
     failed = []
     for idx, cid in enumerate(card_ids, 1):
-        suffix = "-full" if args.edition == "full" and re.fullmatch(r"month-\d{2}", cid) else ""
+        suffix = "-full" if args.edition == "full" and re.fullmatch(r"(?:month|news)-\d{2}", cid) else ""
         suffix += "-en" if args.lang == "en" else ""
+        if cid == "opening" and args.side == "B":
+            suffix += "-back"
+        if cid == "finale" and args.theme != "blue":
+            suffix += "-" + args.theme
         out_png = out_dir / f"{idx:02d}-{cid}{suffix}.png"
-        if export_card(browser, html_path, cid, out_png, size, args.theme, args.side, args.lang, edition=args.edition):
+        if export_card(browser, html_path, cid, out_png, size, args.theme, args.side, args.lang,
+                       edition=args.edition, illustrated=index.illustrated_card(cid, args.edition)):
             exported.append(str(out_png.resolve()))
         else:
             failed.append(cid)

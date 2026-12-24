@@ -1,15 +1,17 @@
-# AI Wrapped 5.0 · 我的年度 AI 报告
+# AI Wrapped 6.0 · 我的年度 AI 报告
 
-从第一句提问，到今年最常说的那几个字，AI Wrapped 把本机和网页导出的对话做成一本可以翻阅的年报。**每个月都有一页**。2026 年有记录的月份，个人海报下方附一则当月新闻。没有记录的月份，打开一篇带日期、品牌图标和黄色重点标记的双语科技新闻。开场可以直达第一个有记录的月份。
+从第一句提问，到今年最常说的那几个字，AI Wrapped 把本地和网页导出的对话做成一本可以翻阅的年报。打开报告默认读中文，在顶部工具栏可以切到英文。每个自然月都有入口。开场和封面还能直达第一个有记录的月份。
 
 ## 这一版有什么
 
-- 得意黑大标题、逐位滚动的数字、真实品牌标识。按消息量排出常用 Agent 和模型，最后一起揭晓年度搭档、模型、口头禅和常用词。
-- 离线 WebGL 星空随翻页加速，月度配色随章节过渡。开场的地平线与黑胶分别在封面和搭档榜重现，深夜亮起弦月，分享海报流过极光。星舰一页使用 SpaceX 真实发射和助推器回收画面。
-- 每六个月轮换一组版式。个人页从大数字、应用占比环切换到宽幅月景、分栏海报、每日曲线与庆典海报。点击短讯标题展开当月新闻。2026 年上半年每期配一张主题图，从二月键盘上的水晶龙虾到六月极光中的手机。
-- 主题海报可以切换星海蓝、森林绿、晚霞红。2026 版在海报后另有 GPT-Ada 邀请预览彩蛋。榜单按可用数据生成，完整 2026 版共 28 页。
+- **个人海报和当月新闻分开读。** 个人页轮换六种构图，展示大数字、应用占比、每日曲线和一句高光。完整手记留在 Markdown。2026 年无本地记录的月份展示两段式科技新闻。
+- **一次滑动看一则新闻。** 2026 年下半年有记录的月份，翻过个人海报，品牌标志先从右侧进入，展开第一则大事。再滑一次，第二则插入同一页。月份和具体日期用大字标出。全景和导出图同时展示两则。
+- **滚轮向下，画面也会向左。** 故事模式有七种转场。八月由蓝色鲸鱼娘推开旧页，身后带着一串气泡。离线 WebGL 星空随章节和手势改变颜色、速度与视角。
+- **在手机上看清每一天。** 日历分上、下半年两排，每天一格。星轨的月份、日期、夜景楼群的数字和 24 小时曲线的刻度同步放大。深聊清单一行一条标题。
+- **从一次升空看到一整年的飞行。** 星舰实拍之后，五条发光轨道串起第 12 至 16 飞。飞行志区分发射次数、助推器返航异常和两级回收。年度之最使用旋转玻璃金环，最后可以挑选三色海报。
+- 页数随记录和新闻增减。2026 年若有完整榜单、七月至十二月有记录、其余月份无记录，共 35 页。全年都有记录时共 41 页。新闻第二条与全文共用当月新闻页码。
 
-**采集和渲染只用 Python 标准库。** 字体、图标、插图、视频、文案和脚本一起写入独立的 `index.html`。浏览器离线打开即可阅读。传入 `--no-video` 只省略电影，保留高清静帧和交互。系统开启减少动态效果或进入单卡导出时，自动显示静态终值。PNG 导出需要本机 Chrome、Chromium 或 Edge。
+**采集和渲染只用 Python 标准库。** 字体、图标、插图、视频、文案和脚本一起写入独立的 `index.html`。浏览器离线打开即可阅读。渲染时传入 `--no-video` 可省略电影，`--no-mascot` 可省略跑动精灵，`--lang en` 可让网页初次打开就显示英文。系统开启减少动态效果或进入单卡导出时，自动显示静态终值。PNG 导出需要本机 Chrome、Chromium 或 Edge。
 
 ## 安装 Skill
 
@@ -54,8 +56,8 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py \
 | --- | --- |
 | 卡片故事 | 用触屏、鼠标拖动、触控板或滚轮上下或左右翻页，也可用方向键或空格。点第一问翻面，按 Esc 切至全景。 |
 | 逐月全景 | 用顶部 01–12 月份栏或星轨直达任一月。亮色月份有本地记录。点击「重看开场」可重播。 |
-| 新闻全文 | 点击活跃月短讯的 `ai-dispatch.local ↗` 展开本月文章。点击「返回本月」或按 Esc 回到海报。地址只作版面标识。 |
-| 月报语言 | 点击任一期新闻的「中 / EN」同步切换所有月份。默认跟随浏览器的中英文偏好，其他语言用中文。可传 `?lang=en` 或 `?lang=zh`。 |
+| 新闻全文 | 在两则新闻的页首点「阅读全文」，点「返回本月大事」或按 Esc 回到原来的阅读位置。 |
+| 报告语言 | 工具栏的地球按钮切换整份网页。默认中文。`?lang=en`、`?lang=zh` 优先于生成网页时选定的初始语言。 |
 | 分享海报 | 在 `finale` 选择配色，换色同时影响背景与星光。 |
 | 快捷入口 | `?skipIntro=1` 跳过开场，`?card=opening&side=B` 查看背面，`?card=finale&theme=red` 查看晚霞红海报。 |
 
@@ -63,7 +65,7 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py \
 
 ## 自定义每月新闻
 
-[2026 月报](skills/ai-wrapped/references/chronicle-2026.md)随技能离线提供，单独记录行业事件。切换新闻语言时，个人故事和原话保持原文。其他年份和历年合计默认保留月景与补录说明。编辑稿可以用 `months.MM.chronicle` 更换任意月份的新闻。字符串供两种语言共用，对象可指定双语和品牌，`false` 关闭当月新闻。
+[2026 月报](skills/ai-wrapped/references/chronicle-2026.md)随技能离线提供，单独记录行业事件。切换语言时，界面、图表、新闻和统计说明一起变化。个人引文、项目与产品名保留原文。可在编辑稿里补写英文标题、手记、主题和寄语，见[双语编辑说明](skills/ai-wrapped/references/editorial-guide.md)。其他年份和历年合计默认保留月景与补录说明。编辑稿可以用 `months.MM.chronicle` 更换任意月份的新闻。字符串供两种语言共用，对象可指定双语和品牌，`false` 关闭当月新闻。
 
 ```json
 {
@@ -81,13 +83,13 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py \
 }
 ```
 
-`highlight` 逐字匹配纯文本，匹配到的短语会有黄色笔触。自定义短讯会替换原有新闻和配图，避免沿用无关的日期、品牌、图像或正文。
+`highlight` 逐字匹配纯文本，匹配到的短语会有黄色笔触。自定义短讯会替换整月的内置报道、双条新闻和配图，避免沿用无关的日期、品牌、图像或正文。
 
 ## 导出 PNG
 
 ```bash
 python3 skills/ai-wrapped/scripts/export_cards.py \
-  --html ./my-ai-wrapped/index.html --preset card --cards cover,apps,clock,month-10,finale \
+  --html ./my-ai-wrapped/index.html --preset card --cards cover,month-10,news-10,starship-log,crowns,finale \
   --out ./my-ai-wrapped/cards
 python3 skills/ai-wrapped/scripts/export_cards.py \
   --html ./my-ai-wrapped/index.html --preset story --cards opening,finale \
@@ -96,11 +98,24 @@ python3 skills/ai-wrapped/scripts/export_cards.py \
   --html ./my-ai-wrapped/index.html --preset card --cards months --lang en \
   --out ./my-ai-wrapped/cards
 python3 skills/ai-wrapped/scripts/export_cards.py \
-  --html ./my-ai-wrapped/index.html --cards month-10 --edition full --lang en \
+  --html ./my-ai-wrapped/index.html --cards news --edition full --lang en \
   --out ./my-ai-wrapped/cards
 ```
 
-`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选）、`months`（12 个月）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)。默认导出个人海报或该月的新闻页。`--edition full` 优先导出当月全文，文件名带 `-full`。英文导出再加 `-en`。也可在 HTML 路径后加 `?card=month-10&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
+`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选）、`months`（12 个自然月）、`news`（活跃月之后的独立新闻）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)。例如 `month-10` 选择十月月卡，`news-10` 选择它后面的新闻。无记录的月份直接在月卡上展示全文。`--edition full` 优先导出当月全文，文件名带 `-full`。英文导出再加 `-en`，开场背面与不同海报配色也有独立后缀。也可在 HTML 路径后加 `?card=month-10&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
+
+## 图片来源与分享
+
+一、二、三、五月的新闻采用完整横幅，四月和六月以品牌标志和标题排版。四张图的来源与许可说明随 [NOTICE.txt](skills/ai-wrapped/assets/news/NOTICE.txt) 存放，也写入离线网页和相应 PNG 的版权元数据。平台转码时可能丢失元数据，公开使用时请另保留署名和许可说明。
+
+| 月份 | 画面与来源 | 署名和使用范围 |
+| --- | --- | --- |
+| 一月 | [OpenClaw 深色横幅](https://github.com/openclaw/openclaw/blob/main/docs/assets/openclaw-banner-dark.png) | OpenClaw Foundation，项目采用 MIT 许可 |
+| 二月 | [Codex CLI 终端截图](https://github.com/openai/codex/blob/main/.github/codex-cli-splash.png) | OpenAI，项目采用 Apache-2.0 许可。配图展示后续版本的产品界面 |
+| 三月 | [Hermes Agent 像素横幅](https://github.com/NousResearch/hermes-agent/blob/main/assets/banner.png) | Nous Research，项目采用 MIT 许可，深色底为 `#141414` |
+| 五月 | [SpaceX Starship ignition during IFT-5](https://commons.wikimedia.org/wiki/File:SpaceX_Starship_ignition_during_IFT-5.jpg) | Steve Jurvetson，[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)。第 5 飞资料图经裁切缩放，正文讲述第 12 飞 |
+
+八月动画的鲸鱼娘原设为**上善无形**，女仆鲸鱼娘二创为 **ZipZipPipe**（[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，署名、非商业、相同方式共享）。四帧奔跑精灵来自非官方[蓝色大肥鱼档案馆](https://fisharchive.cc/)与 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)。上游将代码与运行时图片的权限分开。当前精灵用于本地演示，公开分发前须单独确认图片授权。可用 `--no-mascot` 生成不含该素材的横推版。详见[角色署名](skills/ai-wrapped/assets/art/whale-NOTICE.txt)与[月报资料](skills/ai-wrapped/references/chronicle-2026.md)。
 
 ## 隐私与验证
 
@@ -118,6 +133,6 @@ python3 tests/render_fixture.py --all-active ./my-ai-wrapped/all-active
 node tests/check_layout.cjs ./my-ai-wrapped/all-active/index.html
 ```
 
-动态测试会读取 WebGL 像素、检查五段影片在七处的播放和遮挡情况，并模拟滚轮、拖动、触摸与新闻语言切换。布局测试用模拟的 60 Hz 和 120 Hz 时间戳检查动画时长。实际帧率取决于设备。
+动态测试会读取 WebGL 像素、检查七段影片在九处的播放和遮挡情况，并用滚轮、拖动、触摸和键盘验证两条新闻的次序、反向翻页、鲸鱼娘推屏和语言切换。布局测试用模拟的 60 Hz 和 120 Hz 时间戳检查动画时长。实际帧率取决于设备。
 
-视觉设计参考网易云音乐年度听歌报告。得意黑子集 Wrapped Display 按 [SIL OFL 1.1](skills/ai-wrapped/assets/fonts/OFL.txt) 分发。品牌 SVG 来自 [Lobe Icons](skills/ai-wrapped/assets/logos/LICENSE)，Lucide 与 Feather 许可保存在图标文件中。应用图标、品牌标识与 SpaceX 影像的权利归各自权利人。相关说明见[视觉与导出规范](skills/ai-wrapped/references/spotify-design-spec.md)。
+视觉设计参考网易云音乐年度听歌报告。得意黑子集 Wrapped Display 按 [SIL OFL 1.1](skills/ai-wrapped/assets/fonts/OFL.txt) 分发。多数品牌 SVG 来自 [Lobe Icons](skills/ai-wrapped/assets/logos/LICENSE)，Lucide 与 Feather 许可保存在图标文件中。应用图标、品牌标识与 SpaceX 影像的权利归各自权利人。相关说明见[视觉与导出规范](skills/ai-wrapped/references/spotify-design-spec.md)。

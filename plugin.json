@@ -1,7 +1,7 @@
 {
   "name": "ai-wrapped",
-  "version": "5.0.0",
-  "description": "Offline AI year in review with monthly bilingual news, Smiley Sans posters, kinetic statistics, WebGL stories, Starship footage and personal Agent, model and word rankings.",
+  "version": "6.0.0",
+  "description": "Offline AI year in review with Chinese and English editions, two-part monthly news, cinematic WebGL transitions, a Starship flight log and personal AI rankings.",
   "skills": [
     "skills/ai-wrapped"
   ]
