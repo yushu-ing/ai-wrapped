@@ -58,10 +58,13 @@ NEWS_PHOTOS = {
     "01": "news/news_01.jpg",
     "02": "news/news_02.jpg",
     "03": "news/news_03.jpg",
+    "04": "news/news_04.jpg",
     "05": "news/news_05.jpg",
 }
 NEWS_CAPTIONS = {
     "02": {"zh": "Codex CLI 产品资料图 · 后续版本", "en": "Codex CLI product image · later release"},
+    "04": {"zh": "阿尔忒弥斯 2 号月球背面「地球落下」· NASA 公共领域实拍",
+           "en": "Artemis II Earthset on the Far Side · NASA Public Domain"},
     "05": {"zh": "星舰第 5 飞资料图 · Steve Jurvetson · CC BY 2.0",
            "en": "Flight 5 archive · Steve Jurvetson · CC BY 2.0"},
 }
@@ -695,6 +698,9 @@ BRANDS = (
     (r"hermes|nous", "nous"), (r"ollama", "ollama"), (r"cline", "cline"),
     (r"meta|llama", "meta"), (r"mistral|mixtral|codestral", "mistral"),
     (r"github|copilot", "github"), (r"spacex|starship", "spacex"),
+    (r"apple|iphone|macbook|siri", "apple"), (r"nvidia|rubin|gtc", "nvidia"),
+    (r"intel|asml|panther", "intel"), (r"nasa|artemis", "nasa"),
+    (r"rockstar|gta", "rockstar"),
 )
 
 
@@ -1847,7 +1853,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.1.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.2.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 

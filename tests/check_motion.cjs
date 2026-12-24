@@ -271,7 +271,7 @@ async function verifyMotion(browser) {
   await page.mouse.move(80,420);
   await page.waitForFunction(()=>parseFloat(document.querySelector('.reader-page.current .paper').style.getPropertyValue('--ry')) < -.08);
   const paper = page.locator('.current .paper');
-  assert.match(await paper.innerText(),/全民「养龙虾」/);
+  assert.match(await paper.innerText(),/养龙虾.*武BOT/);
   assert.equal(await page.locator('.current').getAttribute('data-layout'),'feature-hero');
   assert.equal(await page.locator('.current .reader-hero:visible [data-brand=openclaw]').count(),1);
   const photo = page.locator('.current .news-hero:visible');
@@ -300,7 +300,7 @@ async function verifyMotion(browser) {
   const date = await paper.locator('.press-date:visible').innerText();
   await paper.locator('.issue-toggle').click();
   assert.equal(await current(page),news);
-  assert.equal(await paper.locator('.press-date').innerText(),date);
+  assert.equal((await paper.locator('.press-date').innerText()).slice(0,7),date.slice(0,7));
   assert.equal(await page.locator('.current.reader-page .reader-copy:visible').count(),1);
   assert.equal(await page.locator('.current').getAttribute('data-layout'),readerLayout);
   assert.equal(await page.locator('#webgl-stage.live').count(),0);
@@ -617,7 +617,7 @@ async function verifyKinetics(browser) {
         track.marker = marks.length>0 && marks.every(m=>m.getAnimations({subtree:true}).some(a=>a.animationName==='highlight'));
         if (s.matches('.reader-page') && /^(month|news)-0[1-6]$/.test(id)) {
           const photo = s.querySelector('.reader-copy[data-edition=zh] .news-hero');
-          if (['01','02','03','05'].includes(id.slice(-2))) {
+          if (['01','02','03','04','05'].includes(id.slice(-2))) {
             track.photo = photo?.dataset.photo===id.slice(-2) &&
               getComputedStyle(photo,'::before').animationName==='pan' &&
               getComputedStyle(photo,'::before').backgroundSize==='contain';

@@ -662,10 +662,16 @@ class TestV6Story(unittest.TestCase):
                 titles = [article["title"]] if n<7 else [event[lang]["title"] for event in rw.ISSUES[key]["beats"]]
                 for title in titles:
                     self.assertIn(rw.esc(title), re.sub(r"<[^>]+>", "", page))
-        self.assertIn("全民「养龙虾」", cards["month-02"])
+        self.assertIn("养龙虾", cards["month-02"])
+        self.assertIn("武BOT", cards["month-02"])
         self.assertIn("500 元", cards["month-02"])
         self.assertIn("The Lobster Rush", cards["month-02"])
         self.assertIn("Claude Opus 4.6", cards["month-02"])
+        self.assertIn("阿尔忒弥斯 2 号", cards["month-04"])
+        self.assertIn("九章四号", cards["month-05"])
+        self.assertIn("iPhone Duo", cards["news-09"])
+        self.assertIn("GTA VI", cards["news-11"])
+        self.assertIn("High-NA EUV", cards["news-07"])
         self.assertIn("GPT-Ada 邀请预览", cards["ada-stinger"])
         self.assertEqual(list(cards)[-2:], ["finale", "ada-stinger"])
         for i, page in enumerate(cards.values(), 1):
@@ -687,11 +693,13 @@ class TestV6Story(unittest.TestCase):
             self.assertEqual(pages[f"month-{key}"].count(f'data-photo="{key}"'), 2)
             self.assertNotIn(encoded, other_year)
             self.assertEqual(encoded in custom, month > 2)
-        for unillustrated in ("04", "06", "07"):
+        for unillustrated in ("06", "07"):
             self.assertNotIn('class="news-hero"', pages[f"month-{unillustrated}"])
         self.assertNotIn('class="news-hero"', other_year)
         self.assertNotIn('SpaceX Starship ignition during IFT-5', other_year)
-        self.assertEqual(set(rw.NEWS_PHOTOS), {"01", "02", "03", "05"})
+        self.assertEqual(set(rw.NEWS_PHOTOS), {"01", "02", "03", "04", "05"})
+        self.assertIn("NASA 公共领域实拍", pages["month-04"])
+        self.assertIn("NASA Public Domain", pages["month-04"])
         self.assertIn("第 5 飞资料图", pages["month-05"])
         self.assertIn("Flight 5 archive", pages["month-05"])
         self.assertIn("第 12 飞", pages["month-05"])
@@ -700,10 +708,11 @@ class TestV6Story(unittest.TestCase):
             index = ec.CardIndex()
             index.feed(document)
             self.assertEqual(index.illustrated, {prefix+k for k in rw.NEWS_PHOTOS})
+            self.assertTrue(index.illustrated_card("month-04", "full"))
             self.assertTrue(index.illustrated_card("month-05", "full"))
             self.assertEqual(index.illustrated_card("month-05", "auto"), prefix=="month-")
             self.assertFalse(index.illustrated_card("month-06", "full"))
-        for term in ("CC BY 2.0", "Steve Jurvetson", "Apache License", "OpenClaw Foundation", "Nous Research"):
+        for term in ("NASA Public Domain", "CC BY 2.0", "Steve Jurvetson", "Apache License", "OpenClaw Foundation", "Nous Research"):
             self.assertIn(term, doc)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rw, 'ASSETS', pathlib.Path(tmp)):
             self.assertNotIn('class="news-hero"', rw.issue_card(2, "2026", rw.ISSUES["02"]))
@@ -722,10 +731,10 @@ class TestV6Story(unittest.TestCase):
         self.assertTrue(set(re.findall(r'data-to="([^"]+)"', doc)) <= cards.keys())
 
     def test_dated_editions_highlight_literal_phrases_in_either_format(self):
-        dates = ("27–30", "05–19", "05–18", "21–23", "19–28", "08–30",
-                 "08–28", "13–16", "03–29", "06–26", "13–23", "11–22")
-        pairs = {7: ("08–28", "24"), 8: ("13–16", ""), 9: ("03–29", "28"),
-                 10: ("06", "07–26"), 11: ("20", "13–14"), 12: ("21–22", "11–21")}
+        dates = ("05–30", "05–19", "04–19", "01–24", "13–28", "08–30",
+                 "01–28", "13–16", "03–29", "06–26", "13–23", "11–22")
+        pairs = {7: ("16–24", ""), 8: ("13–16", ""), 9: ("09", "03–29"),
+                 10: ("06", "07–26"), 11: ("18–19", "20–23"), 12: ("21–22", "11–21")}
         for month, day in enumerate(dates, 1):
             issue = rw.ISSUES[f"{month:02d}"]
             prefix = f"2026.{month:02d}"

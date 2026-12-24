@@ -13,6 +13,11 @@ The upstream repository's Apache 2.0 license and NOTICE appear below.
 https://github.com/NousResearch/hermes-agent/blob/main/assets/banner.png
 The upstream repository's MIT notice appears below.
 
+04 · Earthset on the Far Side (Artemis II Orion Integrity, April 6, 2026), NASA ID art002e021219.
+https://images.nasa.gov/details/art002e021219
+NASA Public Domain (U.S. Government work; no copyright restrictions).
+Cropped, resized and encoded as JPEG.
+
 05 · SpaceX Starship ignition during IFT-5, by Steve Jurvetson.
 https://commons.wikimedia.org/wiki/File:SpaceX_Starship_ignition_during_IFT-5.jpg
 CC BY 2.0 · https://creativecommons.org/licenses/by/2.0/

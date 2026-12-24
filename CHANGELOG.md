@@ -2,6 +2,36 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.2.0] - 2026-12-24
+
+### 更新内容
+- **全年科技月报升级为「多领域全球 2026 硬核爆点全集」**，打破单一航天主线，覆盖深空、芯片、机器人、量子、核聚变、消费硬件与游戏文化：
+  - **01 月**：Intel 18A 2nm 级 Panther Lake 反击、DeepMind AlphaGenome 登《Nature》 + OpenClaw 破壳。
+  - **02 月**：马年央视春晚宇树人形机器人《武BOT》3 米弹射空翻刷爆全球 + 全民「养龙虾」与 Claude Opus 4.6。
+  - **03 月**：苹果突发 $599 A18 Pro MacBook Neo + NVIDIA GTC 发布 Vera Rubin 整机柜平台 + Hermes Agent。
+  - **04 月**：**NASA 阿尔忒弥斯 2 号人类时隔 54 年重返月球轨道**，并配入 **2026.04.06 猎户座月球背面「地球落下」NASA 公共领域实拍原图**（`art002e021219`，零版权限制）。
+  - **05 月**：中国中科大「九章四号」8,176 模式光量子计算机登顶《Nature》 + Antigravity 2.0 + 星舰第 12 飞。
+  - **06 月**：WWDC Siri AI 跨应用接力 + Token 算力商品化 + Claude Sonnet 5。
+  - **07 月**：Claude Opus 5 百万上下文 + **ASML×Intel High-NA EUV 光刻量产 & 橡树岭量子超算攻克核聚变氚提取**。
+  - **09 月**：**等了十年！苹果发布史上首款折叠屏 iPhone Duo（9 月 9 日）** + GPT-6 Astra 超级发布月。
+  - **10 月**：722 份 AI 数学手稿「Mathocalypse」 + **AI 数据中心扫空 HBM4 引发全球「RAMageddon」内存涨价潮**。
+  - **11 月**：**等了 13 年！《GTA VI》全球发售（11 月 19 日）× Gemini 4 Neon「哈基米」翻盘** + 广义黎曼猜想 Lean 4 证明稿。
+  - **12 月**：星舰第 16 飞双筷子回收压轴 + **《Science》评 AI 数学研究为 2026 年度头号突破**（同时完整保留独立星舰实拍与 5 飞飞行志）。
+
+### 修改内容
+- 新增 `skills/ai-wrapped/assets/news/news_04.jpg`（NASA Artemis II `art002e021219` Public Domain 实拍原图），并在 `NEWS_PHOTOS`、`NEWS_CAPTIONS`、`assets/news/NOTICE.txt` 与 `references/chronicle-2026.md` 补齐图注与公共领域归档说明。
+- 新增 5 枚官方品牌矢量图标（`apple.svg`、`intel.svg`、`nasa.svg`、`nvidia.svg`、`rockstar.svg`，来自 `simple-icons` CC0 1.0 Public Domain）并注册至 `render_wrapped.py` `BRANDS` 与 `assets/logos/LICENSE`。
+- `report.css`：为 `news_04.jpg` 增加 16:9 纯黑深空比例，并将无图品牌大标样式收窄至仅作用于 06 月。
+- 同步更新 `tests/test_ai_wrapped.py` 与 `tests/check_layout.cjs` 覆盖新增爆点、5 张实图比例与双语校验。
+
+### 原因与踩坑
+- 旧版下半年 7/9/11/12 四个活跃月的新闻页大量重复 SpaceX 星舰，与独立星舰实拍及 5 飞飞行志重叠度过高；重构后星舰保留 5 飞完整战绩与 12 月双回收压轴，其余月份腾给全球最具讨论度的非马斯克科技核爆，并借助 NASA Public Domain 实拍补齐 4 月真图。
+
+### 验证方式
+- `python3 -m unittest -v tests/test_ai_wrapped.py` 全部 44 项单测通过。
+- Chrome Playwright `tests/check_layout.cjs`（90/90 全分辨率导出、9 种全景宽度、6 种双语故事视口）与 `tests/check_motion.cjs` 全部零错误通过。
+- 重新生成 36 页离线年报并目检新版 02/03/04/05/07/09/10/11 月新闻海报。
+
 ## [6.1.0] - 2026-12-24
 
 ### 更新内容

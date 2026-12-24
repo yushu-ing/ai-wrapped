@@ -85,7 +85,7 @@ function checkPage() {
       if (slide.querySelector('.reader-body') && /^(month|news)-0[1-6]$/.test(slide.id)) {
         const photos = visible('.news-hero');
         const key = slide.id.slice(-2);
-        const ratio = {'01':2,'02':12/7,'03':16/7,'05':12/7}[key];
+        const ratio = {'01':2,'02':12/7,'03':16/7,'04':16/9,'05':12/7}[key];
         if (ratio ? photos.length!==1 || photos[0].dataset.photo!==key : photos.length!==0)
           flag('wrong article photo');
         if (!ratio) {

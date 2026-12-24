@@ -107,13 +107,14 @@ python3 skills/ai-wrapped/scripts/export_cards.py \
 
 ## 图片来源与分享
 
-一、二、三、五月的新闻采用完整横幅，四月和六月以品牌标志和标题排版。四张图的来源与许可说明随 [NOTICE.txt](skills/ai-wrapped/assets/news/NOTICE.txt) 存放，也写入离线网页和相应 PNG 的版权元数据。平台转码时可能丢失元数据，公开使用时请另保留署名和许可说明。
+一至五月的新闻采用完整横幅或实拍，六月以品牌标志和标题排版。五张图的来源与许可说明随 [NOTICE.txt](skills/ai-wrapped/assets/news/NOTICE.txt) 存放，也写入离线网页和相应 PNG 的版权元数据。平台转码时可能丢失元数据，公开使用时请另保留署名和许可说明。
 
 | 月份 | 画面与来源 | 署名和使用范围 |
 | --- | --- | --- |
 | 一月 | [OpenClaw 深色横幅](https://github.com/openclaw/openclaw/blob/main/docs/assets/openclaw-banner-dark.png) | OpenClaw Foundation，项目采用 MIT 许可 |
 | 二月 | [Codex CLI 终端截图](https://github.com/openai/codex/blob/main/.github/codex-cli-splash.png) | OpenAI，项目采用 Apache-2.0 许可。配图展示后续版本的产品界面 |
 | 三月 | [Hermes Agent 像素横幅](https://github.com/NousResearch/hermes-agent/blob/main/assets/banner.png) | Nous Research，项目采用 MIT 许可，深色底为 `#141414` |
+| 四月 | [NASA Artemis II Earthset on the Far Side (`art002e021219`)](https://images.nasa.gov/details/art002e021219) | NASA Public Domain（美国联邦政府公共领域免版权），2026 年 4 月 6 日猎户座月球背面实拍 |
 | 五月 | [SpaceX Starship ignition during IFT-5](https://commons.wikimedia.org/wiki/File:SpaceX_Starship_ignition_during_IFT-5.jpg) | Steve Jurvetson，[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)。第 5 飞资料图经裁切缩放，正文讲述第 12 飞 |
 
 八月动画的鲸鱼娘原设为**上善无形**，女仆鲸鱼娘二创为 **ZipZipPipe**（[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，署名、非商业、相同方式共享）。四帧奔跑精灵来自非官方[蓝色大肥鱼档案馆](https://fisharchive.cc/)与 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)。上游将代码与运行时图片的权限分开。当前精灵用于本地演示，公开分发前须单独确认图片授权。可用 `--no-mascot` 生成不含该素材的横推版。详见[角色署名](skills/ai-wrapped/assets/art/whale-NOTICE.txt)与[月报资料](skills/ai-wrapped/references/chronicle-2026.md)。
