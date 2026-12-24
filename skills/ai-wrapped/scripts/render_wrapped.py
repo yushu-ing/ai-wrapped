@@ -358,7 +358,7 @@ def month_news(metrics: Dict[str, Any], month: int, entry: Dict[str, Any]) -> Di
 MODEL_LABEL = re.compile(
     r"(GPT-(?:4o|Ada|\d+(?:\.\d+)?(?: (?:Astra|Terra|Sol)|-Codex)?)|(?:DeepSeek-)?V4-(?:Pro|Flash)|"
     r"Gemini [34](?:\.\d)?(?: (?:Argon|Neon|Flash|Pro))?|Claude (?:Opus |Sonnet |Haiku )?\d+(?:\.\d+)?|"
-    r"Lean 4|Kimi K2\.6|Grok 4\.5|GPT Image 2|Antigravity 2\.0|"
+    r"ChatGPT Atlas|WorkBuddy|QClaw|Lean 4|Kimi K2\.6|Grok 4\.5|GPT Image 2|Antigravity 2\.0|"
     r"(?:\d{1,2} 月 )?\d{1,2} 日|\d+ 万星|9,000 万美元)"
 )
 
@@ -393,6 +393,20 @@ def jump_active(month: Optional[int], extra: str = "") -> str:
     content = ui(label, f"Jump to {MONTH_NAMES_EN[month-1].title()}")
     return (f'<button type="button" class="jump-active {extra}" data-to="month-{month:02d}">'
             f'{content}<span aria-hidden="true"> →</span></button>')
+
+
+def issue_echo(issue: Dict[str, Any]) -> str:
+    """Short-lived project launch/sunset callback strip across months."""
+    echo = issue.get("echo")
+    if not isinstance(echo, dict):
+        return ""
+    zh, en = echo.get("zh") or {}, echo.get("en") or {}
+    if not (zh.get("text") and en.get("text")):
+        return ""
+    kind = "launch" if echo.get("kind") == "launch" else "sunset"
+    badge = ui(zh.get("badge", ""), en.get("badge", ""))
+    copy = edition_html(press_names(zh["text"]), press_names(en["text"]))
+    return f'<aside class="echo-strip" data-kind="{kind}"><b>{badge}</b><span class="echo-text">{copy}</span></aside>'
 
 
 def issue_card(month: int, year: str, issue: Dict[str, Any]) -> str:
@@ -435,7 +449,7 @@ def issue_card(month: int, year: str, issue: Dict[str, Any]) -> str:
         bodies.append(f'<div class="reader-copy" data-edition="{language}" lang="{tag}">'
                       f'<div class="reader-title"><h2>{esc(article["title"])}</h2>'
                       f'<h3>{press_names(article["deck"])}</h3>{art}</div>{picture}{paragraphs}</div>')
-    return header + f'<div class="reader-body">{meta}{"".join(bodies)}</div>'
+    return header + f'<div class="reader-body">{meta}{"".join(bodies)}{issue_echo(issue)}</div>'
 
 
 def breaking_stage(month: int, issue: Dict[str, Any]) -> str:
@@ -459,6 +473,7 @@ def breaking_stage(month: int, issue: Dict[str, Any]) -> str:
             f'<h3>{ui("本月大事", "In the news")}</h3>'
             f'<button class="issue-toggle" type="button">{ui("阅读全文", "Full story")} ↗</button></header>'
             f'<div class="events">{"".join(stories)}</div>'
+            f'{issue_echo(issue)}'
             f'<div class="beat-cue">{ui("再滑一下，看本月第二条", "Swipe for the next story")} →</div>')
 
 
@@ -1800,6 +1815,9 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             bulletin.append(f'- **{mk} 月科技新闻**　{issue["date"]}　{story["brief"]}')
             if story.get("dispatch"):
                 bulletin.append(f'  - {story["dispatch"]}')
+        if isinstance(issue.get("echo"), dict) and issue["echo"].get("zh", {}).get("text"):
+            ec_zh = issue["echo"]["zh"]
+            bulletin.append(f'- **{ec_zh.get("badge", "前情回响")}**　{ec_zh["text"]}')
         if not m["active"]:
             lines.append(f"### {mk} 月 · {ed.get('headline', '离线充电')}")
             lines.extend(bulletin)
@@ -1853,7 +1871,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.2.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.3.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 

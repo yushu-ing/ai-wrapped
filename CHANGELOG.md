@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.3.0] - 2026-12-24
+
+### 更新内容
+- **新增「短命项目跨月回响」（`echo-strip`）提示条**，在对应月份用前后呼应的方式记录 2026 年迅速起落、上线数月便停运的标志性 AI 产品：
+  - **腾讯 QClaw 完整三幕回响**：**03 月**埋下伏笔（`03.10 顺风上线` · 腾讯趁龙虾热推出微信本地助手 QClaw）→ **09 月**前情回响（`09.24 前情回响 · 03 月` · 刚满半年官宣停运、停注并迁移 WorkBuddy）→ **12 月**终局落地（`12.24 正式停服 · 呼应 03 月` · 前面 3 月上线的腾讯 QClaw 今日停止运营，全程仅活 9 个月）。
+  - **同步收录另外两起 2026 高反差停服切片**：**04 月** `04.26 突然关停`（OpenAI 因算力成本下线 Sora 网页与 App）与 **08 月** `08.09 短命谢幕`（ChatGPT Atlas 独立浏览器正式停服，上线不足 10 个月）。
+
+### 修改内容
+- `skills/ai-wrapped/assets/chronicle-2026.json`：为 03 / 04 / 08 / 09 / 12 月新增结构化双语 `echo` 字段（`kind: launch | sunset`，含 `badge` 与 `text`），并同步校准当期日期范围。
+- `skills/ai-wrapped/scripts/render_wrapped.py`：新增 `issue_echo()`，统一渲染至无记录月阅读页、有记录月两段式新闻页（第 2 拍现身）、阅读全文页与 `wrapped-summary.md`；将 `QClaw`、`WorkBuddy`、`ChatGPT Atlas` 加入 `MODEL_LABEL` 防断行，版本号升至 `6.3.0`。
+- `skills/ai-wrapped/assets/report.css`：新增浅色阅读页（钴蓝上线标 / 绒红停服标）与深色新闻舞台（磨砂玻璃胶囊条）样式，并在 `.news-stage:has(.echo-strip) .events` 解除 `min-height: 0` 压缩以防止手机高竖屏碰撞。
+- `skills/ai-wrapped/references/chronicle-2026.md`、`README.md`、`plugin.json` 与 `tests/test_ai_wrapped.py`：补齐核对口径与单测 `test_short_lived_project_callbacks_across_months`。
+
+### 原因与踩坑
+- 首次接入 `.echo-strip` 后，Chrome 布局检验在 `320×850`–`430×932` 竖屏捕获 `news-09` 的 `SPAN.ui` 与 `MARK.hl` 碰撞：根因是 `.events` 的 `min-height: 0` 与 `.event` 的 `flex: 1 0 auto` 导致第二张卡片向下溢出触及 `.echo-strip` 却未触发外层 `scrollHeight` 检测；改为 `.news-stage:has(.echo-strip) .events { min-height: auto; gap: 12px }` 后全部 90/90 导出及双语视口零冲突通过。
+
+### 验证方式
+- `python3 -m unittest -v tests/test_ai_wrapped.py` 45 / 45 全部通过。
+- Chrome Playwright `tests/check_layout.cjs`（5 档分辨率 90/90 静态导出、9 种全景宽度、6 种双语故事视口）与 `tests/check_motion.cjs` 全部通过，零错误零外链，敏感词检出 0 次。
+- 导出并目检 03 / 04 / 08 / 09 / 12 月共 5 张 1080 × 1440 高清回响海报。
+
 ## [6.2.0] - 2026-12-24
 
 ### 更新内容

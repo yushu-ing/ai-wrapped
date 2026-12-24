@@ -731,8 +731,8 @@ class TestV6Story(unittest.TestCase):
         self.assertTrue(set(re.findall(r'data-to="([^"]+)"', doc)) <= cards.keys())
 
     def test_dated_editions_highlight_literal_phrases_in_either_format(self):
-        dates = ("05–30", "05–19", "04–19", "01–24", "13–28", "08–30",
-                 "01–28", "13–16", "03–29", "06–26", "13–23", "11–22")
+        dates = ("05–30", "05–19", "04–20", "01–26", "13–28", "08–30",
+                 "01–28", "09–16", "03–29", "06–26", "13–23", "11–24")
         pairs = {7: ("16–24", ""), 8: ("13–16", ""), 9: ("09", "03–29"),
                  10: ("06", "07–26"), 11: ("18–19", "20–23"), 12: ("21–22", "11–21")}
         for month, day in enumerate(dates, 1):
@@ -1073,6 +1073,34 @@ class TestV6Story(unittest.TestCase):
         # Empty state renders safely without ZeroDivisionError
         empty = TestV3Data.series([])
         self.assertIn("点亮这片字海", rw.word_duel_card(empty))
+
+    def test_short_lived_project_callbacks_across_months(self):
+        # Verify Mar QClaw debut echoes cleanly into Sep notice & Dec shutdown, plus Apr/Aug sunsets
+        data = TestV3Data.series([
+            TestV3Data.msg("2026-08-14T12:00"),
+            TestV3Data.msg("2026-09-10T12:00"),
+            TestV3Data.msg("2026-12-24T12:00"),
+        ])
+        ed = rw.build_default_editorial(data)
+        doc = rw.render_html(data, ed)
+        md = rw.render_markdown(data, ed)
+        cards = self.sections(doc)
+        self.assertIn('class="echo-strip" data-kind="launch"', cards["month-03"])
+        self.assertIn("QClaw", cards["month-03"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', cards["month-04"])
+        self.assertIn("Sora", cards["month-04"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-08"])
+        self.assertIn("ChatGPT Atlas", cards["news-08"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-09"])
+        self.assertIn("WorkBuddy", cards["news-09"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-12"])
+        self.assertIn("停止运营", cards["news-12"])
+        self.assertIn("03.10 顺风上线", md)
+        self.assertIn("12.24 正式停服", md)
+        # Every echo strip carries clean English copy without CJK leakage
+        for mk in ("03", "04", "08", "09", "12"):
+            en_echo = rw.ISSUES[mk]["echo"]["en"]
+            self.assertNotRegex(en_echo["badge"] + en_echo["text"], r"[\u4e00-\u9fff]")
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
         ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "starship-log", "finale"]
