@@ -185,7 +185,7 @@ footer > span { flex: none; font-weight: 600; letter-spacing: .09em }
   background: linear-gradient(155deg,#2430a145 2%,#8a307438 18%,transparent 38%),
               linear-gradient(18deg,transparent 17%,#2868ed42 32%,transparent 52%);
 }
-.dust, .numbers::before, .month::before, .month-echo::before, .words::before, .persona::before {
+.dust, .numbers::before, .word-duel::before, .month::before, .month-echo::before, .words::before, .persona::before {
   background-size: 475px 475px;
 }
 .dust { z-index: 1; opacity: .72; inset: -22px }
@@ -287,7 +287,7 @@ html:has(dialog[open]) { overflow: hidden }
 .flip-toggle { min-height: 42px; color: #f6e7f8; font-size: .93em; align-self: center }
 .flip-toggle .icon { height: 1.15em }
 .numbers { --night:#071a24; --base:#123d4e; --accent:#95ece2 }
-.numbers::before, .month-echo::before, .month::before, .words::before, .persona::before {
+.numbers::before, .word-duel::before, .month-echo::before, .month::before, .words::before, .persona::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .28;
 }
 .numbers h2 { font-size: 2.65em }
@@ -313,6 +313,48 @@ html:has(dialog[open]) { overflow: hidden }
 .digit-cell { position: relative; flex: none; height: 100% }
 .digit-tray .reel { position: absolute; left: 50%; width: 1.1em; margin-left: -.55em; text-align: center; top: 0; white-space: pre; height: 100%; will-change: transform }
 .digit-tray .literal { flex: none }
+.word-duel { --night:#070f28; --base:#16316e; --accent:#8cecff }
+.word-duel h2 { font-size: 2.75em; line-height: 1.12 }
+.word-duel h2 em { color: var(--cream) }
+.word-duel .sub { font-size: .96em; color: #d5e4ffdc }
+.duel-stack { display: flex; flex-direction: column; justify-content: center; gap: 1.1em; flex: 1; min-height: 0 }
+.duel-side { display: flex; flex-direction: column; gap: .2em }
+.duel-head { display: flex; align-items: baseline; justify-content: space-between; gap: .6em; font-size: .96em }
+.duel-head > span { font-weight: 660; letter-spacing: .04em }
+.duel-side.you .duel-head > span { color: var(--cream) }
+.duel-side.ai .duel-head > span { color: var(--accent) }
+.duel-head small { font-size: .92em; color: #d8e5ffcf; white-space: nowrap }
+.duel-side strong {
+  font: 400 4.35em/1.02 var(--display); letter-spacing: -.015em; display: block; white-space: nowrap;
+}
+.duel-side.you strong { color: var(--cream); text-shadow: 0 0 34px #f8d56840 }
+.duel-side.ai strong { font-size: 4.8em; color: #9ff3ff; text-shadow: 0 0 42px #4bd4ff52 }
+.duel-side strong > small { font: 500 .26em/1 sans-serif; margin-left: .35em; color: var(--silver) }
+.duel-beam { display: flex; flex-direction: column; gap: .48em }
+.duel-track {
+  position: relative; display: flex; gap: 4px; height: 16px; border-radius: 999px;
+  overflow: hidden; background: #ffffff14;
+}
+.duel-track i { display: block; height: 100%; transform-origin: left }
+.duel-you { background: linear-gradient(90deg,#f5b942,#ffe99e); box-shadow: 0 0 18px #f8d56878; border-radius: 999px 2px 2px 999px }
+.duel-ai { background: linear-gradient(90deg,#30b7ff,#a8f5ff); box-shadow: 0 0 22px #52d7ff78; border-radius: 2px 999px 999px 2px; transform-origin: right }
+.duel-axis { display: flex; justify-content: space-between; align-items: baseline; font-size: .92em; color: #dce7ffda }
+.duel-axis b { font: 400 1.24em/1 var(--display); margin-left: .22em; color: var(--cream) }
+.duel-axis span:last-child b { color: var(--accent) }
+.duel-scale {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .9em;
+  padding-top: .85em; border-top: 1px solid #ffffff1f;
+}
+.duel-scale > div { display: flex; flex-direction: column; gap: .16em; min-width: 0 }
+.duel-scale b { font: 400 2.55em/1.05 var(--display); color: #fff }
+.duel-scale > div > span { font-size: .98em; font-weight: 600; color: var(--cream) }
+.duel-scale > div:last-child > span { color: var(--accent) }
+.duel-scale small { font-size: .86em; color: #d5e2f7c8; line-height: 1.35 }
+.compact .word-duel h2 { font-size: 2.38em }
+.compact .duel-stack { gap: .72em }
+.compact .duel-side strong { font-size: 3.7em }
+.compact .duel-side.ai strong { font-size: 4.1em }
+.compact .duel-scale b { font-size: 2.18em }
 .apps, .month-echo { --base:#213c94; --night:#0a1130; --accent:#b8ceff }
 .champion { display: grid; grid-template-columns: 49% 1fr; align-items: center; column-gap: 6%; perspective: 1050px }
 .champion .orbit { width: 100% }
@@ -1089,7 +1131,7 @@ html.story-mode, html.export { overflow: hidden }
   .entering .reader-copy p:nth-of-type(n+2) .hl::before { animation-delay: .62s }
   .entering .tower, .entering .filament { animation: openY .94s var(--ease) calc(.18s + var(--i) * 42ms) backwards }
   .entering .light { animation: ignite .57s var(--ease) calc(.23s + var(--i) * 56ms + var(--band) * 31ms) backwards }
-  .entering :is(.bar,.share-line i) { animation: openX .93s cubic-bezier(.2,.69,.19,1.12) calc(.23s + var(--order,0) * 68ms) backwards }
+  .entering :is(.bar,.share-line i,.duel-track i) { animation: openX .93s cubic-bezier(.2,.69,.19,1.12) calc(.23s + var(--order,0) * 68ms) backwards }
   .entering .bar::after { animation: sweep 1.03s ease-out .61s backwards }
   .entering .arc { animation: trace 1.32s var(--ease) calc(.21s + var(--order,0) * 84ms) backwards }
   .entering .segment { animation: ringSegment 1.18s var(--ease) .32s backwards }

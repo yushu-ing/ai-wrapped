@@ -299,6 +299,8 @@ async function verify(browser) {
   }
   assert.equal(await current(),'numbers');
   await p.keyboard.press('ArrowDown');
+  assert.equal(await current(),'word-duel');
+  await p.keyboard.press('ArrowDown');
   await p.keyboard.press('ArrowDown');
   await p.click('.string[data-to="month-10"]');
   assert.equal(await current(),'month-10');
@@ -342,7 +344,7 @@ async function verify(browser) {
   assert.deepEqual(properties.filter(k => !['offset','computedOffset','easing','composite','opacity','transform','strokeDashoffset'].includes(k)),[]);
   await p.waitForFunction(()=>!document.querySelector('.counter .digit-tray'));
   assert.ok(await p.locator('.counter').evaluateAll(els => els.every(c => c.textContent === c.dataset.final)));
-  for (let i=2;i<8;i++) await p.keyboard.press('ArrowRight');
+  for (let i=2;i<9;i++) await p.keyboard.press('ArrowRight');
   assert.equal(await current(),'words');
   await p.waitForFunction(()=>!document.querySelector('.leaving'));
   assert.equal(await p.locator('.slide:visible').count(),1);

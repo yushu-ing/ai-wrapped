@@ -34,7 +34,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "6.0.0"
+SCRIPT_VERSION = "6.1.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -2066,6 +2066,7 @@ def aggregate_year(
     global_user_msgs = 0
     global_asst_msgs = 0
     global_user_chars = 0
+    global_asst_chars = 0
     global_total_chars = 0
     global_tokens_in = 0
     global_tokens_out = 0
@@ -2134,6 +2135,7 @@ def aggregate_year(
             "assistant_messages": 0,
             "total_messages": 0,
             "user_chars": 0,
+            "assistant_chars": 0,
             "total_chars": 0,
             "tokens_in": 0,
             "tokens_out": 0,
@@ -2293,7 +2295,9 @@ def aggregate_year(
                 )
             else:
                 mb["assistant_messages"] += 1
+                mb["assistant_chars"] += m.chars
                 global_asst_msgs += 1
+                global_asst_chars += m.chars
 
         # Track longest marathon session globally, per month, per season & in mixtape catalog
         first_mk = f"{y_msgs[0][0].month:02d}"
@@ -2443,6 +2447,7 @@ def aggregate_year(
                 "assistant_messages": mb["assistant_messages"],
                 "total_messages": mtotal,
                 "user_chars": mb["user_chars"],
+                "assistant_chars": mb["assistant_chars"],
                 "total_chars": mb["total_chars"],
                 "estimated_tokens": m_tokens,
                 "active_days": len(mb["days"]),
@@ -2650,6 +2655,7 @@ def aggregate_year(
             "assistant_messages": global_asst_msgs,
             "total_messages": total_messages,
             "user_chars": global_user_chars,
+            "assistant_chars": global_asst_chars,
             "total_chars": global_total_chars,
             "estimated_tokens": est_tokens,
             "active_days": active_days_count,

@@ -154,12 +154,15 @@ async function wheelsAndDrags(page, discSource) {
   await mouse.move(324,405);
   await mouse.down();
   await mouse.move(165,408,{steps:5});
-  await page.waitForSelector('#apps.peeking');
+  await page.waitForSelector('#word-duel.peeking');
   const pose = await page.locator('.current').evaluate(el=>el.style.transform);
   assert.match(pose,/translate3d\(-/);
   assert.match(pose,/rotateY\(-/);
   await mouse.up();
-  assert.equal(await current(page),'apps');
+  assert.equal(await current(page),'word-duel');
+  await ready(page);
+  await mouse.wheel(0,100);
+  await page.waitForSelector('#apps.current');
   assert.equal(await playing(page,'#apps','crystal_vinyl'),discSource);
   await ready(page);
   await mouse.move(90,330);
@@ -370,7 +373,7 @@ async function verifyMotion(browser) {
       }
     }
   }
-  for (const id of ['cover','numbers','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
+  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
     assert.ok(rolled.get(id)>0,id+' did not roll');
   }
   for (const id of await page.locator('.active-month').evaluateAll(els=>els.map(b=>b.dataset.to))) {
@@ -579,6 +582,7 @@ async function verifyKinetics(browser) {
   await page.click('#story');
   const checks = {
     numbers: {'.arc':'trace'},
+    'word-duel': {'.duel-you':'openX','.duel-ai':'openX'},
     apps: {'.arc':'trace','.share-line i':'openX'},
     'month-echo': {'.light':'ignite','.filament':'openY','.peak .pulse':'breathe'},
     clock: {'.rhythm .trace':'trace','.comet':'comet','.beacon':'sonar','.tower':'openY'},

@@ -937,6 +937,103 @@ def numbers_card(metrics: Dict[str, Any]) -> str:
             + f'<div class="figures">{"".join(rows)}</div>' + note(ui("字里行间", "In words"), summary))
 
 
+def char_split(totals: Dict[str, Any]) -> tuple[int, int, int]:
+    """Return (user_chars, assistant_chars, total_chars) for both v6 and older raw-metrics."""
+    user = max(0, int(totals.get("user_chars") or 0))
+    raw_asst = totals.get("assistant_chars")
+    asst = max(0, int(raw_asst)) if raw_asst is not None else max(0, int(totals.get("total_chars") or 0) - user)
+    return user, asst, user + asst
+
+
+def word_duel_card(metrics: Dict[str, Any]) -> str:
+    t = metrics["totals"]
+    user_chars, asst_chars, total = char_split(t)
+    if not total:
+        return (headline(ui("你和 AI 写下的字", "Words you traded"))
+                + quiet_scene(4, ui("等第一段长对话，点亮这片字海。", "Your first long chat will light up this scale.")))
+
+    user_share = user_chars / total
+    asst_share = asst_chars / total
+    ratio = (asst_chars / user_chars) if user_chars else 0.0
+
+    if user_chars and asst_chars:
+        ratio_txt = f"{ratio:.1f}"
+        title = edition_html(
+            f'你发 <em>1</em> 字，AI 回 <em>{count(ratio_txt)}</em> 字',
+            f'<em>1</em> char in, <em>{count(ratio_txt)}</em> back',
+        )
+        sub = ui("屏幕两端的字数回响", "How many words came back for every one you wrote")
+    elif user_chars:
+        title = ui("全是你的独白", "All in your own words")
+        sub = ui("本机仅记录到你的提问正文", "Only your own prompts were captured locally")
+    else:
+        title = ui("满屏都是 AI 的回音", "A wall of AI replies")
+        sub = ui("本机记录到的 AI 回复字数", "Characters returned by your AI tools")
+
+    u_pct, a_pct = f"{user_share:.1%}", f"{asst_share:.1%}"
+    u_msgs, a_msgs = int(t.get("user_messages") or 0), int(t.get("assistant_messages") or 0)
+    u_meta = edition_html(
+        f'{count(u_msgs)} 次提问 · 占 {count(u_pct)}',
+        f'{count(u_msgs)} prompts · {count(u_pct)}',
+    )
+    a_meta = edition_html(
+        f'{count(a_msgs)} 条回答 · 占 {count(a_pct)}',
+        f'{count(a_msgs)} replies · {count(a_pct)}',
+    )
+
+    if total >= 880_000:
+        books = f"{total / 880_000:.1f}"
+        u_books, a_books = f"{user_chars / 880_000:.1f}", f"{asst_chars / 880_000:.1f}"
+        lit_val = count(books)
+        lit_unit = ui("套《三体》全集", "Three-Body trilogies")
+        lit_sub = edition_html(f"你写 {u_books} 套 · AI 回 {a_books} 套", f"{u_books} by you · {a_books} by AI")
+    elif total >= 100_000:
+        books = f"{total / 100_000:.1f}"
+        lit_val = count(books)
+        lit_unit = ui("部长篇小说", "full-length novels")
+        lit_sub = edition_html("按每部 10 万字折算", "At 100k chars per novel")
+    else:
+        essays = max(1, round(total / 2_000))
+        lit_val = count(essays)
+        lit_unit = ui("篇深度长文", "long essays")
+        lit_sub = edition_html("按每篇 2,000 字折算", "At 2,000 chars per essay")
+
+    pages = max(1, round(total / 1_000))
+    total_sub = edition_html(f"合写 {fmt_chars_cn(total)}", f"{compact_english(total)} chars total")
+
+    beam = (
+        '<div class="duel-beam rise" role="img" '
+        f'aria-label="你输出 {u_pct}，AI 回复 {a_pct}" '
+        f'data-en-label="You wrote {u_pct}, AI replied {a_pct}">'
+        '<div class="duel-track">'
+        f'<i class="duel-you" style="flex:{max(user_chars, 0)}"></i>'
+        f'<i class="duel-ai" style="flex:{max(asst_chars, 0)}"></i>'
+        '</div>'
+        f'<div class="duel-axis"><span>{ui("你输出", "You")} <b>{count(u_pct)}</b></span>'
+        f'<span>{ui("AI 回复", "AI")} <b>{count(a_pct)}</b></span></div>'
+        '</div>'
+    )
+
+    return (
+        headline(title, sub)
+        + '<div class="duel-stack">'
+        + '<div class="duel-side you rise">'
+        + f'<div class="duel-head"><span>{ui("你敲下了", "You wrote")}</span><small>{u_meta}</small></div>'
+        + f'<strong>{count(user_chars)}<small data-edition="zh">字</small></strong>'
+        + '</div>'
+        + beam
+        + '<div class="duel-side ai rise">'
+        + f'<div class="duel-head"><span>{ui("AI 回复了", "AI replied")}</span><small>{a_meta}</small></div>'
+        + f'<strong>{count(asst_chars)}<small data-edition="zh">字</small></strong>'
+        + '</div>'
+        + '</div>'
+        + '<div class="duel-scale rise">'
+        + f'<div><b>{lit_val}</b><span>{lit_unit}</span><small>{lit_sub}</small></div>'
+        + f'<div><b>{count(pages)}</b><span>{ui("页 A4 纸", "A4 pages")}</span><small>{total_sub}</small></div>'
+        + '</div>'
+    )
+
+
 def apps_card(metrics: Dict[str, Any], ed: Dict[str, Any], include_video: bool = True) -> str:
     apps = metrics["top_apps"][:5]
     result = headline(ui("聊得最多的搭档", "Your top AI tools"))
@@ -1366,7 +1463,7 @@ def embedded_art(markup: str = "") -> str:
         ".launch-film::before": "art/starship_catch.jpg",
         ".landscape": "almanac.webp",
         ".side-a .print": "dawn.webp",
-        ".dust,.numbers::before,.month::before,.reader-page::before,.month-echo::before,.clock::before,.words::before,.persona::before": "stars.webp",
+        ".dust,.numbers::before,.word-duel::before,.month::before,.reader-page::before,.month-echo::before,.clock::before,.words::before,.persona::before": "stars.webp",
     }
     if 'id="crowns"' in markup:
         paths[".crowns .cinematic::before"] = "art/crown_monolith.jpg"
@@ -1447,7 +1544,7 @@ def transition_for(key: str, include_mascot: bool = True) -> str:
         return "iris-bloom"
     if key in {"opening", "seasons", "persona", "crowns", "month-03", "month-06", "month-09", "month-11"}:
         return "deck-3d"
-    if key in {"month-echo", "clock", "words", "month-02", "month-04", "month-07", "month-10", "mixtape"}:
+    if key in {"word-duel", "month-echo", "clock", "words", "month-02", "month-04", "month-07", "month-10", "mixtape"}:
         return "push-left"
     return "push-up"
 
@@ -1467,6 +1564,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     page("cover", "珍藏版", cover(metrics, editorial, first_active))
     page("opening", "第一次相遇", opening_card(metrics))
     page("numbers", "年度总览", numbers_card(metrics))
+    page("word-duel", "字海回响", word_duel_card(metrics))
     page("apps", "搭档榜", apps_card(metrics, editorial, has_loops))
     page("month-echo", "月份里的回响", echo_card(metrics))
     page("seasons", "春夏秋冬", seasons_card(metrics, editorial))
@@ -1503,7 +1601,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         page("ada-stinger", "尾声", ada_stinger())
 
     en_titles = {
-        "cover": "Cover", "opening": "First meeting", "numbers": "By the numbers", "apps": "Top tools",
+        "cover": "Cover", "opening": "First meeting", "numbers": "By the numbers",
+        "word-duel": "Words traded", "apps": "Top tools",
         "month-echo": "Monthly highlights", "seasons": "Four seasons", "clock": "After dark",
         "heatmap": "Calendar", "words": "Favorite phrase", "starship": "Starship",
         "starship-log": "Flight log", "mixtape": "Longest chats", "persona": "Personality",
@@ -1640,6 +1739,8 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     opening = metrics.get("opening_chat") or {}
     hidden = metrics.get("hidden_companion") or {}
 
+    u_chars, a_chars, tot_chars = char_split(t)
+    ratio_str = f" · {a_chars / u_chars:.1f}× 回应" if u_chars and a_chars else ""
     lines = [
         f"# {metrics['year'] if metrics.get('target_year_int') else '历年'} AI 报告 · @{metrics['user_name']}",
         "",
@@ -1651,7 +1752,7 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         "| :--- | :--- |",
         f"| 对话总数 | **{t['sessions']:,}** 段 |",
         f"| 消息总数 | **{t['total_messages']:,}** 条（提问 {t['user_messages']:,} 次） |",
-        f"| 累计字数 | **{fmt_chars_cn(t['total_chars'])}**（本人敲下 {fmt_chars_cn(t['user_chars'])}） |",
+        f"| 累计字数 | **{fmt_chars_cn(tot_chars)}**（你输出 {fmt_chars_cn(u_chars)} · AI 回复 {fmt_chars_cn(a_chars)}{ratio_str}） |",
         f"| 活跃天数 / 月份 | **{t['active_days']} 天** / **{t['active_months']} 个月** |",
         f"| 最长连续打卡 | **{metrics['streak']['days']} 天**（{metrics['streak']['start']} → {metrics['streak']['end']}） |",
         f"| 全年峰值月份 | **{peak_m_cn}**（{metrics['peak_month']['messages']:,} 条消息） |",
@@ -1746,7 +1847,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.0.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.1.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 

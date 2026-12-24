@@ -235,7 +235,7 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 29 + metrics["totals"]["active_months"])
+        self.assertEqual(len(index.ids), 30 + metrics["totals"]["active_months"])
         self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
         self.assertEqual(index.ids[-8:], ["starship", "starship-log", "mixtape", "persona", "models",
                                          "crowns", "finale", "ada-stinger"])
@@ -760,7 +760,7 @@ class TestV6Story(unittest.TestCase):
         self.assertNotIn('class="slide reader-page quiet"', active)
         self.assertEqual(active.count('class="slide reader-page"'), 6)
         # No model tags in this fixture. Twelve active months each have an independent news page.
-        self.assertEqual(len(self.sections(active)), 40)
+        self.assertEqual(len(self.sections(active)), 41)
         self.assertNotIn('id="edition-news-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
@@ -1034,8 +1034,36 @@ class TestV6Story(unittest.TestCase):
         ed = rw.build_default_editorial(data)
         cards = self.sections(rw.render_html(data, ed))
         self.assertIn('data-final="300.2万"', cards["month-12"])
-        for key in ("cover", "numbers", "apps", "clock", "heatmap", "month-12", "mixtape", "finale"):
+        for key in ("cover", "numbers", "word-duel", "apps", "clock", "heatmap", "month-12", "mixtape", "finale"):
             self.assertIn('class="counter"', cards[key], key)
+
+    def test_word_duel_card_counts_ratios_and_scales(self):
+        # Verify explicit assistant_chars, legacy fallback (total - user), ratio, and book scaling
+        data = TestV3Data.series([
+            TestV3Data.msg("2026-07-01T12:00", "user", "a" * 100),
+            TestV3Data.msg("2026-07-01T12:01", "assistant", "b" * 340),
+        ])
+        self.assertEqual(data["totals"]["user_chars"], 100)
+        self.assertEqual(data["totals"]["assistant_chars"], 340)
+        self.assertEqual(data["months"][6]["assistant_chars"], 340)
+        card = rw.word_duel_card(data)
+        self.assertIn('data-final="3.4"', card)
+        self.assertIn('data-final="100"', card)
+        self.assertIn('data-final="340"', card)
+        self.assertIn("篇深度长文", card)
+        # Legacy raw-metrics.json without assistant_chars falls back cleanly to total - user
+        data["totals"].pop("assistant_chars")
+        data["totals"]["user_chars"] = 1_558_464
+        data["totals"]["total_chars"] = 6_877_893
+        big = rw.word_duel_card(data)
+        self.assertIn('data-final="1,558,464"', big)
+        self.assertIn('data-final="5,319,429"', big)
+        self.assertIn('data-final="7.8"', big)
+        self.assertIn("套《三体》全集", big)
+        self.assertIn("531.9万字", rw.render_markdown(data, rw.build_default_editorial(data)))
+        # Empty state renders safely without ZeroDivisionError
+        empty = TestV3Data.series([])
+        self.assertIn("点亮这片字海", rw.word_duel_card(empty))
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
         ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "starship-log", "finale"]

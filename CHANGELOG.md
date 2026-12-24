@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.1.0] - 2026-12-24
+
+### 更新内容
+- 新增独立章节 **「字海回响」（`word-duel`）**，位于年度总览之后：超大得意黑滚轮数字正面对比**你输出的字数**与**AI 回复的字数**、自动计算回复放大倍数（如 `你发 1 字，AI 回 3.4 字`）、展示金蓝双色 GPU 发光能量对比条，并按总量自动换算为《三体》全集 / 长篇小说 / 深度长文与 A4 纸页数现实尺度。
+
+### 修改内容
+- `collect_chats.py`：在 `totals` 与各自然月统计中新增一等字段 `assistant_chars`，完整记录 AI 回复字符数；`SCRIPT_VERSION` 升至 `6.1.0`。
+- `render_wrapped.py`：新增 `char_split()`（兼容不含 `assistant_chars` 的历史快照，自动回退 `total_chars - user_chars`）与 `word_duel_card()`，接入 `push-left` 水平左推转场与 `wrapped-summary.md` 字数对决汇总行。
+- `report.css`：新增 `.word-duel` 网易云午夜钴蓝主题、超大香槟金/冰川蓝滚轮数字、`@keyframes openX` 纯 GPU 双色能量条与移动端紧凑自适应样式。
+- `export_cards.py`、`plugin.json`、`README.md`：将 `word-duel` 加入默认核心分享卡 `DEFAULT_CARDS`，版本升至 `6.1.0`。
+- `tests/test_ai_wrapped.py`、`tests/check_layout.cjs`、`tests/check_motion.cjs`：新增 `test_word_duel_card_counts_ratios_and_scales` 单测并将 `word-duel` 纳入全部视口排版、133 处滚轮数字与双色能量条动效校验。
+
+### 原因与踩坑
+- 历史 `raw-metrics.json` 仅记录 `user_chars` 与 `total_chars`；因为采集器每条消息均严格归类为 `user` 或 `assistant`，新增 `assistant_chars` 字段的同时通过 `total_chars - user_chars` 兼容旧快照，无需重新采集即可直接生成震撼字数对决页。
+
+### 验证方式
+- `python3 -m unittest -v tests/test_ai_wrapped.py` 全部 44 项单测通过（含零数据安全态、旧快照回退及三档文学尺度换算）。
+- Chrome Playwright `tests/check_layout.cjs` 全量 90/90 导出组合、9 种全景宽度、6 种双语故事视口与交互流程零重叠零裁切通过。
+- Chrome Playwright `tests/check_motion.cjs` 全部通过（23 页 133 处数字滚轮、7 种转场、双色能量条 `openX` 动效、7 段影片、零脚本错误、零外链请求）。
+- 重新生成 36 页离线年报并导出目检中英文 `04-word-duel.png`。
+
 ## [6.0.0] - 2026-12-23
 
 ### 更新内容
