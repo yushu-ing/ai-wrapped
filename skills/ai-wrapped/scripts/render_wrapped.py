@@ -550,6 +550,13 @@ def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
     year = calendar_year(metrics)
     daily = calendar_counts(metrics)
     mx = max(daily.values(), default=1) or 1
+    nonzero = sorted(v for v in daily.values() if v > 0)
+    if len(nonzero) >= 8:
+        q1 = nonzero[int(len(nonzero) * 0.25)]
+        q2 = nonzero[int(len(nonzero) * 0.60)]
+        q3 = nonzero[int(len(nonzero) * 0.88)]
+    else:
+        q1 = q2 = q3 = 0
     cells, labels = [], []
     step, cell, gap_y = 17, 14, 166
     halves = (
@@ -570,9 +577,15 @@ def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
                 labels.append(
                     f'<text x="{x+7}" y="{y0+18}" data-en="{MONTH_NAMES_SHORT[date.month-1]}">{date.month}月</text>')
             value = daily.get(date.strftime("%m-%d"), 0)
-            tone = math.sqrt(value / mx)
-            fill = ("#ffffff1c" if not value else "#366f83" if tone < .19 else "#4bafbb"
-                    if tone < .44 else "#83e5d8" if tone < .72 else "#ffe195")
+            if not value:
+                fill = "#ffffff1c"
+            elif q3 > q1:
+                fill = ("#366f83" if value <= q1 else "#4bafbb" if value <= q2
+                        else "#83e5d8" if value <= q3 else "#ffe195")
+            else:
+                tone = math.sqrt(value / mx)
+                fill = ("#366f83" if tone < .19 else "#4bafbb"
+                        if tone < .44 else "#83e5d8" if tone < .72 else "#ffe195")
             when = date.isoformat() if metrics.get("target_year_int") else date.strftime("%m-%d")
             wave = (band_idx * 27 + week) * 14 + row * 24
             cells.append(f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="3.5" fill="{fill}" '

@@ -2,6 +2,24 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.5.1] - 2026-12-24
+
+### 更新内容
+- **热力图色阶升级为抗极值分位数算法**：当全年活跃天数 ≥ 8 天时，按非零活跃日 `P25 / P60 / P88` 分位数映射四档色阶，避免单月爆肝峰值（如 12 月冲刺）把其余月份压成一片平色。
+- **新增海外系统时区偏移预警（`timezone_warning`）**：当未显式传入 `--tz` 且系统时区相对 `UTC+8` 偏移 ≥ 6 小时（例如中文用户电脑因外区账号设为美西 `PST`）、同时中文提示词与本地夜间占比反常偏高时，在 `raw-metrics.json` 写出明确预警提示改用 `--tz Asia/Shanghai`，并写入 `SKILL.md` 规范。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`：`render_heatmap_svg()` 改用活跃日分位数四档色阶（样本不足 8 天平滑回退 `sqrt(value / max)`）。
+- `skills/ai-wrapped/scripts/collect_chats.py` & `skills/ai-wrapped/SKILL.md`：增加 `timezone_warning` 检测与中文用户海外时区提示。
+- `tests/test_ai_wrapped.py`：新增 20× 极值脉冲下热力图仍呈现完整四档色阶的回归断言。
+
+### 原因与踩坑
+- 实测用户 Mac mini 系统时区为 `PST (UTC-8)`，与北京时间相差 16 小时，导致 7–11 月北京时间周一上午对话全部落入热力图「周日」行（而真实周六 2 天、周日 0 天），同时把 3% 夜间活跃的白昼主力（`DBPM`）误判为 51% 夜间活跃的夜猫子（`NBPM`）；改用 `--tz Asia/Shanghai` 并叠加分位数色阶后，热力图周末留白、昼夜节律与色阶层次全部恢复真实。
+
+### 验证方式
+- 本机单元测试：`python3 -m unittest -q tests/test_ai_wrapped.py` 55 / 55 通过。
+- Windows RTX 4090：`check_layout.cjs` 全视口验证通过，导出并目检 `heatmap`、`clock`、`persona` 等 1080 × 1440 高清卡片。
+
 ## [6.5.0] - 2026-12-24
 
 ### 更新内容

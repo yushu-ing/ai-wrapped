@@ -3918,6 +3918,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.as_of:
         metrics["as_of"] = dt.datetime.fromtimestamp(cutoff, tz=tz).isoformat()
+
+    # Detect overseas OS timezone mismatch (e.g. Chinese user on a Mac set to US PST/PDT)
+    if not args.tz and metrics["totals"]["total_messages"] >= 20:
+        off = dt.datetime.now(tz=tz).utcoffset()
+        off_hours = (off.total_seconds() / 3600.0) if off is not None else 0.0
+        hourly = metrics["clock"]["hourly"]
+        tot_h = sum(hourly) or 1
+        night_ratio = (sum(hourly[22:24]) + sum(hourly[0:5])) / tot_h
+        sample_txt = " ".join(
+            [str(k.get("word") or "") for k in metrics.get("top_keywords", [])[:8]]
+            + [str(c.get("phrase") or "") for c in metrics.get("top_catchphrases", [])[:6]]
+        )
+        cjk_hits = len(re.findall(r"[\u4e00-\u9fff]", sample_txt))
+        if abs(off_hours - 8.0) >= 6.0 and cjk_hits >= 4 and night_ratio >= 0.35:
+            metrics["timezone_warning"] = (
+                f"Detected OS timezone {metrics['timezone']} (UTC{off_hours:+.0f}), while prompts are predominantly "
+                f"Chinese and {round(night_ratio * 100)}% fall in local 22:00–05:00. If your system timezone is set "
+                f"to an overseas region, re-run with --tz Asia/Shanghai to align weekdays and hours."
+            )
     out_dir = pathlib.Path(args.out).expanduser() if args.out else pathlib.Path(f"./ai-wrapped-{metrics['year']}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
