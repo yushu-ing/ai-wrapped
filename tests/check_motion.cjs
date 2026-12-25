@@ -342,6 +342,18 @@ async function verifyMotion(browser) {
   const labels = new Set();
   for (const id of ids) {
     if (id!==ids[0]) await next(page,id);
+    if (id==='share-card') {
+      assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'sealed');
+      assert.equal(await page.locator('#share-card .digit-tray').count(),0);
+      await page.click('#share-card .pack-tear-trigger');
+      await page.waitForFunction(()=>{
+        const v = document.querySelector('#share-card video.pack-video');
+        return !!v && !!v.src && !v.paused;
+      });
+      tested.add('card_pack_open');
+      surfaces.add('#share-card:card_pack_open');
+      await page.waitForFunction(()=>document.querySelector('#share-card')?.dataset.pack==='opened',{timeout:6000});
+    }
     const stats = await reelLabels(page);
     if (stats.length) rolled.set(id,stats.length);
     for (const {label,answer,digits,rolling,animations} of stats) {
@@ -351,6 +363,7 @@ async function verifyMotion(browser) {
       assert.equal(animations,rolling,id+' compositor animations');
       labels.add(label);
     }
+    if (id==='share-card') await page.waitForFunction(()=>!document.querySelector('#share-card.unsealing'));
     if (/^news-/.test(id)) await next(page,id);
     if (id==='starship-log') await playing(page,'#starship-log','starship_orbit_3d');
     if (id==='crowns') await playing(page,'#crowns','crown_monolith');
@@ -373,7 +386,7 @@ async function verifyMotion(browser) {
       }
     }
   }
-  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
+  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale','share-card']) {
     assert.ok(rolled.get(id)>0,id+' did not roll');
   }
   for (const id of await page.locator('.active-month').evaluateAll(els=>els.map(b=>b.dataset.to))) {
@@ -384,16 +397,23 @@ async function verifyMotion(browser) {
   assert.equal(await current(page),'ada-stinger');
   assert.equal(await page.locator('#next').isDisabled(),true);
   assert.ok(await page.locator('video').evaluateAll(nodes=>nodes.every(v=>v.paused)));
-  assert.equal(tested.size,7);
-  assert.equal(surfaces.size,9);
-  assert.equal(await page.locator('video').count(),9);
+  assert.equal(tested.size,8);
+  assert.equal(surfaces.size,10);
+  assert.equal(await page.locator('video').count(),10);
   assert.equal(await page.locator('dialog video[src]').count(),0); // This pass skipped the intro.
   await ready(page);
   await page.keyboard.press('ArrowLeft');
+  assert.equal(await current(page),'share-card');
+  assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'opened');
   assert.ok((await reelLabels(page)).every(s=>s.rolling>0),'re-entry did not roll');
   await page.waitForFunction(()=>!document.querySelector('.digit-tray'));
   assert.ok(await page.locator('.counter').evaluateAll(nodes=>nodes.every(c=>c.textContent===c.dataset.final)));
-  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All seven movies, themes and re-entry passed.');
+  await page.click('#share-card .repack-btn');
+  assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'sealed');
+  await page.click('#share-card .pack-tear-trigger');
+  await page.waitForFunction(()=>document.querySelector('#share-card')?.dataset.pack==='opened',{timeout:6000});
+  await page.waitForFunction(()=>!document.querySelector('#share-card.unsealing'));
+  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All eight movies, pack tear, themes and re-entry passed.');
 
   await page.keyboard.press('ArrowLeft');
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -699,6 +719,7 @@ async function verifyKinetics(browser) {
   await ready(page);
   const cancelled = await page.evaluate(()=>{
     const $ = selector=>document.querySelector(selector);
+    $('#previous').click();
     $('#previous').click();
     $('#previous').click();
     const start = [$('.current').id,$('#transition-stage').dataset.effect];

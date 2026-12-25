@@ -2,6 +2,28 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.7.0] - 2026-12-25
+
+### 更新内容
+- **新增倒数第二页「年度个人珍藏卡（`#share-card`）」× RTX 4090 Blender Cycles 物理撕包开箱动效**：
+  - **100bcards 风格星盘开包舞台 × 4090 Blender 3D 金属卡包**：使用 Windows RTX 4090 主机 Blender 4.3.2 Cycles OptiX 渲染透明底拉丝蓝金金属卡包（`card_pack_sealed.webp`，71 KB）、深邃绒蓝星海背景（`card_pack_bg.jpg`，22 KB）以及 60fps 物理撕口开包动画（`card_pack_open.mp4`，415 KB，含熔金激光撕口、银色内箔卷剥、实体卡面自袋口滑出与星尘辉光）。故事模式进入倒数第二页时，金属卡包在缓慢旋转的金色刻度星盘、双星轨与悬浮阴影中轻轻 3D 摇曳；向右滑动封口线（熔金撕口光效实时随手指延展）或轻触即可触发 60fps 撕包动画并丝滑过渡为 SSR 珍藏卡，随时可点「重拆卡包」重温；逐月全景、减少动态效果与静态 PNG 导出默认呈现已开封卡面。
+  - **网易云 × Spotify 风格 SSR 个人分享卡**：汇聚年度档案编号、`SSR` + 四字母人格徽标（如 `DBPM · 白昼多模超级造物主`）与人格标签行、巨幅人机字海（`576.0万字 · 1:10.2 · 6.5 套《三体》`）与全年对话（`15,646 条 · 122 天 · 连肝 19 天`）双柱核心数据及金蓝人机能量条、真实品牌 Logo 2×2 年度四冠（年度智能体、年度 AI 模型、年度口头禅、年度常用词）、动态金属成就印记（含真实 Claude Logo 的「Claude 封号动态勋章」三档：`0` 稳如老狗 / `1–2` 高危幸存者 / `≥3` 越封越勇，叠加年度爆肝日与后台 AI 委派/凌晨追问成就）以及指针交互 3D 虹彩反光与缓慢旋转 SSR 圣光。
+  - **离线得意黑字库补齐**：用 `tools/subset_display.py` 基于 `SmileySans-Oblique.ttf` 补齐新增显示字形（含 `巅` 等，共 3,412 字，0 缺字）。
+
+### 修改内容
+- `skills/ai-wrapped/assets/art/card_pack_sealed.webp`、`assets/art/card_pack_bg.jpg`、`assets/cinema3d/card_pack_open.mp4`：RTX 4090 Blender Cycles 4.3.2 渲染的透明卡包、背景图与 60fps 撕包视频。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`：新增 `share_card()`、`pack_overlay()`、`pack_dial_svg()`、`PACK_VIDEO` 单份离线嵌入、手势撕口与 3D 指针反光逻辑，并将 `share-card` 加入 `DEFAULT_CARDS` 倒数第二位（`finale` 之后、`ada-stinger` 之前）。
+- `skills/ai-wrapped/assets/fonts/wrapped-display.woff2`：补全全部新增显示字符子集。
+- `tests/test_ai_wrapped.py`、`tests/check_motion.cjs`、`plugin.json`、`collect_chats.py`、`README.md`、`SKILL.md`、`references/spotify-design-spec.md`：新增 `TestV67CollectorShareCard` 回归测试（总计 63 项）、Playwright 实时拆包与重拆验证，全量文档与版本号升级至 `6.7.0`。
+
+### 原因与踩坑
+- 初版 Blender 渲染在金属箔上使用了波纹程序纹理且点光源开启了 glossy 反射，导致卡包出现斑马纹与浮空白色圆斑；改用垂直拉丝糙度、平滑 B-Spline 渐变、关闭点光源 `visible_glossy` 并将卡包静止图改为 `film_transparent=True` 透明 WebP 后，卡包能无缝悬浮在金色星盘环中且无边缘接缝。
+- 初版将 `520px` 宽的 `.ssr-rays` 放在 `.content` 内导致布局自检报水平溢出，且长模型名 `gemini-4-neon-xhigh` 在 9:16 竖屏下触发 `nowrap` 宽检；将 `.ssr-rays` 移至外层 `<section>`、允许 `.cc-val` 平衡折行并调整 `“` 徽章光学居中后，5 档导出与 30 组双语视口全部零缺陷通过。
+
+### 验证方式
+- 本机单元测试：`python3 -m unittest -v tests/test_ai_wrapped.py` **63 / 63 全部通过**，`node --check skills/ai-wrapped/assets/report.js` 与 `wrapped-display.woff2` 字形覆检（0 缺字）通过。
+- Windows RTX 4090 全量浏览器与视觉回归：`check_layout.cjs`（5 档分辨率 92/92 静态导出、18 组双语全景、12 组双语故事视口 0 缺陷）、`check_motion.cjs`（137 处数字滚轮、8 段实拍/3D 影片含 `card_pack_open.mp4` 拆包与重拆卡包、7 种方向转场、WebGL2/WebGL1/无 GPU 降级、零报错零外链）全部通过，并目检 1080×1440 中英文 `share-card` 导出图与悬浮卡包舞台截图。
+
 ## [6.6.0] - 2026-12-25
 
 ### 更新内容

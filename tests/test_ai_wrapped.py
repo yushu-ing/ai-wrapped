@@ -230,16 +230,16 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertEqual(html_doc.count('class="tower"'), 12)
         self.assertEqual(html_doc.count('class="disc"'), 4)
         self.assertEqual(html_doc.count('class="trait rise"'), 4)
-        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 7 + len(rw.NEWS_PHOTOS))
+        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 8 + len(rw.NEWS_PHOTOS))
         self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
         self.assertFalse("setInterval(" in html_doc or "https://fonts." in html_doc)
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 30 + metrics["totals"]["active_months"])
+        self.assertEqual(len(index.ids), 31 + metrics["totals"]["active_months"])
         self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
-        self.assertEqual(index.ids[-8:], ["starship", "starship-log", "mixtape", "persona", "models",
-                                         "crowns", "finale", "ada-stinger"])
+        self.assertEqual(index.ids[-9:], ["starship", "starship-log", "mixtape", "persona", "models",
+                                          "crowns", "finale", "share-card", "ada-stinger"])
         self.assertIn("story-mode", html_doc)
         self.assertEqual(len(ec.select_cards("news", index.ids)), 5)
         for month in metrics["months"]:
@@ -433,7 +433,7 @@ class TestV3Export(unittest.TestCase):
         loops_tag = rw.embedded_cinema_loops(True)
         self.assertIn('id="cinema-3d"', loops_tag)
         payload = json.loads(re.search(r">(\{.*\})<", loops_tag).group(1))
-        self.assertEqual(set(payload.keys()), set(rw.CINEMA_LOOPS))
+        self.assertEqual(set(payload.keys()), set(rw.CINEMA_LOOPS) | {rw.PACK_VIDEO})
         self.assertEqual(rw.embedded_cinema_loops(False), "")
         data = TestV3Data.series([TestV3Data.msg("2026-10-12T23:30", text="做一个网易云风格年度报告")])
         ed = rw.build_default_editorial(data)
@@ -441,13 +441,15 @@ class TestV3Export(unittest.TestCase):
         doc_without = rw.render_html(data, ed, include_video=False)
         self.assertIn('id="cinema-3d"', doc_with)
         self.assertEqual(doc_with.count('<video class="cinema-bg"'), 9)
-        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 9)
+        self.assertEqual(doc_with.count('<video class="pack-video"'), 1)
+        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 10)
         self.assertEqual(doc_with.count('data-loop="hero_horizon"'), 2)
         self.assertEqual(doc_with.count('data-loop="crystal_vinyl"'), 2)
         self.assertIn('data-loop="crystal_vinyl"', doc_with.split('</dialog>')[0])
-        self.assertEqual(len(payload), 7)
+        self.assertEqual(len(payload), 8)
         for key, encoded in payload.items():
-            source = rw.ASSETS / "cinema3d" / (key + "_loop.mp4")
+            fname = (key + ".mp4") if key == rw.PACK_VIDEO else (key + "_loop.mp4")
+            source = rw.ASSETS / "cinema3d" / fname
             self.assertEqual(base64.b64decode(encoded), source.read_bytes())
             self.assertEqual(doc_with.count(encoded), 1)
         self.assertIn('id="starship"', doc_without)
@@ -674,7 +676,7 @@ class TestV6Story(unittest.TestCase):
         self.assertIn("GTA VI", cards["news-11"])
         self.assertIn("High-NA EUV", cards["news-07"])
         self.assertIn("GPT-Ada 邀请预览", cards["ada-stinger"])
-        self.assertEqual(list(cards)[-2:], ["finale", "ada-stinger"])
+        self.assertEqual(list(cards)[-3:], ["finale", "share-card", "ada-stinger"])
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
 
@@ -770,7 +772,7 @@ class TestV6Story(unittest.TestCase):
         self.assertNotIn('class="slide reader-page quiet"', active)
         self.assertEqual(active.count('class="slide reader-page"'), 6)
         # No model tags in this fixture. Twelve active months each have an independent news page.
-        self.assertEqual(len(self.sections(active)), 41)
+        self.assertEqual(len(self.sections(active)), 42)
         self.assertNotIn('id="edition-news-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
@@ -1785,6 +1787,66 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
             dummy_html.write_text("<html></html>", encoding="utf-8")
             self.assertFalse(ec.export_card("chrome", dummy_html, "cover", link_png, (1080, 1440)))
             self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
+
+
+class TestV67CollectorShareCard(unittest.TestCase):
+    def test_share_card_placement_pack_assets_and_ban_badges(self):
+        # 2026 report: share-card is strictly second-to-last (right before ada-stinger)
+        msgs = [
+            TestV3Data.msg("2026-07-05T11:00", "user", "能不能帮我画一张图片"),
+            TestV3Data.msg("2026-07-05T11:01", "assistant", "好的，马上帮你生成高清图片。" * 40),
+            TestV3Data.msg("2026-07-06T11:05", "user", "能不能再优化一下图片质感"),
+            TestV3Data.msg("2026-07-06T11:06", "assistant", "已优化完成。" * 40),
+        ]
+        metrics = TestV3Data.series(msgs, "2026", name="小宇")
+        metrics["top_models"] = [{"model": "gemini-4-neon-xhigh", "count": 42, "share": 0.65}]
+        metrics["totals"]["models_used"] = 5
+        metrics["totals"]["delegated_sessions"] = 48
+        ed = rw.build_default_editorial(metrics)
+        doc_vid = rw.render_html(metrics, ed, include_video=True)
+        doc_novid = rw.render_html(metrics, ed, include_video=False)
+
+        idx = ec.CardIndex()
+        idx.feed(doc_vid)
+        self.assertEqual(idx.ids[-3:], ["finale", "share-card", "ada-stinger"])
+        self.assertIn("share-card", ec.DEFAULT_CARDS)
+        self.assertIn("share-card", ec.select_cards("core", idx.ids))
+
+        # Static HTML defaults to data-pack="opened" for instant PNG export & Panorama
+        sec = TestV6Story.sections(doc_vid)["share-card"]
+        self.assertIn('data-pack="opened"', sec)
+        self.assertIn('class="collector-card"', sec)
+        self.assertIn('class="pack-dial"', sec)
+        self.assertIn('data-pack-video="card_pack_open"', sec)
+        self.assertIn("Claude ", sec)
+        self.assertIn("稳如老狗", sec)
+        self.assertIn("驱动 48 场 AI 委派", sec)
+        self.assertIn("gemini-4-neon-xhigh", sec)
+        self.assertNotIn('data-pack-video="card_pack_open"', TestV6Story.sections(doc_novid)["share-card"])
+
+        # Dynamic Claude ban badge tiers (1-2 = warn/Survivor, >=3 = danger/Unstoppable, honors manual_override)
+        metrics["claude_bans"] = {"detected_incidents": 2, "confirmed_error_logs": 2, "chat_mentions": 0, "manual_override": None, "incidents": []}
+        c_warn = rw.share_card(metrics, ed)
+        self.assertIn("is-warn", c_warn)
+        self.assertIn("高危幸存者", c_warn)
+
+        metrics["claude_bans"]["manual_override"] = 5
+        c_danger = rw.share_card(metrics, ed)
+        self.assertIn("is-danger", c_danger)
+        self.assertIn("越封越勇", c_danger)
+        self.assertIn('data-final="5"', c_danger)
+
+        # Non-2026 report: share-card still present as the closing collector slide (no ada-stinger)
+        m25 = TestV3Data.series([TestV3Data.msg("2025-05-01T10:00")], "2025")
+        doc25 = rw.render_html(m25, rw.build_default_editorial(m25), include_video=False)
+        idx25 = ec.CardIndex()
+        idx25.feed(doc25)
+        self.assertEqual(idx25.ids[-2:], ["finale", "share-card"])
+
+        # Empty report renders gracefully without errors
+        empty = TestV3Data.series([], "2026")
+        doc_empty = rw.render_html(empty, rw.build_default_editorial(empty), include_video=False)
+        self.assertIn("待揭晓", TestV6Story.sections(doc_empty)["share-card"])
 
 
 if __name__ == "__main__":

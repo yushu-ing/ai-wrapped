@@ -29,7 +29,7 @@ from typing import List, Optional, Sequence, Tuple
 
 DEFAULT_CARDS = ("cover", "opening", "numbers", "word-duel", "apps", "month-echo", "seasons", "clock",
                  "month-02", "news-08", "news-10", "starship", "starship-log",
-                 "models", "crowns", "finale", "ada-stinger")
+                 "models", "crowns", "finale", "share-card", "ada-stinger")
 
 ASPECT_PRESETS = {
     "story": (1080, 1920),   # 9:16 Story / Phone

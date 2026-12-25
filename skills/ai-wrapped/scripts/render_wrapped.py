@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v6.6 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v6.7 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -55,6 +55,7 @@ MONTH_THEMES = [
 APP_COLORS = ["#f7d97e", "#7ed6fa", "#c4b5ff", "#ff8fa3", "#7ee3be", "#b4c2de"]
 CINEMA_LOOPS = ("hero_horizon", "crystal_vinyl", "night_moon_sky", "prism_aurora",
                 "starship_catch", "starship_orbit_3d", "crown_monolith")
+PACK_VIDEO = "card_pack_open"
 NEWS_PHOTOS = {
     "01": "news/news_01.jpg",
     "02": "news/news_02.jpg",
@@ -1629,6 +1630,265 @@ def finale_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
     <div role="group" aria-label="海报配色" data-en-label="Poster colors" class="themes rise">{theme_options}</div>"""
 
 
+def pack_dial_svg() -> str:
+    """Fine champagne-gold celestial astrolabe ring framing the 4090 booster pack."""
+    return (
+        '<svg class="pack-dial" viewBox="0 0 460 460" fill="none" aria-hidden="true">'
+        '<defs><g id="packRose" stroke="currentColor">'
+        '<path d="M2 230h18M42 230h24M31 212v36" stroke-width=".85"/>'
+        '<path d="M31 204q2 24 15 26-13 2-15 26-2-24-15-26 13-2 15-26Z" fill="#f7e3a8"/>'
+        '<path d="M31 183q.5 6 4 7-3.5 1-4 7-.5-6-4-7 3.5-1 4-7ZM31 263q.5 6 4 7-3.5 1-4 7-.5-6-4-7 3.5-1 4-7Z" fill="currentColor" stroke="none"/>'
+        '</g></defs>'
+        '<g stroke="currentColor" stroke-width=".75">'
+        '<circle cx="230" cy="230" r="196" opacity=".48"/>'
+        '<circle cx="230" cy="230" r="191" stroke-width="2.4" pathLength="360" stroke-dasharray=".22 1.78" opacity=".56"/>'
+        '<circle cx="230" cy="230" r="181" opacity=".55"/>'
+        '<circle cx="230" cy="230" r="176" stroke-width="10" pathLength="360" stroke-dasharray=".24 14.76" opacity=".68"/>'
+        '</g>'
+        '<use href="#packRose"/><use href="#packRose" transform="rotate(180 230 230)"/>'
+        '</svg>'
+    )
+
+
+def pack_overlay(include_video: bool) -> str:
+    """Interactive 100bcards-style astrolabe stage × 4090 Blender foil pack reveal."""
+    video = (f'<video class="pack-video" data-pack-video="{PACK_VIDEO}" muted '
+             f'playsinline preload="none" aria-hidden="true"></video>') if include_video else ""
+    return (
+        '<div class="pack-overlay">'
+        + pack_dial_svg()
+        + '<div class="pack-orbit" aria-hidden="true"><i></i></div>'
+        + '<div class="pack-orbit second" aria-hidden="true"><i></i></div>'
+        + '<div class="pack-shadow" aria-hidden="true"></div>'
+        + '<div class="pack-stage">'
+        + '<div class="pack-sealed" aria-hidden="true"></div>'
+        + video
+        + '<div class="pack-mouth" aria-hidden="true"><i></i></div>'
+        + '<button type="button" class="pack-tear-trigger" '
+        + 'aria-label="向右撕开或点击拆开年度珍藏卡" data-en-label="Swipe right or tap to unseal your collector card">'
+        + '<span class="pack-seam" aria-hidden="true"><i class="pack-seam-fill"></i><i class="pack-seam-spark"></i></span>'
+        + f'<span class="pack-cta">{ui("向右划开或轻触 · 拆开珍藏卡", "Swipe seal or tap · Unseal card")}</span>'
+        + '</button>'
+        + '</div>'
+        + '</div>'
+    )
+
+
+def share_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
+    """SSR Collector's Share Card — second-to-last slide built for screenshots & social sharing."""
+    t = metrics["totals"]
+    p = metrics["personality"]
+    year_str = esc(metrics["year"])
+    username = esc(metrics["user_name"])
+    is_year = bool(metrics.get("target_year_int"))
+    kicker = ui(f"{year_str} 年度 AI 档案" if is_year else "历年 AI 档案",
+                f"{year_str} AI COLLECTOR CARD" if is_year else "ALL-TIME COLLECTOR CARD")
+    serial = (f'NO. {year_str} · {t["active_days"]}D'
+              if t["total_messages"] else f'NO. {year_str} · SEALED')
+
+    if t["user_messages"]:
+        soul_html = (f'<div class="cc-soul"><span class="cc-rarity">SSR</span>'
+                     f'<strong>{esc(p["code"])}</strong>'
+                     f'<small>{ui(p["title_cn"], p["title_en"].title())}</small></div>')
+        axes = p.get("axes") or []
+        ax_zh = " · ".join(a["label"] for a in axes[:3]) if axes else p["title_cn"]
+        traits_en = {"N": "Night Owl", "D": "Daytime", "B": "Long-Form", "S": "Concise",
+                     "L": "Loyal", "P": "Multi-Tool", "M": "Sprint-Driven", "R": "Steady"}
+        ax_en = " · ".join(traits_en.get(a["code"], a["code"]) for a in axes[:3]) if axes else p["title_en"].title()
+        tagline_html = f'<p class="cc-tagline rise">{ui(ax_zh, ax_en)}</p>'
+    else:
+        soul_html = (f'<div class="cc-soul"><span class="cc-rarity">SSR</span>'
+                     f'<strong>{year_str if is_year else "AI"}</strong>'
+                     f'<small>{ui("待揭晓", "To come")}</small></div>')
+        tagline_html = ""
+
+    # Dynamic achievement foil stamps (Claude ban badge + Peak Day + Signature Habit)
+    stamps: List[str] = []
+    ban_ev = metrics.get("claude_bans")
+    if ban_ev is not None:
+        ban_n = ban_ev["manual_override"] if ban_ev.get("manual_override") is not None else ban_ev["detected_incidents"]
+        if ban_n >= 3:
+            b_cls = "is-danger"
+            b_zh = f'Claude 封号 ×{count(ban_n)} · 越封越勇'
+            b_en = f'Claude Bans ×{count(ban_n)} · Unstoppable'
+        elif ban_n >= 1:
+            b_cls = "is-warn"
+            b_zh = f'Claude 封号 ×{count(ban_n)} · 高危幸存者'
+            b_en = f'Claude Bans ×{count(ban_n)} · Survivor'
+        else:
+            b_cls = "is-safe"
+            b_zh = f'Claude {count(0)} 封号 · 稳如老狗'
+            b_en = f'{count(0)} Claude Bans · Unscathed'
+        stamps.append(f'<span class="cc-stamp {b_cls}">{logo("claude")}<span>{edition_html(b_zh, b_en)}</span></span>')
+
+    if not t["total_messages"]:
+        stamp_row = f'<div class="cc-stamps rise">{"".join(stamps)}</div>' if stamps else ""
+        body_html = (
+            f'<p class="cc-empty rise">{ui("这里封存着你的年度 AI 印记。等第一句提问落下，再拆开这张专属珍藏卡。", "Your collector card awaits your first conversation.")}</p>'
+            + stamp_row
+        )
+    else:
+        u_chars, a_chars, tot_chars = char_split(t)
+        zh_chars = fmt_chars_cn(tot_chars)[:-1]
+        en_chars = compact_english(tot_chars)
+        chars_fig = (edition_html(f'{count(zh_chars)}<small>字</small>', count(en_chars))
+                     if zh_chars != en_chars else f'{count(zh_chars)}<small data-edition="zh">字</small>')
+        if u_chars and a_chars:
+            if a_chars >= u_chars:
+                rv = a_chars / u_chars
+                r_txt = f"{rv:,.0f}" if rv >= 100 else f"{rv:.1f}"
+                ratio_zh, ratio_en = f"1 : {r_txt}", f"1 : {r_txt}"
+            else:
+                iv = u_chars / a_chars
+                r_txt = f"{iv:,.0f}" if iv >= 100 else f"{iv:.1f}"
+                ratio_zh, ratio_en = f"{r_txt} : 1", f"{r_txt} : 1"
+        else:
+            ratio_zh, ratio_en = "", ""
+        if tot_chars >= 880_000:
+            books = f"{tot_chars / 880_000:.1f}"
+            scale_zh, scale_en = f"{books} 套《三体》", f"{books} Three-Body"
+        elif tot_chars >= 100_000:
+            novels = f"{tot_chars / 100_000:.1f}"
+            scale_zh, scale_en = f"{novels} 部小说", f"{novels} novels"
+        else:
+            pages = max(1, round(tot_chars / 1_000))
+            scale_zh, scale_en = f"{pages} 页 A4", f"{pages} A4 pages"
+        chars_sub_zh = f"{ratio_zh} · {scale_zh}" if ratio_zh else scale_zh
+        chars_sub_en = f"{ratio_en} · {scale_en}" if ratio_en else scale_en
+
+        msgs_fig = (edition_html(f'{count(t["total_messages"])}<small>条</small>', count(t["total_messages"]))
+                    if t["total_messages"] < 100_000 else
+                    edition_html(f'{count(fmt_num(t["total_messages"]))}<small>条</small>', count(compact_english(t["total_messages"]))))
+        streak_d = int(metrics.get("streak", {}).get("days") or 0)
+        if streak_d >= 2:
+            msgs_sub_zh = f'{t["active_days"]} 天 · 连肝 {streak_d} 天'
+            msgs_sub_en = f'{t["active_days"]}d · {streak_d}d streak'
+        else:
+            msgs_sub_zh = f'{t["active_days"]} 天 · {t["sessions"]:,} 段'
+            msgs_sub_en = f'{t["active_days"]}d · {t["sessions"]:,} chats'
+
+        u_flex = max(1, u_chars) if tot_chars else 1
+        a_flex = max(1, a_chars) if tot_chars else 1
+        ratio_bar = (
+            '<div class="cc-ratio-bar rise" aria-hidden="true">'
+            f'<i class="cc-bar-you" style="flex:{u_flex}"></i>'
+            f'<i class="cc-bar-ai" style="flex:{a_flex}"></i>'
+            '</div>'
+        )
+
+        # 2x2 Personal Trophy Matrix with real logos
+        trophies: List[str] = []
+        if metrics["top_apps"]:
+            a0 = metrics["top_apps"][0]
+            val = a0["label"]
+            cls = " cc-long" if len(val) > 13 else ""
+            sub_zh = f'{round(a0["share"] * 100)}% · {fmt_num(a0["messages"])} 条'
+            sub_en = f'{round(a0["share"] * 100)}% · {compact_english(a0["messages"])}'
+            trophies.append(
+                f'<div class="cc-cell rise">{logo(a0["id"])}'
+                f'<div><span>{ui("年度智能体", "Top agent")}</span>'
+                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
+                f'<small>{ui(sub_zh, sub_en)}</small></div></div>'
+            )
+        if metrics["top_models"]:
+            m0 = metrics["top_models"][0]
+            val = m0["model"]
+            cls = " cc-long" if len(val) > 13 else ""
+            sub_zh = f'{round(m0["share"] * 100)}% · {fmt_num(m0["count"])} 条'
+            sub_en = f'{round(m0["share"] * 100)}% · {compact_english(m0["count"])}'
+            trophies.append(
+                f'<div class="cc-cell rise">{logo(val)}'
+                f'<div><span>{ui("年度 AI 模型", "Top model")}</span>'
+                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
+                f'<small>{ui(sub_zh, sub_en)}</small></div></div>'
+            )
+        if metrics["top_catchphrases"]:
+            c0 = metrics["top_catchphrases"][0]
+            val = c0["phrase"]
+            cn = int(c0["count"])
+            cls = " cc-long" if len(val) > 10 else ""
+            trophies.append(
+                '<div class="cc-cell rise"><span class="cc-mark cc-quote" aria-hidden="true">“</span>'
+                f'<div><span>{ui("年度口头禅", "Catchphrase")}</span>'
+                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
+                f'<small>{ui(f"×{cn:,} 次", f"×{cn:,}")}</small></div></div>'
+            )
+        if metrics["top_keywords"]:
+            k0 = metrics["top_keywords"][0]
+            val = k0["word"]
+            kn = int(k0["count"])
+            cls = " cc-long" if len(val) > 10 else ""
+            trophies.append(
+                '<div class="cc-cell rise"><span class="cc-mark cc-hash" aria-hidden="true">#</span>'
+                f'<div><span>{ui("年度常用词", "Top word")}</span>'
+                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
+                f'<small>{ui(f"×{kn:,} 次", f"×{kn:,}")}</small></div></div>'
+            )
+
+        bday = metrics.get("busiest_day") or {}
+        if bday.get("date") and bday.get("messages"):
+            d_zh = bday["date"][5:].replace("-", ".") if is_year else bday["date"]
+            d_en = bday["date"][5:].replace("-", "/") if is_year else bday["date"]
+            bm = int(bday["messages"])
+            stamps.append(
+                f'<span class="cc-stamp is-gold"><span>{ui(f"{d_zh} 爆肝 {bm:,} 条", f"Peak {d_en} · {bm:,}")}</span></span>'
+            )
+        delegated_n = int(t.get("delegated_sessions") or 0)
+        late_n = int(metrics.get("clock", {}).get("late_night_total") or 0)
+        peak_h = int(metrics.get("clock", {}).get("peak_hour") or 0)
+        if delegated_n >= 20:
+            stamps.append(
+                f'<span class="cc-stamp is-ice"><span>{ui(f"驱动 {delegated_n:,} 场 AI 委派", f"{delegated_n:,} AI delegations")}</span></span>'
+            )
+        elif late_n >= 15:
+            stamps.append(
+                f'<span class="cc-stamp is-ice"><span>{ui(f"凌晨追问 {late_n:,} 次", f"{late_n:,} late-night prompts")}</span></span>'
+            )
+        else:
+            stamps.append(
+                f'<span class="cc-stamp is-ice"><span>{ui(f"{peak_h:02d}:00 巅峰活跃", f"Peak {peak_h:02d}:00")}</span></span>'
+            )
+
+        grid_cls = f"cc-grid cc-count-{len(trophies)}"
+        grid_html = f'<div class="{grid_cls}">{"".join(trophies)}</div>' if trophies else ""
+        stamp_row = f'<div class="cc-stamps rise">{"".join(stamps)}</div>' if stamps else ""
+        body_html = (
+            '<div class="cc-hero rise">'
+            f'<div class="cc-stat"><span>{ui("人机字海", "Words traded")}</span><b>{chars_fig}</b>'
+            f'<small>{ui(chars_sub_zh, chars_sub_en)}</small></div>'
+            f'<div class="cc-stat"><span>{ui("全年对话", "Messages")}</span><b>{msgs_fig}</b>'
+            f'<small>{ui(msgs_sub_zh, msgs_sub_en)}</small></div>'
+            '</div>'
+            + ratio_bar
+            + grid_html
+            + stamp_row
+        )
+
+    models_used = int(t.get("models_used") or len(metrics.get("top_models") or []))
+    apps_used = int(t.get("ai_apps_used") or len(metrics.get("top_apps") or []))
+    if apps_used and models_used:
+        foot_right = ui(f"{apps_used} 款 AI · {models_used} 款模型", f"{apps_used} TOOLS · {models_used} MODELS")
+    elif apps_used:
+        foot_right = ui(f"SSR · {apps_used} 款 AI 同行", f"SSR · {apps_used} AI TOOLS")
+    else:
+        foot_right = ui("SSR · 年度珍藏", "SSR · EDITION")
+    return (
+        '<div class="collector-card">'
+        '<header class="cc-head rise">'
+        f'<div class="cc-id"><span class="cc-kicker">{kicker}</span>'
+        f'<h2>@{username}</h2><span class="cc-serial">{serial}</span></div>'
+        f'{soul_html}'
+        '</header>'
+        + tagline_html
+        + body_html
+        + '<div class="cc-foot rise">'
+        f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
+        '</div>'
+        '</div>'
+        f'<button type="button" class="repack-btn rise">{icon("RotateCcw")} {ui("重拆卡包", "Replay pack")}</button>'
+    )
+
+
 def embedded_art(markup: str = "") -> str:
     """Read from the installed skill, never from a generated report's directory."""
     # Large inherited custom properties are expensive to re-resolve on every child
@@ -1647,6 +1907,9 @@ def embedded_art(markup: str = "") -> str:
         paths[".crowns .cinematic::before"] = "art/crown_monolith.jpg"
     if 'id="starship-log"' in markup:
         paths[".starship-log .cinematic::before"] = "art/starship_orbit_3d.jpg"
+    if 'id="share-card"' in markup:
+        paths[".share-card::before"] = "art/card_pack_bg.jpg"
+        paths[".pack-sealed::before"] = "art/card_pack_sealed.webp"
     if 'data-transition="whale-push-left"' in markup:
         paths[".whale-swimmer::before"] = "art/deepseek_whale_girl.webp"
     for key, name in NEWS_PHOTOS.items():
@@ -1678,6 +1941,12 @@ def embedded_cinema_loops(include_video: bool = True, markup: Optional[str] = No
         except OSError:
             continue
         payload[key] = base64.b64encode(data).decode("ascii")
+    if markup is None or f'data-pack-video="{PACK_VIDEO}"' in markup:
+        pack_path = ASSETS / "cinema3d" / f"{PACK_VIDEO}.mp4"
+        try:
+            payload[PACK_VIDEO] = base64.b64encode(pack_path.read_bytes()).decode("ascii")
+        except OSError:
+            pass
     if not payload:
         return ""
     return '<script id="cinema-3d" type="application/json">' + json.dumps(payload, separators=(",", ":")) + "</script>"
@@ -1720,7 +1989,7 @@ def transition_for(key: str, include_mascot: bool = True) -> str:
         return "warp-zoom"
     if key in {"apps", "finale"}:
         return "iris-bloom"
-    if key in {"opening", "seasons", "persona", "crowns", "month-03", "month-06", "month-09", "month-11"}:
+    if key in {"opening", "seasons", "persona", "crowns", "share-card", "month-03", "month-06", "month-09", "month-11"}:
         return "deck-3d"
     if key in {"word-duel", "month-echo", "clock", "words", "month-02", "month-04", "month-07", "month-10", "mixtape"}:
         return "push-left"
@@ -1774,6 +2043,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     if any(metrics[k] for k in ("top_apps", "top_models", "top_keywords", "top_catchphrases")):
         page("crowns", "年度之最", crowns_card(metrics))
     page("finale", "年度分享海报", finale_card(metrics, editorial))
+    page("share-card", "年度珍藏卡", share_card(metrics, editorial))
     if metrics.get("target_year_int") == 2026:
         page("ada-stinger", "尾声", ada_stinger())
 
@@ -1783,7 +2053,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         "month-echo": "Monthly highlights", "seasons": "Four seasons", "clock": "After dark",
         "heatmap": "Calendar", "words": "Favorite phrase", "starship": "Starship",
         "starship-log": "Flight log", "mixtape": "Longest chats", "persona": "Personality",
-        "models": "Top models", "crowns": "Winners", "finale": "Your poster", "ada-stinger": "Epilogue",
+        "models": "Top models", "crowns": "Winners", "finale": "Your poster",
+        "share-card": "Collector card", "ada-stinger": "Epilogue",
     }
     sections, editions = [], []
     for num, (key, label, content, month, reader) in enumerate(pages, 1):
@@ -1794,13 +2065,13 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
             classes = "reader-page quiet" if quiet else "reader-page"
         elif staged:
             classes = "news-stage"
-        style = ' data-beat="2"' if staged else ""
+        style = ' data-beat="2"' if staged else (' data-pack="opened"' if key == "share-card" else "")
         if month and not staged:
             top, bottom, accent = MONTH_THEMES[month-1]
             style = f' style="--night:{top};--base:{bottom};--accent:{accent}"'
             if reader or month in active_months:
                 style += f' data-layout="{month_layout(month, reader=reader)}"'
-        art = paper_bg = ""
+        art = paper_bg = paper_overlay = ""
         if key == "cover":
             art = sky(has_loops)
         elif key == "starship":
@@ -1812,9 +2083,12 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
             art = f'<div class="cinematic" aria-hidden="true">{film}</div>'
         elif key == "finale" and has_loops:
             art = cinema_video("prism_aurora")
+        elif key == "share-card":
+            art = '<div class="ssr-rays" aria-hidden="true"></div>'
+            paper_overlay = pack_overlay(has_loops)
         elif key == "clock" and has_loops:
             paper_bg = cinema_video("night_moon_sky")
-        signature = f'@{username}' if key not in ("cover", "finale") else ui("年度 AI 报告", "AI Wrapped")
+        signature = f'@{username}' if key not in ("cover", "finale", "share-card") else ui("年度 AI 报告", "AI Wrapped")
         shortcut = ""
         if quiet:
             signature = ui("本月暂无本机记录", "No local chats this month")
@@ -1845,6 +2119,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
           <div class="content">{content}</div>
           <footer class="rise"><b>{signature}</b>{shortcut}<span>{num:02d} / {len(pages):02d}</span></footer>
         </article>
+        {paper_overlay}
       </div>
     </section>""")
     jumps = "".join(f'<button class="{"active-month" if m["active"] else "quiet-month"}" data-to="month-{esc(m["key"])}" aria-label="{int(m["month"])} 月" data-en-label="{MONTH_NAMES_EN[int(m["month"])-1].title()}">{esc(m["key"])}</button>'
@@ -2049,7 +2324,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.6 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.7 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -2078,7 +2353,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.6.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.7.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 
