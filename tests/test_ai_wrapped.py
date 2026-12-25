@@ -1848,6 +1848,40 @@ class TestV67CollectorShareCard(unittest.TestCase):
         doc_empty = rw.render_html(empty, rw.build_default_editorial(empty), include_video=False)
         self.assertIn("待揭晓", TestV6Story.sections(doc_empty)["share-card"])
 
+    def test_v68_studio_brand_colophon_opt_out_and_custom_qr(self):
+        msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "请帮我看看年度报告排版")]
+        metrics = TestV3Data.series(msgs, "2026", name="小宇")
+        ed = rw.build_default_editorial(metrics)
+
+        # Default brand_mode="yushu": intro credit + share-card colophon & QR + epilogue modal
+        doc_on = rw.render_html(metrics, ed, include_video=False)
+        self.assertIn("宇数工作室 出品", doc_on)
+        self.assertIn('class="brand-strip rise"', doc_on)
+        self.assertIn('class="brand-qr"', doc_on)
+        self.assertIn('data:image/svg+xml;base64,', doc_on)
+        self.assertIn('id="studio-modal"', doc_on)
+        self.assertIn('data-open-studio', doc_on)
+        self.assertIn("小宇Boi", doc_on)
+        self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', doc_on))
+
+        # Opt-out brand_mode="off": completely clean white-label output
+        doc_off = rw.render_html(metrics, ed, include_video=False, brand_mode="off")
+        self.assertNotIn("宇数工作室", doc_off)
+        self.assertNotIn('class="brand-strip', doc_off)
+        self.assertNotIn('id="studio-modal"', doc_off)
+        self.assertNotIn('class="studio-trigger', doc_off)
+        self.assertNotIn('data:image/svg+xml;base64,', doc_off)
+
+        # Custom --brand-qr override embeds provided PNG once
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_png = pathlib.Path(tmp) / "custom_qr.png"
+            raw = b"\x89PNG\r\n\x1a\nCUSTOM_QR_BYTES"
+            fake_png.write_bytes(raw)
+            doc_custom = rw.render_html(metrics, ed, include_video=False, brand_qr=str(fake_png))
+            encoded = base64.b64encode(raw).decode("ascii")
+            self.assertEqual(doc_custom.count(encoded), 1)
+            self.assertIn(f'data:image/png;base64,{encoded}', doc_custom)
+
 
 if __name__ == "__main__":
     unittest.main()

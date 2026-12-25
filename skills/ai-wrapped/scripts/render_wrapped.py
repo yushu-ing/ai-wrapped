@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v6.7 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v6.8 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -56,6 +56,15 @@ APP_COLORS = ["#f7d97e", "#7ed6fa", "#c4b5ff", "#ff8fa3", "#7ee3be", "#b4c2de"]
 CINEMA_LOOPS = ("hero_horizon", "crystal_vinyl", "night_moon_sky", "prism_aurora",
                 "starship_catch", "starship_orbit_3d", "crown_monolith")
 PACK_VIDEO = "card_pack_open"
+DEFAULT_BRAND = {
+    "id": "yushu",
+    "studio_zh": "宇数工作室",
+    "studio_en": "Yushu Studio",
+    "account": "小宇Boi",
+    "keyword": "AI年报",
+    "url": "https://github.com/yushu-ing",
+    "qr_asset": "brand/yushu_qr.svg",
+}
 NEWS_PHOTOS = {
     "01": "news/news_01.jpg",
     "02": "news/news_02.jpg",
@@ -875,10 +884,13 @@ def sky(include_video: bool = True) -> str:
     return f'<div class="sky" aria-hidden="true">{vid}<div class="aurora"></div><div class="dust"></div></div>'
 
 
-def intro(year: str, username: str, include_video: bool = True, first_active: Optional[int] = None) -> str:
+def intro(year: str, username: str, include_video: bool = True, first_active: Optional[int] = None,
+          brand: Optional[Dict[str, str]] = None) -> str:
     action = "开启历年记忆" if year == "ALL-TIME" else f"开启你的 {year} 记忆"
     action_en = "Start your story" if year == "ALL-TIME" else f"Start your {year} story"
     disc = cinema_video("crystal_vinyl") if include_video else ""
+    credit = (f'<p class="intro-credit" aria-hidden="true">✦ {ui(brand["studio_zh"] + " 出品", "Crafted by " + brand["studio_en"])}</p>'
+              if brand else "")
     return f"""
 <dialog id="intro-theater" aria-label="年度 AI 报告开场" data-en-label="Opening credits" autofocus>
   {sky(include_video)}
@@ -897,6 +909,7 @@ def intro(year: str, username: str, include_video: bool = True, first_active: Op
       <button id="panorama">{icon("Menu")} {ui("直接看 1–12 月", "Browse the months")}</button>
     </div>
   </div>
+  {credit}
 </dialog>"""
 
 
@@ -1593,12 +1606,47 @@ def crowns_card(metrics: Dict[str, Any]) -> str:
             + "".join(winners))
 
 
-def ada_stinger() -> str:
+def ada_stinger(brand: Optional[Dict[str, str]] = None) -> str:
+    cta = ""
+    if brand:
+        cta = (f'<button type="button" class="studio-trigger rise" data-open-studio>'
+               f'✦ {ui(brand["studio_zh"] + "出品 · 免费领同款 Skill", "By " + brand["studio_en"] + " · Get this Skill")}</button>')
     return (f'<div class="afterglow">{logo("openai")}'
             '<p class="dateline rise" data-en="2026.12.21 · GPT-Ada private preview">2026.12.21　·　GPT-Ada 邀请预览</p>'
             '<h2 class="rise">ChatGPT Ada<br><span data-en="Just previewed">刚刚亮相</span></h2>'
-            '<p class="punchline rise" data-en="(This might even be the weakest ChatGPT model of 2027.)">（这甚至可能只是 ChatGPT 2027 年最弱的模型。）</p></div>'
+            '<p class="punchline rise" data-en="(This might even be the weakest ChatGPT model of 2027.)">（这甚至可能只是 ChatGPT 2027 年最弱的模型。）</p>'
+            f'{cta}</div>'
             '<p class="outro rise" data-en="2027 is just getting started.">2027，才刚刚开始。</p>')
+
+
+def studio_modal(brand: Optional[Dict[str, str]]) -> str:
+    """Offline studio attribution & same-Skill pickup modal (zero external links or requests)."""
+    if not brand:
+        return ""
+    studio_zh = esc(brand["studio_zh"])
+    studio_en = esc(brand["studio_en"])
+    account = esc(brand["account"])
+    keyword = esc(brand["keyword"])
+    url = esc(brand["url"])
+    return f"""
+<dialog id="studio-modal" aria-label="{studio_zh} · 获取同款 AI 年报" data-en-label="{studio_en} · Get AI Wrapped">
+  <div class="studio-sheet">
+    <header class="studio-head">
+      <span>✦ {ui(studio_zh + " 出品", "Crafted by " + studio_en)}</span>
+      <button type="button" class="studio-close" aria-label="关闭" data-en-label="Close">×</button>
+    </header>
+    <h3>{ui("免费生成你的年度 AI 报告", "Make your own AI Wrapped")}</h3>
+    <p class="studio-desc">{ui("100% 本地离线开源 Skill，自动汇总 20+ 款 AI 对话记录。", "100% local & offline Skill supporting 20+ AI tools.")}</p>
+    <div class="studio-qr-wrap">
+      <div class="brand-qr large" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></div>
+      <p>{edition_html(f"扫码直达开源主页<br>或微信搜公众号「{account}」回复「{keyword}」", f'Scan for GitHub<br>or search WeChat "{account}"')}</p>
+    </div>
+    <div class="studio-actions">
+      <button type="button" class="studio-copy is-primary" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account}」", f'Copy "{account}"')}</button>
+      <button type="button" class="studio-copy" data-copy="{url}" data-copied-zh="已复制开源地址 ✓" data-copied-en="Copied URL ✓">{ui("复制开源地址", "Copy GitHub URL")}</button>
+    </div>
+  </div>
+</dialog>"""
 
 
 def finale_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
@@ -1674,7 +1722,8 @@ def pack_overlay(include_video: bool) -> str:
     )
 
 
-def share_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
+def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
+               brand: Optional[Dict[str, str]] = None) -> str:
     """SSR Collector's Share Card — second-to-last slide built for screenshots & social sharing."""
     t = metrics["totals"]
     p = metrics["personality"]
@@ -1872,6 +1921,21 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
         foot_right = ui(f"SSR · {apps_used} 款 AI 同行", f"SSR · {apps_used} AI TOOLS")
     else:
         foot_right = ui("SSR · 年度珍藏", "SSR · EDITION")
+    brand_strip = ""
+    if brand:
+        studio_zh = esc(brand["studio_zh"])
+        studio_en = esc(brand["studio_en"])
+        account = esc(brand["account"])
+        keyword = esc(brand["keyword"])
+        brand_strip = (
+            '<div class="brand-strip rise">'
+            '<div class="brand-copy">'
+            f'<span class="brand-eyebrow">✦ {ui(studio_zh + " 出品", studio_en.upper() + " EDITION")}</span>'
+            f'<p class="brand-hook">{ui(f"搜公众号「{account}」回复「{keyword}」领同款", f"Scan or search \"{account}\" · Free Skill")}</p>'
+            '</div>'
+            '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></span>'
+            '</div>'
+        )
     return (
         '<div class="collector-card">'
         '<header class="cc-head rise">'
@@ -1885,11 +1949,12 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
         f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
         '</div>'
         '</div>'
-        f'<button type="button" class="repack-btn rise">{icon("RotateCcw")} {ui("重拆卡包", "Replay pack")}</button>'
+        + brand_strip
+        + f'<button type="button" class="repack-btn rise">{icon("RotateCcw")} {ui("重拆卡包", "Replay pack")}</button>'
     )
 
 
-def embedded_art(markup: str = "") -> str:
+def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None) -> str:
     """Read from the installed skill, never from a generated report's directory."""
     # Large inherited custom properties are expensive to re-resolve on every child
     # when changing modes. Emit one non-inherited image rule per asset instead.
@@ -1924,6 +1989,16 @@ def embedded_art(markup: str = "") -> str:
         mime = "jpeg" if name.endswith(".jpg") else "webp"
         source = base64.b64encode(content).decode("ascii")
         rules.append(f'{selector}{{background-image:url("data:image/{mime};base64,{source}")}}')
+    if 'class="brand-qr' in markup:
+        qr_file = brand_qr_path if (brand_qr_path and brand_qr_path.is_file()) else (ASSETS / DEFAULT_BRAND["qr_asset"])
+        try:
+            qr_bytes = qr_file.read_bytes()
+            ext = qr_file.suffix.lower()
+            qr_mime = {".svg": "svg+xml", ".png": "png", ".webp": "webp", ".jpg": "jpeg", ".jpeg": "jpeg"}.get(ext, "png")
+            qr_b64 = base64.b64encode(qr_bytes).decode("ascii")
+            rules.append(f'.brand-qr{{background-image:url("data:image/{qr_mime};base64,{qr_b64}")}}')
+        except OSError:
+            pass
     return "\n".join(rules)
 
 
@@ -1997,8 +2072,11 @@ def transition_for(key: str, include_mascot: bool = True) -> str:
 
 
 def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_video: bool = True,
-                include_mascot: bool = True, lang: str = "zh") -> str:
+                include_mascot: bool = True, lang: str = "zh",
+                brand_mode: str = "yushu", brand_qr: Optional[str] = None) -> str:
     year, username = esc(metrics["year"]), esc(metrics["user_name"])
+    brand = dict(DEFAULT_BRAND) if brand_mode != "off" else None
+    qr_path = pathlib.Path(brand_qr).expanduser() if brand_qr else None
     has_loops = include_video and any((ASSETS / "cinema3d" / f"{k}_loop.mp4").exists() for k in CINEMA_LOOPS)
     active_months = [m["month"] for m in metrics["months"] if m["active"]]
     first_active = min(active_months, default=None)
@@ -2043,9 +2121,9 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     if any(metrics[k] for k in ("top_apps", "top_models", "top_keywords", "top_catchphrases")):
         page("crowns", "年度之最", crowns_card(metrics))
     page("finale", "年度分享海报", finale_card(metrics, editorial))
-    page("share-card", "年度珍藏卡", share_card(metrics, editorial))
+    page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand))
     if metrics.get("target_year_int") == 2026:
-        page("ada-stinger", "尾声", ada_stinger())
+        page("ada-stinger", "尾声", ada_stinger(brand=brand))
 
     en_titles = {
         "cover": "Cover", "opening": "First meeting", "numbers": "By the numbers",
@@ -2089,6 +2167,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         elif key == "clock" and has_loops:
             paper_bg = cinema_video("night_moon_sky")
         signature = f'@{username}' if key not in ("cover", "finale", "share-card") else ui("年度 AI 报告", "AI Wrapped")
+        if key == "share-card" and brand:
+            signature = ui(f'{brand["studio_zh"]} · {year}', f'{brand["studio_en"]} · {year}')
         shortcut = ""
         if quiet:
             signature = ui("本月暂无本机记录", "No local chats this month")
@@ -2125,7 +2205,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     jumps = "".join(f'<button class="{"active-month" if m["active"] else "quiet-month"}" data-to="month-{esc(m["key"])}" aria-label="{int(m["month"])} 月" data-en-label="{MONTH_NAMES_EN[int(m["month"])-1].title()}">{esc(m["key"])}</button>'
                     for m in metrics["months"])
     body, supplements = "".join(sections), "".join(editions)
-    theater = intro(year, username, has_loops, first_active)
+    theater = intro(year, username, has_loops, first_active, brand=brand)
+    modal = studio_modal(brand)
     cinema_json = embedded_cinema_loops(has_loops, theater + body)
     return f"""<!doctype html>
 <html lang="zh-CN" data-language="zh">
@@ -2138,13 +2219,14 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
 <style>
 {embedded_font()}
 {(ASSETS/"report.css").read_text(encoding="utf-8")}
-{embedded_art(body + supplements)}
+{embedded_art(body + supplements + modal, qr_path)}
 </style>
 </head>
 <body data-default-lang="{'en' if lang == 'en' else 'zh'}">
 {(ASSETS/"lucide.svg").read_text(encoding="utf-8")}
 {brand_symbols(body + supplements)}
 {theater}
+{modal}
 <nav aria-label="阅读模式" data-en-label="Reading mode">
   <div class="toolbar">
     <div class="modes">
@@ -2324,13 +2406,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.7 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.8 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
     parser.add_argument("--no-video", action="store_true", help="Omit all movies and retain high-resolution stills")
     parser.add_argument("--no-mascot", action="store_true", help="Use a plain August push without the fan-art sprite")
     parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Initial webpage language")
+    parser.add_argument("--brand", choices=("yushu", "off"), default="yushu", help="Studio attribution preset (default: yushu; use off for white-label)")
+    parser.add_argument("--brand-qr", default=None, help="Optional local QR image (PNG/JPG/WebP/SVG) overriding the default studio QR")
     args = parser.parse_args(argv)
 
     m_path = pathlib.Path(args.metrics).expanduser()
@@ -2350,10 +2434,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     md_path = out_dir / "wrapped-summary.md"
 
     html_path.write_text(render_html(metrics, editorial, include_video=not args.no_video,
-                                     include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
+                                     include_mascot=not args.no_mascot, lang=args.lang,
+                                     brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.7.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.8.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 

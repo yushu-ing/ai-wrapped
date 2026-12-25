@@ -2,6 +2,28 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.8.0] - 2026-12-25
+
+### 更新内容
+- **宇数工作室网易云式高质感裂变出品署名（方案一）**：
+  - **开场电影感片头署名**：在 `#intro-theater` 底部加入低干扰电影字幕风格 `✦ 宇数工作室 出品` / `✦ Crafted by Yushu Studio`，进入正片后自动隐退。
+  - **珍藏卡底栏微码（`#share-card`）**：在倒数第二页 SSR 珍藏卡正下方新增网易云风格深蓝烫金出品条（`✦ 宇数工作室 出品` + `搜公众号「小宇Boi」回复「AI年报」领同款` + `42×42px` 离线矢量可扫二维码），网页浏览与 PNG 导出分享图一致呈现。
+  - **尾页离线同款 Skill 弹窗（`#ada-stinger`）**：在最后一页加入液态玻璃按钮 `✦ 宇数工作室出品 · 免费领同款 Skill` 与原生 `<dialog id="studio-modal">` 离线弹窗（大图二维码 + 一键复制公众号名/开源地址，含防双击覆写保护；静态 PNG 导出自动隐藏保持片尾纯净）。
+  - **体面开关与可换码 CLI**：新增 `--brand {yushu,off}`（默认 `yushu`，`off` 彻底白标）与 `--brand-qr <本地图片>`（支持一键替换为公众号正式二维码且单份离线 Base64 嵌入，严守 `CSP default-src 'none'` 零外链）。
+
+### 修改内容
+- `skills/ai-wrapped/assets/brand/yushu_qr.svg`：1.5 KB 离线矢量二维码（默认指向 `https://github.com/yushu-ing`）。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：新增 `DEFAULT_BRAND`、`studio_modal()`、`.intro-credit`、`.brand-strip`、`.brand-qr`、`--brand` / `--brand-qr` 参数与弹窗交互逻辑。
+- `tests/test_ai_wrapped.py`、`tests/check_motion.cjs`、`plugin.json`、`collect_chats.py`、`SKILL.md`、`README.md`、`references/spotify-design-spec.md`：新增 `test_v68_studio_brand_colophon_opt_out_and_custom_qr`（64 项单测）与尾页弹窗开关验证，同步版本至 `6.8.0`。
+
+### 原因与踩坑
+- 严守离线 `CSP: default-src 'none'; img-src data:` 策略，采用单份 CSS `data:image/svg+xml;base64` 嵌入二维码并在弹窗提供剪贴板一键复制，避免重复内联大体积图片与任何外网请求。
+- 微调 `#share-card` 内边距与 `.compact` 阶梯尺寸，使 `.collector-card` + `.brand-strip` + `.repack-btn` 在 `320×568` iPhone SE 到 `1080×1920` 全视口保持零溢出、零重叠。
+
+### 验证方式
+- 本机单元测试：`python3 -m unittest -q tests/test_ai_wrapped.py` **64 / 64 通过**，`wrapped-display.woff2` 字形 0 缺失。
+- Windows RTX 4090 全量回归：`check_layout.cjs`（5 档分辨率 92/92、18 组全景、12 组故事视口 0 缺陷）、`check_motion.cjs`（含尾页 `#studio-modal` 打开与 Esc 关闭验证）全通过，并目检开场片头、中英文珍藏卡导出 PNG、尾页胶囊与离线弹窗截图。
+
 ## [6.7.0] - 2026-12-25
 
 ### 更新内容

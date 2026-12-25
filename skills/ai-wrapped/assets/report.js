@@ -11,6 +11,8 @@
   const target = feature || slides.find(slide => slide.id === card);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const theater = $('#intro-theater');
+  const studioModal = $('#studio-modal');
+  const modalOpen = () => theater.open || !!studioModal?.open;
   const flip = $('.flip-card');
   const spring = 'cubic-bezier(0.22, 1, 0.36, 1)';
   const main = $('main');
@@ -1320,7 +1322,7 @@
   main.addEventListener('pointerdown',e=>{
     suppressClick = false;
     clearTimeout(suppressTimer);
-    if (!story || theater.open || e.button !== 0) return;
+    if (!story || modalOpen() || e.button !== 0) return;
     if (!e.isPrimary) { finishDrag(null,true); return; }
     const interactive = e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]');
     const touchPassThrough = interactive && e.pointerType === 'touch' && interactive.matches('.flip-card, .string');
@@ -1352,7 +1354,7 @@
   // inertial tail. Ignore ctrl+wheel (pinch zoom). Panorama scrolls natively.
   addEventListener('wheel',e=>{
     preferred = -1;
-    if (!story || theater.open || e.ctrlKey || e.metaKey || drag) return;
+    if (!story || modalOpen() || e.ctrlKey || e.metaKey || drag) return;
     if (e.cancelable) e.preventDefault();
     const scale = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? innerHeight : 1;
     const x = e.deltaX*scale, y = e.deltaY*scale;
@@ -1634,6 +1636,52 @@
     });
   }
 
+  // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy).
+  if (studioModal) {
+    document.querySelectorAll('[data-open-studio]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!studioModal.open) {
+          try { studioModal.showModal(); } catch { studioModal.setAttribute('open', ''); }
+        }
+      });
+    });
+    studioModal.querySelector('.studio-close')?.addEventListener('click', () => studioModal.close());
+    studioModal.addEventListener('click', e => {
+      if (e.target === studioModal) studioModal.close();
+    });
+    studioModal.querySelectorAll('.studio-copy').forEach(btn => {
+      let timer = 0;
+      btn.addEventListener('click', async () => {
+        const text = btn.dataset.copy || '';
+        let ok = false;
+        if (navigator.clipboard?.writeText) {
+          try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+        }
+        if (!ok) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+          document.body.appendChild(ta);
+          ta.select();
+          try { ok = document.execCommand('copy'); } catch {}
+          ta.remove();
+        }
+        if (!ok) return;
+        const label = btn.querySelector('[data-en]') || btn;
+        const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
+        if (!btn.dataset[langKey]) btn.dataset[langKey] = label.textContent;
+        label.textContent = root.dataset.language === 'en'
+          ? (btn.dataset.copiedEn || 'Copied') : (btn.dataset.copiedZh || '已复制');
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const restoreKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
+          if (btn.dataset[restoreKey]) label.textContent = btn.dataset[restoreKey];
+          else localize(studioModal);
+        }, 1800);
+      });
+    });
+  }
+
   main.addEventListener('click',event => {
     const button = event.target.closest('.issue-toggle');
     if (button) readEdition(button.closest('.slide'));
@@ -1648,6 +1696,10 @@
   };
   let lastRepeatAt = 0;
   addEventListener('keydown', event => {
+    if (studioModal?.open) {
+      if (event.key === 'Escape') studioModal.close();
+      return;
+    }
     if (event.key === 'Escape' && !theater.open) {
       const issue = (story ? slides[index] : event.target.closest('.slide'));
       if (issue?.matches('.reader-page[data-beat]')) return readEdition(issue);

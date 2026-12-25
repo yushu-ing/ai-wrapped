@@ -244,6 +244,11 @@ html:has(dialog[open]) { overflow: hidden }
 .ready .recording { opacity: 0; transform: translate3d(0,-24px,0) scale(1.22) }
 .ready .curtain { opacity: 1; transform: none; pointer-events: auto }
 .ready #skip { display: none }
+.intro-credit {
+  position: absolute; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 2;
+  text-align: center; font-size: 12px; letter-spacing: .16em; color: rgba(226,236,255,.58);
+  pointer-events: none;
+}
 @media (min-width:780px) and (min-height:700px) {
   .curtain .lockup { font-size: 80px }
 }
@@ -1101,7 +1106,7 @@ html:has(dialog[open]) { overflow: hidden }
   background: radial-gradient(ellipse 74% 58% at 50% 48%, rgba(44,104,230,.18), transparent 72%),
               linear-gradient(180deg, rgba(4,9,26,.34) 0%, transparent 18%, transparent 82%, rgba(4,9,26,.54) 100%) }
 .share-card .paper { z-index: 1; overflow: hidden }
-.share-card .content { justify-content: center; gap: 14px; position: relative }
+.share-card .content { justify-content: center; gap: 10px; position: relative }
 .ssr-rays {
   position: absolute; left: 50%; top: 50%; width: min(640px, 140vw); aspect-ratio: 1;
   margin-left: calc(min(640px, 140vw) / -2); margin-top: calc(min(640px, 140vw) / -2);
@@ -1113,8 +1118,8 @@ html:has(dialog[open]) { overflow: hidden }
   mask-image: radial-gradient(circle, rgba(0,0,0,.9) 18%, transparent 69%);
 }
 .collector-card {
-  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px;
-  padding: 20px 20px 16px; border-radius: 22px; overflow: hidden;
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 11px;
+  padding: 16px 18px 13px; border-radius: 20px; overflow: hidden;
   background: linear-gradient(156deg, rgba(16,38,94,.92) 0%, rgba(9,20,56,.96) 52%, rgba(6,13,38,.98) 100%);
   border: 1.5px solid rgba(246,216,137,.58);
   box-shadow: inset 0 0 0 1px rgba(154,205,255,.20), 0 24px 62px rgba(2,6,22,.70), 0 0 42px rgba(64,132,255,.22);
@@ -1189,10 +1194,55 @@ html:has(dialog[open]) { overflow: hidden }
   letter-spacing: .12em; color: rgba(212,228,255,.72); padding-top: 2px; position: relative; z-index: 1 }
 .repack-btn {
   align-self: center; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px;
-  padding: 0 18px; min-height: 40px; border-radius: 999px; font-size: .86em; color: #e8f0ff;
+  padding: 0 16px; min-height: 36px; border-radius: 999px; font-size: .82em; color: #e8f0ff;
   background: rgba(10,22,58,.72); border: 1px solid rgba(246,216,137,.40);
 }
-.repack-btn .icon { width: 15px }
+.repack-btn .icon { width: 14px }
+
+/* NetEase-style collector colophon bar & offline studio modal (Scheme 1) */
+.brand-strip {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(9,20,54,.84), rgba(5,12,34,.92));
+  border: 1px solid rgba(246,216,137,.28);
+  box-shadow: 0 10px 28px rgba(2,6,22,.42);
+}
+.brand-copy { min-width: 0 }
+.brand-eyebrow { display: block; font-size: .7em; letter-spacing: .14em; color: #f7dc8e; font-weight: 600 }
+.brand-hook { font-size: .77em; color: #e4efff; margin-top: 2px; line-height: 1.32 }
+.brand-qr {
+  flex: none; width: 42px; height: 42px; border-radius: 7px;
+  background: #f8faff center / cover no-repeat;
+  border: 1px solid rgba(246,216,137,.52);
+  box-shadow: 0 4px 12px rgba(2,6,22,.45);
+}
+.brand-qr.large { width: 136px; height: 136px; border-radius: 12px; border-width: 1.5px; margin: 0 auto }
+.studio-trigger {
+  margin-top: 1.75em; padding: 9px 18px; min-height: 40px; border-radius: 999px; font-size: .82em;
+  color: #f6e7be; background: rgba(12,26,66,.68); border: 1px solid rgba(246,216,137,.42);
+  letter-spacing: .04em; backdrop-filter: blur(8px);
+}
+.studio-trigger:hover { border-color: rgba(246,216,137,.78); color: #fff }
+#studio-modal {
+  margin: auto; padding: 0; border: 0; background: transparent; color: #fff;
+  max-width: min(392px, calc(100vw - 28px)); width: 100%; overflow: visible;
+}
+#studio-modal::backdrop { background: rgba(3,8,24,.76); backdrop-filter: blur(8px) }
+.studio-sheet {
+  padding: 22px 22px 20px; border-radius: 22px; text-align: center;
+  background: linear-gradient(160deg, rgba(16,38,94,.97), rgba(7,15,42,.99));
+  border: 1.5px solid rgba(246,216,137,.46);
+  box-shadow: 0 28px 80px rgba(0,0,0,.72), inset 0 0 0 1px rgba(154,205,255,.16);
+}
+.studio-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; letter-spacing: .14em; color: #f7dc8e }
+.studio-close { width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; color: #d8e6ff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16) }
+.studio-sheet h3 { font: 400 28px/1.18 var(--display); color: #fff; margin-top: 10px }
+.studio-desc { font-size: 13px; color: #c9dcfa; line-height: 1.55; margin-top: 6px }
+.studio-qr-wrap { margin-top: 16px; padding: 14px 12px; border-radius: 16px; background: rgba(4,10,30,.52); border: 1px solid rgba(255,255,255,.1) }
+.studio-qr-wrap p { font-size: 12px; color: #dbe9ff; line-height: 1.5; margin-top: 10px }
+.studio-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px }
+.studio-copy { min-height: 42px; padding: 0 12px; border-radius: 12px; font-size: 13px; color: #eef4ff; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18) }
+.studio-copy.is-primary { background: linear-gradient(135deg, #f8df96, #e0ac44); color: #091436; border-color: transparent; font-weight: 620 }
 
 .pack-overlay {
   position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; overflow: hidden;
@@ -1269,17 +1319,20 @@ html:has(dialog[open]) { overflow: hidden }
 .share-card[data-pack="opening"] :is(.pack-tear-trigger, .pack-dial, .pack-orbit, .pack-shadow) { opacity: 0; pointer-events: none }
 .share-card[data-pack="opening"] .pack-sealed.has-video { opacity: 0 }
 .share-card[data-pack="opening"] .pack-sealed:not(.has-video) { opacity: 0; transform: scale(1.06) }
-.export .pack-overlay, .export .repack-btn { display: none !important }
-.compact .collector-card { gap: 10px; padding: 15px 16px 13px }
-.compact .cc-head { padding-bottom: 9px }
-.compact .cc-id h2 { font-size: 1.82em }
-.compact .cc-stat > b { font-size: 2.15em }
-.compact .cc-grid { gap: 9px 12px; padding-block: 9px }
-.compact .cc-val { font-size: 1.24em }
-.compact .cc-val.cc-long { font-size: .96em }
-.compact .cc-stamp { padding: 4px 8px; font-size: .74em }
-.compact .repack-btn { min-height: 36px; font-size: .82em }
-.ada-stinger .content { justify-content: center; text-align: center; position: relative; padding-bottom: 5% }
+.export .pack-overlay, .export .repack-btn, .export .studio-trigger, .export #studio-modal { display: none !important }
+.compact .collector-card { gap: 8px; padding: 13px 15px 11px }
+.compact .cc-head { padding-bottom: 7px }
+.compact .cc-id h2 { font-size: 1.76em }
+.compact .cc-stat > b { font-size: 2.08em }
+.compact .cc-grid { gap: 8px 11px; padding-block: 8px }
+.compact .cc-val { font-size: 1.2em }
+.compact .cc-val.cc-long { font-size: .92em }
+.compact .cc-stamp { padding: 3.5px 8px; font-size: .72em }
+.compact .brand-strip { padding: 6px 10px }
+.compact .brand-qr { width: 36px; height: 36px }
+.compact .brand-hook { font-size: .72em }
+.compact .repack-btn { min-height: 32px; font-size: .78em }
+.ada-stinger .content { justify-content: center; text-align: center; position: relative; padding-bottom: 10% }
 .ada-stinger footer { display: none }
 .afterglow { display: flex; flex-direction: column; align-items: center }
 .afterglow .brand { width: 5.6em; height: 5.6em; filter: drop-shadow(0 0 24px #93b9fdab) }
@@ -1292,6 +1345,7 @@ html:has(dialog[open]) { overflow: hidden }
   .ada-stinger.entering .afterglow .brand { animation: arrival 1.6s var(--ease) both }
   .ada-stinger.entering h2.rise { animation-delay: .44s }
   .ada-stinger.entering .punchline { animation-delay: 1.28s }
+  .ada-stinger.entering .studio-trigger { animation-delay: 1.72s }
   .ada-stinger.entering .outro { animation-delay: 2.08s }
   .crowns.entering .crown { animation: coronation 1.08s var(--ease) both }
   .crowns.entering .winner { animation-delay: calc(var(--order) * 145ms) }

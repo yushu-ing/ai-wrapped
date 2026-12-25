@@ -188,7 +188,7 @@ function checkPage() {
     if (document.getAnimations().length) issues.push('export has live animations');
     if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],#transition-stage[data-effect],main[data-turn],#whale-stage.swimming,.digit-tray,video[src]')) issues.push('export has motion layers');
     if (!target.matches('.reader-page') && !document.fonts.check('32px "Wrapped Display"', '年5')) issues.push('font not ready');
-    if (document.querySelector('dialog').open || document.querySelector('nav').offsetHeight) issues.push('overlay');
+    if (document.querySelector('dialog[open]') || document.querySelector('nav').offsetHeight) issues.push('overlay');
     if (document.querySelectorAll('.slide.export-target').length !== 1) issues.push('not single');
     for (const el of target.querySelectorAll('.rise')) {
       const style = getComputedStyle(el);
@@ -322,7 +322,7 @@ async function verify(browser) {
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.click('#replay');
   await p.click('#skip');
-  assert.equal(await p.locator('dialog').isVisible(),false);
+  assert.equal(await p.locator('#intro-theater').isVisible(),false);
   await p.setViewportSize({width:1440,height:900});
   await p.goto(report+'?skipIntro=1');
   await p.click('.jumps [data-to="month-10"]');

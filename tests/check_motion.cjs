@@ -396,6 +396,10 @@ async function verifyMotion(browser) {
   assert.ok([...labels].some(s=>/\d\.\d万/.test(s)));
   assert.equal(await current(page),'ada-stinger');
   assert.equal(await page.locator('#next').isDisabled(),true);
+  await page.click('#ada-stinger [data-open-studio]');
+  assert.equal(await page.locator('#studio-modal[open]').count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#studio-modal[open]').count(),0);
   assert.ok(await page.locator('video').evaluateAll(nodes=>nodes.every(v=>v.paused)));
   assert.equal(tested.size,8);
   assert.equal(surfaces.size,10);
