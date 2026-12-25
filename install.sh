@@ -113,47 +113,67 @@ install_one() {
     return 1
   fi
 
-  if [[ "${USE_SYMLINK}" == true ]]; then
-    if [[ -L "${dest}" ]]; then
-      rm -f "${dest}"
-    elif [[ -e "${dest}" ]]; then
-      rm -rf "${dest}"
+  # Use a private directory on the destination volume so both moves are renames.
+  (
+    local work stage backup required linked=false
+    work="$(mktemp -d "${dest_parent}/.${SKILL_NAME}.XXXXXXXX")"
+    stage="${work}/stage"
+    backup="${work}/backup"
+    finish_install() {
+      local status=$?
+      if [[ $status -ne 0 && ( -e "$backup" || -L "$backup" ) ]]; then
+        if [[ -e "$dest" || -L "$dest" ]] || ! mv "$backup" "$dest"; then
+          echo "Error: previous installation retained at $backup" >&2
+          exit 1
+        fi
+      fi
+      rm -rf "$work"
+      exit "$status"
+    }
+    trap finish_install EXIT
+
+    if [[ "$USE_SYMLINK" == true ]]; then
+      if [[ -e "$dest" || -L "$dest" ]]; then
+        mv "$dest" "$backup"
+      fi
+      if ln -s "$SRC_REAL" "$stage"; then
+        linked=true
+      else
+        echo "Warning: symlink creation failed, falling back to copy." >&2
+        rm -f "$stage"
+      fi
     fi
-    ln -s "${SRC_REAL}" "${dest}"
-    echo "Linked:  ${dest} -> ${SRC_REAL}"
-  else
-    local stage="${dest_parent}/.${SKILL_NAME}.stage.$$"
-    local backup="${dest_parent}/.${SKILL_NAME}.bak.$$"
-    rm -rf "${stage}" "${backup}"
-    cp -R "${SRC_REAL}" "${stage}"
-    if [[ ! -f "${stage}/SKILL.md" ]]; then
-      rm -rf "${stage}"
-      echo "Error: staged copy missing SKILL.md for ${dest}" >&2
-      return 1
+    if [[ "$linked" == false ]]; then
+      cp -R "$SRC_REAL" "$stage"
+      find "$stage" -type d -name "__pycache__" -prune -exec rm -rf {} +
+      find "$stage" -type f -name "*.pyc" -delete
+      chmod +x "$stage/scripts/"*.py 2>/dev/null || true
     fi
-    find "${stage}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-    find "${stage}" -type f -name "*.pyc" -delete 2>/dev/null || true
-    chmod +x "${stage}/scripts/"*.py 2>/dev/null || true
-    if [[ -L "${dest}" ]]; then
-      rm -f "${dest}"
-    elif [[ -e "${dest}" ]]; then
-      mv "${dest}" "${backup}"
+    for required in SKILL.md scripts/collect_chats.py scripts/render_wrapped.py; do
+      if [[ ! -f "$stage/$required" ]]; then
+        echo "Error: staged skill missing $required for $dest" >&2
+        exit 1
+      fi
+    done
+    if [[ "$USE_SYMLINK" == false && ( -e "$dest" || -L "$dest" ) ]]; then
+      mv "$dest" "$backup"
     fi
-    if mv "${stage}" "${dest}"; then
-      rm -rf "${backup}"
+    mv "$stage" "$dest"
+    if [[ "$linked" == true ]]; then
+      echo "Linked:  $dest -> $SRC_REAL"
     else
-      [[ -e "${backup}" ]] && mv "${backup}" "${dest}" || true
-      rm -rf "${stage}"
-      echo "Error: failed to install ${dest}" >&2
-      return 1
+      echo "Copied:  $dest"
     fi
-    echo "Copied:  ${dest}"
-  fi
+  )
 }
 
 if [[ "${PROJECT_SET}" == true ]]; then
   install_one "${PROJECT_DIR}/.agents/skills"
-  echo "Done! Project skill ready in ${PROJECT_DIR}/.agents/skills/${SKILL_NAME}"
+  if [[ "$UNINSTALL" == true ]]; then
+    echo "Uninstall complete."
+  else
+    echo "Done! Project skill ready in $PROJECT_DIR/.agents/skills/$SKILL_NAME"
+  fi
   exit 0
 fi
 
@@ -166,6 +186,9 @@ case "${TARGET}" in
       "${HOME}/.codex/skills"
       "${HOME}/.agents/skills"
     )
+    for opt in .gemini .config/opencode .kimi; do
+      [[ -d "$HOME/$opt" ]] && TARGET_DIRS+=("$HOME/$opt/skills")
+    done
     [[ -d "${HOME}/.cursor" ]] && TARGET_DIRS+=("${HOME}/.cursor/skills")
     [[ -d "${HOME}/.workbuddy-ai" ]] && TARGET_DIRS+=("${HOME}/.workbuddy-ai/skills")
     [[ -d "${HOME}/.workbuddy" ]] && TARGET_DIRS+=("${HOME}/.workbuddy/skills")

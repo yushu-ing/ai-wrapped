@@ -73,7 +73,10 @@ def build(source):
     for key, name in names.items():
         font["name"].setName(name, key, 3, 1, 1033)
     font.flavor = "woff2"
-    font.save(SKILL / "assets" / "fonts" / "wrapped-display.woff2")
+    out_woff2 = SKILL / "assets" / "fonts" / "wrapped-display.woff2"
+    font.save(out_woff2)
+    chars_out = SKILL / "assets" / "fonts" / "wrapped-display.chars.txt"
+    chars_out.write_text("".join(sorted(chr(cp) for cp in font.getBestCmap())), encoding="utf-8")
 
 
 if __name__ == "__main__":

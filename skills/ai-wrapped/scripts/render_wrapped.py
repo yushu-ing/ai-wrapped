@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v6.10 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v6.11 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -12,9 +12,11 @@ import datetime as dt
 import html
 import json
 import math
+import os
 import pathlib
 import random
 import re
+import secrets
 import sys
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -24,6 +26,59 @@ ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets"
 
 # Public editorial copy, separate from the chat metrics and author overrides.
 ISSUES = json.loads((ASSETS / "chronicle-2026.json").read_text(encoding="utf-8"))
+
+_DISPLAY_CHARS_PATH = ASSETS / "fonts" / "wrapped-display.chars.txt"
+_DISPLAY_GLYPHS = frozenset(_DISPLAY_CHARS_PATH.read_text(encoding="utf-8")) if _DISPLAY_CHARS_PATH.is_file() else frozenset()
+
+
+def needs_sans_fallback(text: str) -> bool:
+    """Return True when display text contains non-ASCII chars absent from wrapped-display.woff2."""
+    if not text or not _DISPLAY_GLYPHS:
+        return False
+    for ch in text:
+        cp = ord(ch)
+        if cp < 128 or ch.isspace():
+            continue
+        if ch not in _DISPLAY_GLYPHS:
+            return True
+    return False
+
+
+def _read_text_auto(path: pathlib.Path) -> str:
+    """Read UTF-8, UTF-8 with BOM, or UTF-16 (Windows PowerShell Out-File) text safely."""
+    raw = path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    return raw.decode("utf-8-sig")
+
+
+def _is_link_or_reparse(path: pathlib.Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        st = os.lstat(path)
+        if getattr(st, "st_file_attributes", 0) & 0x400:
+            return True
+    except OSError:
+        return False
+    return False
+
+
+def _atomic_write_text(path: pathlib.Path, content: str) -> None:
+    """Safely write UTF-8 text via sibling temp file and reject target symlinks/reparse points."""
+    out_dir = path.parent.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / path.name
+    if _is_link_or_reparse(target):
+        raise OSError(f"Refusing to overwrite symlink or reparse point: {target}")
+    tmp = out_dir / f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        if _is_link_or_reparse(target):
+            raise OSError(f"Refusing to overwrite symlink or reparse point: {target}")
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 MONTH_NAMES_EN = [
     "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
@@ -73,7 +128,7 @@ DEFAULT_BRAND = {
     "studio_en": "Yushu Studio",
     "account": "小宇Boi",
     "keyword": "AI年报",
-    "url": "https://github.com/yushu-ing",
+    "url": "https://github.com/yushu-ing/ai-wrapped",
     "qr_asset": "brand/yushu_qr.png",
 }
 NEWS_PHOTOS = {
@@ -113,6 +168,14 @@ def excerpt(val: str, limit: int = 72) -> str:
         head = re.split(r"[:：]\s*(?:1\.|1、)", head, 1)[0].rstrip(" ：:，,。")
         return (head[:limit].rstrip() + "…") if head else "（隐私内容已省略）"
     return head[:limit].rstrip() + "…" if len(head) > limit else head
+
+
+def excerpt_html(val: str, limit: int = 72) -> str:
+    """Render an escaped excerpt with bilingual fallback when fully redacted."""
+    out = excerpt(val, limit)
+    if out == "（隐私内容已省略）":
+        return ui("（隐私内容已省略）", "(Private content omitted)")
+    return esc(out)
 
 
 def fmt_num(n: int) -> str:
@@ -218,6 +281,7 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
             "headline": headline,
             "vibe": vibe,
             "topics": topics[:3],
+            **({"topics_en": ["Multi-topic exploration"]} if topics == ["多主题探索"] else {}),
             "highlight": highlight,
             "summary": summary,
             "headline_en": headline_en,
@@ -228,7 +292,8 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
 
     late_quote = ""
     if metrics["clock"]["late_night_moments"]:
-        lm = metrics["clock"]["late_night_moments"][0]
+        sorted_late = sorted(metrics["clock"]["late_night_moments"], key=lambda q: len(q.get("snippet", "")) > 38)
+        lm = next((q for q in sorted_late if "00:00" <= q.get("time", "") <= "05:30" and q.get("snippet")), sorted_late[0])
         late_quote = f"{lm['date']} 凌晨 {lm['time']}，你还在 {lm['app']} 里追着「{lm['project'] or lm['title'] or lm['snippet'][:24]}」不放。"
     else:
         late_quote = f"你最常聊天的时段是 {metrics['clock']['peak_hour']:02d}:00。"
@@ -279,38 +344,89 @@ def _clean_str_list(val: Any) -> Optional[List[str]]:
     return None
 
 
-def merge_editorial(default_ed: Dict[str, Any], custom_ed: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _normalize_month_key(raw_key: Any) -> Optional[str]:
+    """Normalize '3', '03', '2026-03', '3月', '03月' safely (never crash on superscripts like '²')."""
+    s = str(raw_key if raw_key is not None else "").strip()
+    if not s:
+        return None
+    if s.isdecimal():
+        n = int(s)
+        return f"{n:02d}" if 1 <= n <= 12 else None
+    m = re.fullmatch(r"(?:20\d{2}[-/.])?0?(\d{1,2})月?", s)
+    if m and m.group(1).isdecimal():
+        n = int(m.group(1))
+        return f"{n:02d}" if 1 <= n <= 12 else None
+    return None
+
+
+def merge_editorial(default_ed: Dict[str, Any], custom_ed: Optional[Dict[str, Any]],
+                    diagnostics: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if not isinstance(custom_ed, dict) or not custom_ed:
         return default_ed
     merged = dict(default_ed)
+    known_top = {
+        "hero_subtitle", "hero_subtitle_en", "apps_commentary", "apps_commentary_en",
+        "clock_commentary", "clock_commentary_en", "catchphrase_commentary",
+        "catchphrase_commentary_en", "personality_verdict", "personality_verdict_en",
+        "year_end_letter", "year_end_letter_en", "top_topics", "top_topics_en",
+        "opening_snippet", "late_night_quote", "months", "note",
+    }
+    applied_months: List[str] = []
+    warnings: List[str] = []
     for k, v in custom_ed.items():
         if k == "months":
+            pairs: List[tuple[Any, Any]] = []
             if isinstance(v, dict):
-                m_out = dict(default_ed["months"])
-                for mk, mv in v.items():
-                    norm_mk = f"{int(mk):02d}" if str(mk).isdigit() else str(mk)
-                    if norm_mk in m_out and isinstance(mv, dict):
-                        base_m = dict(m_out[norm_mk])
-                        for kk, vv in mv.items():
-                            if vv is None or vv == "":
-                                continue
-                            if kk in ("topics", "topics_en"):
-                                cleaned = _clean_str_list(vv)
-                                if cleaned:
-                                    base_m[kk] = cleaned
-                            elif kk == "chronicle":
-                                if isinstance(vv, (bool, str, dict)):
-                                    base_m[kk] = vv
-                            elif isinstance(vv, (str, int, float)):
-                                base_m[kk] = str(vv)
-                        m_out[norm_mk] = base_m
-                merged["months"] = m_out
+                pairs = list(v.items())
+            elif isinstance(v, list):
+                for item in v:
+                    if isinstance(item, dict):
+                        mk = item.get("key") or item.get("month")
+                        pairs.append((mk, item))
+                    else:
+                        warnings.append(f"Ignored non-object entry in editorial months list: {type(item).__name__}")
+            else:
+                warnings.append(f"Ignored invalid editorial 'months' type: {type(v).__name__}")
+            m_out = dict(default_ed["months"])
+            for mk, mv in pairs:
+                norm_mk = _normalize_month_key(mk)
+                if not norm_mk or norm_mk not in m_out or not isinstance(mv, dict):
+                    warnings.append(f"Ignored unrecognized editorial month entry: {mk!r}")
+                    continue
+                base_m = dict(m_out[norm_mk])
+                changed = False
+                for kk, vv in mv.items():
+                    if kk in ("key", "month") or vv is None or vv == "":
+                        continue
+                    if kk in ("topics", "topics_en"):
+                        cleaned = _clean_str_list(vv)
+                        if cleaned:
+                            base_m[kk] = cleaned
+                            changed = True
+                    elif kk == "chronicle":
+                        if isinstance(vv, (bool, str, dict)):
+                            base_m[kk] = vv
+                            changed = True
+                    elif isinstance(vv, (str, int, float)):
+                        base_m[kk] = str(vv)
+                        changed = True
+                if changed and norm_mk not in applied_months:
+                    applied_months.append(norm_mk)
+                m_out[norm_mk] = base_m
+            merged["months"] = m_out
         elif k in ("top_topics", "top_topics_en"):
             cleaned = _clean_str_list(v)
             if cleaned:
                 merged[k] = cleaned
         elif isinstance(v, (str, int, float)) and str(v) != "":
             merged[k] = str(v)
+            if k not in known_top:
+                warnings.append(f"Unknown top-level editorial key: {k!r}")
+        elif k not in known_top:
+            warnings.append(f"Ignored unknown editorial key: {k!r}")
+    if diagnostics is not None:
+        diagnostics["applied_months"] = sorted(applied_months)
+        diagnostics["warnings"] = warnings
     return merged
 
 
@@ -378,6 +494,22 @@ def local_list(zh: list, en: Optional[list], tag: str, limit: int) -> str:
                    for lang, items in (("zh", zh), ("en", en)) for name in items[:limit])
 
 
+def _as_of_date(metrics: Dict[str, Any]) -> Optional[dt.date]:
+    raw = metrics.get("as_of")
+    if not raw or not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if s.endswith(("Z", "z")):
+        s = s[:-1] + "+00:00"
+    try:
+        return dt.datetime.fromisoformat(s).date()
+    except ValueError:
+        try:
+            return dt.date.fromisoformat(s[:10])
+        except ValueError:
+            return None
+
+
 def month_news(metrics: Dict[str, Any], month: int, entry: Dict[str, Any]) -> Dict[str, Any]:
     """Issue text is editorial material, never inferred from the reader's activity."""
     item = entry.get("chronicle")
@@ -385,7 +517,9 @@ def month_news(metrics: Dict[str, Any], month: int, entry: Dict[str, Any]) -> Di
         return {}
     issue = {}
     if metrics.get("target_year_int") == 2026:
-        issue = ISSUES.get(f"{month:02d}", {})
+        cutoff_d = _as_of_date(metrics)
+        if cutoff_d is None or cutoff_d.year > 2026 or (cutoff_d.year == 2026 and month <= cutoff_d.month):
+            issue = ISSUES.get(f"{month:02d}", {})
     if not item:
         return issue
     # A custom news item replaces the whole original story. This avoids pairing
@@ -929,11 +1063,12 @@ def intro(year: str, username: str, include_video: bool = True, first_active: Op
 
 def cover(metrics: Dict[str, Any], ed: Dict[str, Any], first_active: Optional[int] = None) -> str:
     year, username = esc(metrics["year"]), esc(metrics["user_name"])
+    byline_cls = "byline sans-fallback" if needs_sans_fallback(str(metrics.get("user_name") or "")) else "byline"
     totals = metrics["totals"]
     return f"""
     <div class="cover-title rise">
       {title_lockup(year)}
-      <div class="byline">@{username}</div>
+      <div class="{byline_cls}">@{username}</div>
       <p>{counted_pair(ed["hero_subtitle"], ed["hero_subtitle_en"])}</p>
     </div>
     <div class="cover-stats rise">
@@ -951,12 +1086,12 @@ def opening_card(metrics: Dict[str, Any], ed: Optional[Dict[str, Any]] = None) -
     if first:
         raw_snippet = (ed or {}).get("opening_snippet") or first["snippet"]
         front = (f'<time>{esc(first["date"])}　{esc(first["time"])}</time>'
-                 f'<strong class="quotation">“{esc(excerpt(raw_snippet, 120))}”</strong>'
+                 f'<strong class="quotation">“{excerpt_html(raw_snippet, 120)}”</strong>'
                  f'<span class="origin">{esc(first["app"])}'
                  + (f'　·　{esc(first["model"])}' if first.get("model") else "") + '</span>')
     if obsession:
         back = (f'<time>{esc(obsession["first_date"])}　{esc(obsession["first_time"])}</time>'
-                f'<strong>{esc(excerpt(obsession["name"]))}</strong>'
+                f'<strong>{excerpt_html(obsession["name"])}</strong>'
                 f'<span class="origin">{esc(obsession["app"])}　·　{count(obsession["days"])} {ui("天", "days")}'
                 f'　·　{count(obsession["messages"])} {ui("条消息", "messages")}</span>')
     edition = (esc(metrics["year"]) + " 年") if metrics.get("target_year_int") else "记录里"
@@ -1340,13 +1475,18 @@ def clock_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
             q_text = ed.get("late_night_quote") or item["snippet"]
             result += (f'<div class="night-quotes rise"><b>{ui("凌晨提问（00:00–05:30）", "After midnight (00:00–05:30)")} {count(nights)} {ui("次", "prompts")}</b>'
                        f'<blockquote><time>{esc(item["date"][5:])}　{esc(quote_time)}　·　{esc(item["app"])}</time>'
-                       f'“{esc(excerpt(q_text, 42))}”</blockquote></div>')
+                       f'“{excerpt_html(q_text, 42)}”</blockquote></div>')
             break
     if total and ed.get("clock_commentary"):
         note_text = ed["clock_commentary"]
-        # Keep the first clause if the rest repeats the selected quote date/time.
+        # Drop trailing clause or redundant default line if it merely repeats the selected quote date/time.
         if (quote_time and quote_time in note_text) or (quote_date and quote_date in note_text):
-            note_text = re.split(r"[。；;]", note_text, 1)[0].rstrip("。；;") + "。"
+            clauses = [c.strip() for c in re.split(r"[。；;]", note_text) if c.strip()]
+            non_dup = [c for c in clauses if (not quote_time or quote_time not in c) and (not quote_date or quote_date not in c)]
+            if non_dup:
+                note_text = non_dup[0] + "。"
+            elif clauses:
+                note_text = clauses[0] + "。"
         result += f'<p class="clock-note rise">{ui(note_text, ed["clock_commentary_en"])}</p>'
     return result
 
@@ -1487,9 +1627,10 @@ def month_card(m: Dict[str, Any], ed: Dict[str, Any], metrics: Dict[str, Any]) -
     topics = local_list(ed["topics"], ed.get("topics_en"), "li", 3)
     title = "".join(f'<span data-edition="zh">{counted_text(line)}</span>' for line in ed["headline"].split(" · ", 1))
     title += "".join(f'<span data-edition="en">{counted_text(line)}</span>' for line in ed["headline_en"].split(" · ", 1))
+    h2_cls = ' class="sans-fallback"' if needs_sans_fallback(ed["headline"]) else ""
     header = f"""<header class="month-title rise">
       <div><b>{ui(f"{month:02d} 月", MONTH_NAMES_EN[month-1].title())}</b> <small>{counted_pair(delta, delta_en)}</small></div>
-      <h2>{title}</h2>
+      <h2{h2_cls}>{title}</h2>
     </header>"""
     quote = f'<p class="highlight rise">{edition_html(press_names(ed["highlight"]), press_names(ed["highlight_en"]))}</p>'
 
@@ -1664,26 +1805,30 @@ def studio_modal(brand: Optional[Dict[str, str]]) -> str:
     """Offline studio attribution & same-Skill pickup modal (zero external links or requests)."""
     if not brand:
         return ""
-    studio_zh = esc(brand["studio_zh"])
-    studio_en = esc(brand["studio_en"])
-    account = esc(brand["account"])
-    keyword = esc(brand["keyword"])
+    studio_zh_raw = str(brand["studio_zh"])
+    studio_en_raw = str(brand["studio_en"])
+    account_raw = str(brand["account"])
+    keyword_raw = str(brand["keyword"])
+    studio_zh = esc(studio_zh_raw)
+    studio_en = esc(studio_en_raw)
+    account = esc(account_raw)
+    keyword = esc(keyword_raw)
     url = esc(brand["url"])
     return f"""
 <dialog id="studio-modal" aria-label="{studio_zh} · 获取同款 AI 年报" data-en-label="{studio_en} · Get AI Wrapped">
   <div class="studio-sheet">
     <header class="studio-head">
-      <span>✦ {ui(studio_zh + " 出品", "Crafted by " + studio_en)}</span>
+      <span>✦ {ui(studio_zh_raw + " 出品", "Crafted by " + studio_en_raw)}</span>
       <button type="button" class="studio-close" aria-label="关闭" data-en-label="Close">×</button>
     </header>
     <h3>{ui("免费生成你的年度 AI 报告", "Make your own AI Wrapped")}</h3>
-    <p class="studio-desc">{ui("100% 本地离线开源 Skill，自动汇总 20+ 款 AI 对话记录。", "100% local & offline Skill supporting 20+ AI tools.")}</p>
+    <p class="studio-desc">{ui("本地脚本采集与离线网页渲染，开源 Skill 支持 20+ 款 AI 工具。", "Local script & standalone offline HTML Skill supporting 20+ AI tools.")}</p>
     <div class="studio-qr-wrap">
       <div class="brand-qr large" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></div>
       <p>{edition_html(f"扫码直达开源主页<br>或微信搜公众号「{account}」回复「{keyword}」", f'Scan for GitHub<br>or search WeChat "{account}"')}</p>
     </div>
     <div class="studio-actions">
-      <button type="button" class="studio-copy is-primary" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account}」", f'Copy "{account}"')}</button>
+      <button type="button" class="studio-copy is-primary" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account_raw}」", f'Copy "{account_raw}"')}</button>
       <button type="button" class="studio-copy" data-copy="{url}" data-copied-zh="已复制开源地址 ✓" data-copied-en="Copied URL ✓">{ui("复制开源地址", "Copy GitHub URL")}</button>
     </div>
   </div>
@@ -1897,7 +2042,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
             c0 = metrics["top_catchphrases"][0]
             val = c0["phrase"]
             cn = int(c0["count"])
-            cls = " cc-long" if len(val) > 10 else ""
+            cls = (" cc-long" if len(val) > 10 else "") + (" sans-fallback" if needs_sans_fallback(val) else "")
             trophies.append(
                 '<div class="cc-cell rise"><span class="cc-mark cc-quote" aria-hidden="true">“</span>'
                 f'<div><span>{ui("年度口头禅", "Catchphrase")}</span>'
@@ -1908,7 +2053,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
             k0 = metrics["top_keywords"][0]
             val = k0["word"]
             kn = int(k0["count"])
-            cls = " cc-long" if len(val) > 10 else ""
+            cls = (" cc-long" if len(val) > 10 else "") + (" sans-fallback" if needs_sans_fallback(val) else "")
             trophies.append(
                 '<div class="cc-cell rise"><span class="cc-mark cc-hash" aria-hidden="true">#</span>'
                 f'<div><span>{ui("年度常用词", "Top word")}</span>'
@@ -1964,12 +2109,12 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
     else:
         foot_right = ui("SSR · 年度珍藏", "SSR · EDITION")
     if brand:
-        studio_zh = esc(brand["studio_zh"])
-        studio_en = esc(brand["studio_en"])
+        studio_zh_raw = str(brand["studio_zh"])
+        studio_en_raw = str(brand["studio_en"])
         foot_html = (
             '<div class="cc-foot has-brand rise">'
             '<div class="cc-brand-meta">'
-            f'<span class="cc-brand-title">✦ {ui(studio_zh + " 出品", studio_en.upper())}</span>'
+            f'<span class="cc-brand-title">✦ {ui(studio_zh_raw + " 出品", studio_en_raw.upper())}</span>'
             f'<small class="cc-brand-sub">{ui("同款扫码获得", "Scan for yours")}</small>'
             '</div>'
             '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报" data-en-label="Scan for yours"></span>'
@@ -1981,11 +2126,12 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
             f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
             '</div>'
         )
+    name_cls = ' class="sans-fallback"' if needs_sans_fallback(str(metrics.get("user_name") or "")) else ""
     return (
         '<div class="collector-card">'
         '<header class="cc-head rise">'
         f'<div class="cc-id"><span class="cc-kicker">{kicker}</span>'
-        f'<h2>@{username}</h2><span class="cc-serial">{serial}</span></div>'
+        f'<h2{name_cls}>@{username}</h2><span class="cc-serial">{serial}</span></div>'
         f'{soul_html}'
         '</header>'
         + tagline_html
@@ -2157,7 +2303,9 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
                 features[news_id] = article
             page(news_id, f"{month} 月大事", breaking_stage(month, issue) if staged else article, month, not staged)
     # 2026-specific Starship Flight 16 double-catch montage and annual flight log.
-    if metrics.get("target_year_int") == 2026:
+    cutoff_d = _as_of_date(metrics)
+    show_dec21_2026 = metrics.get("target_year_int") == 2026 and (cutoff_d is None or cutoff_d >= dt.date(2026, 12, 21))
+    if show_dec21_2026:
         page("starship", "接住星舰", starship_card())
         page("starship-log", "星舰飞行志", flight_log())
     page("mixtape", "深聊收藏", mixtape_card(metrics))
@@ -2168,7 +2316,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         page("crowns", "年度之最", crowns_card(metrics))
     page("finale", "年度分享海报", finale_card(metrics, editorial))
     page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand))
-    if metrics.get("target_year_int") == 2026:
+    if show_dec21_2026:
         page("ada-stinger", "尾声", ada_stinger(brand=brand))
 
     en_titles = {
@@ -2283,7 +2431,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
   <div class="jumps">{jumps}</div>
   <div class="progress" aria-hidden="true"><i></i></div>
 </nav>
-<main>
+<main data-year="{year}">
 {body}
 </main>
 {supplements}
@@ -2420,7 +2568,7 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             ec_zh = issue["echo"]["zh"]
             bulletin.append(f'- **{_md_esc(ec_zh.get("badge", "前情回响"))}**　{_md_esc(ec_zh["text"])}')
         if not m["active"]:
-            lines.append(f"### {mk} 月 · {_md_esc(ed.get('headline', '离线充电'))}")
+            lines.append(f"### {mk} 月 · 离线充电 · 留白之月")
             lines.extend(bulletin)
             lines.append("- 状态：未检测到本地聊天记录（可导入 ChatGPT / Claude / DeepSeek 导出包补全）")
             lines.append("")
@@ -2435,7 +2583,8 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         lines.extend(bulletin)
         lines.append("")
 
-    if metrics.get("target_year_int") == 2026:
+    cutoff_d = _as_of_date(metrics)
+    if metrics.get("target_year_int") == 2026 and (cutoff_d is None or cutoff_d >= dt.date(2026, 12, 21)):
         lines.extend(["## 星舰飞行志", "", "2026 年发射 5 次。第 12、13、15 飞的助推器返航失利或中止。"
                       "第 16 飞实现首次双回收。", ""])
     footer_heading = f"## 致 {metrics['year']} 年的自己" if metrics.get("target_year_int") else "## 致历年的自己"
@@ -2450,7 +2599,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.10 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.11 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -2462,14 +2611,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     m_path = pathlib.Path(args.metrics).expanduser()
-    metrics = json.loads(m_path.read_text(encoding="utf-8"))
+    if not m_path.is_file():
+        print(json.dumps({"status": "error", "error": f"Metrics file not found: {m_path}"}, ensure_ascii=False))
+        return 1
+    try:
+        metrics = json.loads(_read_text_auto(m_path))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(json.dumps({"status": "error", "error": f"Failed to read metrics JSON ({m_path}): {exc}"}, ensure_ascii=False))
+        return 1
+
+    if args.brand_qr:
+        qr_check = pathlib.Path(args.brand_qr).expanduser()
+        if not qr_check.is_file():
+            print(json.dumps({"status": "error", "error": f"Custom --brand-qr file not found: {qr_check}"}, ensure_ascii=False))
+            return 1
+
     default_ed = build_default_editorial(metrics)
     custom_ed = None
     if args.editorial:
         ep = pathlib.Path(args.editorial).expanduser()
-        if ep.exists():
-            custom_ed = json.loads(ep.read_text(encoding="utf-8"))
-    editorial = merge_editorial(default_ed, custom_ed)
+        if not ep.is_file():
+            print(json.dumps({"status": "error", "error": f"Editorial file not found: {ep}"}, ensure_ascii=False))
+            return 1
+        try:
+            custom_ed = json.loads(_read_text_auto(ep))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            print(json.dumps({"status": "error", "error": f"Failed to parse editorial JSON ({ep}): {exc}"}, ensure_ascii=False))
+            return 1
+        if not isinstance(custom_ed, dict):
+            print(json.dumps({"status": "error", "error": f"Editorial JSON must be an object, got {type(custom_ed).__name__}"}, ensure_ascii=False))
+            return 1
+
+    diag: Dict[str, Any] = {}
+    editorial = merge_editorial(default_ed, custom_ed, diagnostics=diag)
 
     out_dir = pathlib.Path(args.out).expanduser() if args.out else m_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2477,12 +2651,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     html_path = out_dir / "index.html"
     md_path = out_dir / "wrapped-summary.md"
 
-    html_path.write_text(render_html(metrics, editorial, include_video=not args.no_video,
-                                     include_mascot=not args.no_mascot, lang=args.lang,
-                                     brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
-    md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
+    try:
+        _atomic_write_text(html_path, render_html(metrics, editorial, include_video=not args.no_video,
+                                                  include_mascot=not args.no_mascot, lang=args.lang,
+                                                  brand_mode=args.brand, brand_qr=args.brand_qr))
+        _atomic_write_text(md_path, render_markdown(metrics, editorial))
+    except OSError as exc:
+        print(json.dumps({"status": "error", "error": f"Failed to write output files: {exc}"}, ensure_ascii=False))
+        return 1
 
-    print(json.dumps({"status": "ok", "version": "6.10.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    payload: Dict[str, Any] = {
+        "status": "ok",
+        "version": "6.11.0",
+        "html_path": str(html_path.resolve()),
+        "markdown_path": str(md_path.resolve()),
+        "year": metrics["year"],
+        "video_loops": not args.no_video,
+        "brand": args.brand,
+    }
+    if args.editorial:
+        payload["editorial_applied_months"] = diag.get("applied_months", [])
+        if diag.get("warnings"):
+            payload["editorial_warnings"] = diag["warnings"]
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
 

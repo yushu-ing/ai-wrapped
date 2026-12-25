@@ -1,0 +1,14 @@
+{
+  "name": "ai-wrapped",
+  "version": "6.11.0",
+  "description": "Offline AI year in review with purified human-vs-AI attribution, Chinese and English editions, two-part monthly news, cinematic WebGL transitions, a Starship flight log, an interactive 3D foil booster-pack collector share card and personal AI rankings.",
+  "author": {
+    "name": "Yushu Studio",
+    "url": "https://github.com/yushu-ing/ai-wrapped"
+  },
+  "repository": "https://github.com/yushu-ing/ai-wrapped",
+  "license": "MIT",
+  "skills": [
+    "../skills/ai-wrapped"
+  ]
+}

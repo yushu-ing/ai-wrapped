@@ -1,6 +1,6 @@
 # 支持的 AI 聊天数据源与网页端导出指南
 
-`collect_chats.py` 坚持 **100% 本地离线 + 严格只读（SQLite `mode=ro`）+ 自动密钥脱敏**，无需联网上传任何聊天记录。
+`collect_chats.py` 坚持 **100% 本地脚本离线运行 + 只读打开原库（SQLite `mode=ro`，绝不修改聊天数据库内容）+ 默认自动密钥与 PII 脱敏**，脚本本身不发起任何网络请求。
 
 ---
 
@@ -81,6 +81,6 @@ python3 scripts/collect_chats.py \
 
 ## 三、隐私与安全保障
 
-- **零联网**：全程在用户本机执行，不发起任何 HTTP 请求。
-- **自动密钥脱敏**：无论是否开启 `--redact-pii`，所有提取进 `prompt-digest.md` 与 `raw-metrics.json` 的文本都会强制替换 OpenAI/Anthropic/GitHub/Google/AWS/Slack 密钥、JWT、Bearer Token 与私钥块，并隐藏本机用户主目录绝对路径。
-- **可选 PII 脱敏**：加上 `--redact-pii` 可额外隐藏邮箱、手机号与 IP 地址。
+- **零联网脚本**：采集与渲染全程在用户本机执行，脚本本身不发起任何 HTTP 请求。
+- **默认自动密钥与 PII 脱敏**：所有提取进 `prompt-digest.md` 与 `raw-metrics.json` 的文本都会强制替换常见 API Key、私钥（含 PKCS#8）、URL 内嵌凭据、JWT、Bearer Token、邮箱、手机号、身份证号、微信号、IPv4 与用户目录路径（可用 `--no-redact-pii` 关闭 PII 脱敏）。
+- **可选零文本出本机模式**：如不希望脱敏后的 `prompt-digest.md` 摘录进入云端 AI 助手撰写 `editorial.json`，可直接省略 `--editorial` 仅使用纯本地统计模板渲染。

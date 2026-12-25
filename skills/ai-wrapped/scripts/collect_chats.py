@@ -18,14 +18,17 @@ import datetime as dt
 import hashlib
 import io
 import json
+import math
 import os
 import pathlib
 import platform
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
+import tempfile
 import zipfile
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -34,7 +37,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "6.10.1"
+SCRIPT_VERSION = "6.11.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -44,14 +47,26 @@ SCRIPT_VERSION = "6.10.1"
 # because Python 3 Unicode \b treats CJK characters ("为"/"是"/"密") as \w,
 # which previously let secrets like "api为gsk_..." bypass redaction!
 SECRET_PATTERNS: List[Tuple[re.Pattern, str]] = [
-    # Generic key assignments, including Chinese separators "为"/"是" and full-width colons.
-    (re.compile(r"""(?i)((?:api(?:[_ -]?key)?|secret[_ -]?key|access[_ -]?token|auth[_ -]?token|密钥|秘钥)\s*(?:[:：=]|为|是)\s*["']?)[a-z0-9_.+/=-]{12,}"""), r"\1[REDACTED_SECRET]"),
-    # URL query auth tokens (e.g. WeChat tempkey=..., access_token=...)
+    (re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|$)"), "[REDACTED_PRIVATE_KEY]"),
+    (re.compile(r"(?i)((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp|https?|ftp)://[^/\s:@]+:)[^/\s@]+(@)"), r"\1[REDACTED_SECRET]\2"),
+    # Quoted assignments can contain spaces or punctuation outside the usual token alphabet.
+    (re.compile(r"""(?i)((?:app|client|webhook|signing)[_ -]?secret["']?\s*(?:[:：=]|为|是)\s*)(["'])(?:\\.|(?!\2)[^\r\n\\])*\2"""), r"\1\2[REDACTED_SECRET]\2"),
+    (re.compile(r"""(?i)((?:密码|口令|passwd|password)["']?\s*[:：=]\s*)(["'])(?:\\.|(?!\2)[^\r\n\\])*\2"""), r"\1\2[REDACTED_PASSWORD]\2"),
+    # Permit a closing JSON key quote and Chinese assignment separators.
+    (re.compile(r"""(?i)((?:api(?:[_ -]?key)?|secret[_ -]?key|access[_ -]?token|auth[_ -]?token|(?:app|client|webhook|signing)[_ -]?secret|密钥|秘钥)["']?\s*(?:[:：=]|为|是)\s*["']?)[a-z0-9_.+/%=!@#$^&*~-]{6,}"""), r"\1[REDACTED_SECRET]"),
     (re.compile(r"""(?i)((?:tempkey|access_token|auth_token|api_key|apikey|token|signature|sig)=)[A-Za-z0-9_.%+/=-]{16,}"""), r"\1[REDACTED_TOKEN]"),
-    # Plaintext password phrases (always redacted even without --redact-pii)
-    (re.compile(r"""(?i)((?:密码|口令|passwd|password)\s*(?:[:：=]|为|是)?\s*["']?)[A-Za-z0-9!@#$%^&*._\-]{5,}(["']?)"""), r"\1[REDACTED_PASSWORD]\2"),
-    (re.compile(r"-----BEGIN [A-Z0-9 ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]+ PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
-    (re.compile(r"(?<![A-Za-z0-9_])(sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_\-]{16,})(?![A-Za-z0-9_\-])"), "[REDACTED_API_KEY]"),
+    # Ordinary prose such as "password reset" is not a credential. Only 密码 can omit the separator.
+    (re.compile(r"""(?ix)(
+        (?:(?:密码|口令|passwd|password)["']?\s*[:：=]\s*["']?
+        |(?:(?:密码|口令|passwd|password)["']?\s*(?:为|是)\s*["']?|密码\s*["']?)
+          (?=[a-z]*[0-9!@#$%^&*.+_=/~-]))
+        )[a-z0-9!@#$%^&*.+_=/~-]{5,}"""), r"\1[REDACTED_PASSWORD]"),
+    (re.compile(r"(?<![A-Za-z0-9_])sk[_-](?:proj[_-]|ant[_-]|live[_-]|test[_-]|or-v1-)?[A-Za-z0-9_\-]{16,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"github_pat_[A-Za-z0-9_]{20,}"), "[REDACTED_GH_TOKEN]"),
+    (re.compile(r"LTAI[A-Za-z0-9]{12,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"[0-9a-fA-F]{32}\.[A-Za-z0-9]{12,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"ya29\.[A-Za-z0-9_\-]{20,}"), "[REDACTED_TOKEN]"),
+    (re.compile(r"\d{8,11}:[A-Za-z0-9_\-]{30,}"), "[REDACTED_TOKEN]"),
     (re.compile(r"(?<![A-Za-z0-9_])(nvapi-[A-Za-z0-9_\-]{16,})(?![A-Za-z0-9_\-])"), "[REDACTED_API_KEY]"),
     (re.compile(r"(?<![A-Za-z0-9_])(gsk_[A-Za-z0-9_\-]{16,})(?![A-Za-z0-9_\-])"), "[REDACTED_API_KEY]"),
     (re.compile(r"(?<![A-Za-z0-9_])(hf_[A-Za-z0-9]{16,})(?![A-Za-z0-9])"), "[REDACTED_API_KEY]"),
@@ -61,23 +76,27 @@ SECRET_PATTERNS: List[Tuple[re.Pattern, str]] = [
     (re.compile(r"(?<![A-Za-z0-9_])(AIza[0-9A-Za-z_\-]{20,})(?![A-Za-z0-9_\-])"), "[REDACTED_GOOGLE_KEY]"),
     (re.compile(r"(?<![A-Za-z0-9_])(AKIA[0-9A-Z]{16})(?![A-Za-z0-9])"), "[REDACTED_AWS_KEY]"),
     (re.compile(r"(?<![A-Za-z0-9_])(xox[baprs]-[0-9A-Za-z\-]{10,})(?![A-Za-z0-9\-])"), "[REDACTED_SLACK_TOKEN]"),
-    (re.compile(r"(?<![A-Za-z0-9_])Bearer\s+[A-Za-z0-9\-._~+/]+=*(?![A-Za-z0-9\-._~+/=])"), "Bearer [REDACTED_TOKEN]"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9_])Bearer\s+[A-Za-z0-9\-._~+/]+=*(?![A-Za-z0-9\-._~+/=])"), "Bearer [REDACTED_TOKEN]"),
     (re.compile(r"(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}(?![A-Za-z0-9_\-])"), "[REDACTED_JWT]"),
 ]
 
 PII_PATTERNS: List[Tuple[re.Pattern, str]] = [
-    (re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9.\-])"), "[EMAIL]"),
+    (re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9\-])"), "[EMAIL]"),
     (re.compile(r"(?i)(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._\-]+@[A-Za-z0-9.\-]*(?:mac|mini|air|pro|book|studio|local|localhost|ubuntu|debian|centos|arch|fedora|desktop|laptop|server|host)[A-Za-z0-9.\-]*(?![A-Za-z0-9.\-])"), "[USER@HOST]"),
     (re.compile(r"(?i)(?<![A-Za-z0-9])users-[A-Za-z0-9_.-]+"), "[LOCAL_USER]"),
     (re.compile(r"(?<!\d)(?:\+?86[\-\s]?)?1[3-9]\d{9}(?!\d)"), "[PHONE]"),
-    (re.compile(r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?![0-9.])"), "[IP]"),
+    (re.compile(r"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)"), "[IP]"),
+    (re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)"), "[ID_NUMBER]"),
+    (re.compile(r"(?i)wxid_[A-Za-z0-9_-]+"), "[WECHAT_ID]"),
 ]
 
 USER_REQUEST_RE = re.compile(r"<user_request>\s*([\s\S]*?)\s*</user_request>", re.IGNORECASE)
 USER_REQUEST_OPEN_RE = re.compile(r"<user_request>\s*([\s\S]*)$", re.IGNORECASE)
 CODEX_MY_REQUEST_RE = re.compile(r"(?m)^##\s*My request(?: for Codex)?\s*:\s*([\s\S]*)$", re.IGNORECASE)
 QUESTION_REPLY_RE = re.compile(r"<send_user_message_question_reply\b[^>]*>([\s\S]*?)(?:</send_user_message_question_reply>|$)", re.IGNORECASE)
+_CLAUDE_COMMAND_RE = re.compile(r"<(local-command-caveat|command-name|command-message|command-args|local-command-stdout|bash-input)\b[^>]*>[\s\S]*?(?:</\1>|$)", re.IGNORECASE)
 PRE_UNWRAP_BLOCK_RES = [
+    _CLAUDE_COMMAND_RE,
     re.compile(r"<system-reminder\b[^>]*>[\s\S]*?(?:</system-reminder>|$)", re.IGNORECASE),
     re.compile(r"<t3_code_instructions\b[^>]*>[\s\S]*?</t3_code_instructions>", re.IGNORECASE),
     re.compile(r"<INSTRUCTIONS\b[^>]*>[\s\S]*?(?:</INSTRUCTIONS>|$)", re.IGNORECASE),
@@ -87,6 +106,7 @@ PRE_UNWRAP_BLOCK_RES = [
     re.compile(r"<environment_context\b[^>]*>[\s\S]*?(?:</environment_context>|$)", re.IGNORECASE),
 ]
 BOILERPLATE_BLOCK_RES = [
+    _CLAUDE_COMMAND_RE,
     re.compile(r"<t3_code_instructions\b[^>]*>[\s\S]*?</t3_code_instructions>", re.IGNORECASE),
     re.compile(r"<t3_context\b[^>]*>[\s\S]*?(?:</t3_context>|$)", re.IGNORECASE),
     re.compile(r"<environment_context\b[^>]*>[\s\S]*?(?:</environment_context>|$)", re.IGNORECASE),
@@ -148,7 +168,10 @@ BOILERPLATE_PREFIXES = (
 
 CODE_FENCE_RE = re.compile(r"```[\s\S]*?```")
 URL_RE = re.compile(r"https?://\S+")
-PATH_RE = re.compile(r"(?:/Users/[^\s/\"'<>]+|/home/[^\s/\"'<>]+|[A-Za-z]:\\Users\\[^\s\\\"'<>]+|(?:/private)?/var/folders/[^\s\"'<>]+)")
+PATH_RE = re.compile(
+    r"""(?i)(?:/(?:Users|home)/|[a-z]:[\\/]Users[\\/])"""
+    r"""(?:[^\r\n/\\:"'<>]+(?=[/\\])|[^\s/\\'"<>]+)|(?:/private)?/var/folders/[^\s"'<>]+"""
+)
 
 EN_STOPWORDS = {
     "the", "and", "for", "that", "this", "with", "from", "have", "are", "was", "were",
@@ -201,10 +224,18 @@ CATCHPHRASE_CANDIDATES = [
 ]
 
 
+_SURROGATES = re.compile(r"[\ud800-\udfff]")
+
+
+def _sanitize_unicode(text: str) -> str:
+    """json.loads can return unpaired UTF-16 surrogates even for valid UTF-8 input."""
+    return _SURROGATES.sub("", text)
+
+
 def redact_text(text: str, redact_pii: bool = False) -> str:
     if not text:
         return ""
-    out = text
+    out = _sanitize_unicode(text)
     for pat, repl in SECRET_PATTERNS:
         out = pat.sub(repl, out)
     if redact_pii:
@@ -289,7 +320,7 @@ def clean_user_text(raw: str) -> str:
     """Strip agent framework boilerplate and extract real human prompt text."""
     if not raw or not isinstance(raw, str):
         return ""
-    text = raw.strip()
+    text = _sanitize_unicode(raw).strip()
     if not text:
         return ""
 
@@ -445,41 +476,57 @@ def extract_codex_user_text(payload: Dict[str, Any]) -> Tuple[str, int]:
     return cleaned, excluded_chars
 
 
+_MIN_EPOCH, _MAX_EPOCH = 946684800, 4102444800  # 2000-01-01 to 2100-01-01 UTC
+
+
+def _parse_as_of(value: str) -> dt.datetime:
+    """Normalize ISO fractions and UTC designators for Python 3.9/3.10."""
+    s = re.sub(r"[Zz]$", "+00:00", value.strip())
+    s = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", s)
+    # Older fromisoformat accepts exactly three or six fractional digits.
+    s = re.sub(r"(?<=\d:\d\d:\d\d)[.,](\d+)", lambda m: "." + m[1][:6].ljust(6, "0"), s)
+    return dt.datetime.fromisoformat(s)
+
+
 def parse_timestamp(val: Any) -> Optional[float]:
-    """Parse ISO-8601 string or epoch seconds/milliseconds into POSIX timestamp float."""
-    if val is None or val == "":
-        return None
-    if isinstance(val, (int, float)):
+    """Accept ISO-8601 and finite seconds, milliseconds, microseconds or nanoseconds."""
+    try:
+        if isinstance(val, str):
+            val = val.strip()
+            if not val:
+                return None
+            if not re.fullmatch(r"[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", val):
+                try:
+                    v = _parse_as_of(val).timestamp()
+                except ValueError:
+                    # Do not silently discard an unrecognized timezone suffix.
+                    v = dt.datetime.strptime(val, "%Y/%m/%d %H:%M:%S").replace(tzinfo=dt.timezone.utc).timestamp()
+                return v if _MIN_EPOCH <= v <= _MAX_EPOCH else None
+        elif not isinstance(val, (int, float)):
+            return None
         v = float(val)
-        if v <= 0:
+        if not math.isfinite(v):
             return None
-        # Heuristic: milliseconds (> 1e11) vs microseconds (> 1e14) vs seconds
-        if v > 1e14:
-            return v / 1e6
-        if v > 1e11:
-            return v / 1000.0
-        if v < 1e8:
+        if v > 1e17:
+            v /= 1e9
+        elif v > 1e14:
+            v /= 1e6
+        elif v > 1e11:
+            v /= 1e3
+        return v if _MIN_EPOCH <= v <= _MAX_EPOCH else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _ts_to_dt(ts: float, tz: Optional[dt.tzinfo]) -> Optional[dt.datetime]:
+    try:
+        if not _MIN_EPOCH <= ts <= _MAX_EPOCH:
             return None
-        return v
-    if isinstance(val, str):
-        s = val.strip()
-        if not s:
-            return None
-        if s.isdigit():
-            return parse_timestamp(int(s))
-        try:
-            if s.endswith("Z"):
-                s = s[:-1] + "+00:00"
-            return dt.datetime.fromisoformat(s).timestamp()
-        except ValueError:
-            pass
-        # Common fallback formats
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-            try:
-                return dt.datetime.strptime(s[:19], fmt).replace(tzinfo=dt.timezone.utc).timestamp()
-            except ValueError:
-                continue
-    return None
+        if tz is None:
+            return dt.datetime.fromtimestamp(ts).astimezone()
+        return dt.datetime.fromtimestamp(ts, tz=tz)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 NOISY_PROJECTS = {
@@ -542,7 +589,7 @@ def project_name_from_cwd(cwd: Optional[str]) -> str:
         or "users-" in low
     ):
         return ""
-    return base[:36]
+    return (redact_text(base, True) if len(base) > 36 else base)[:36]
 
 
 def normalize_model(model: Optional[Any]) -> str:
@@ -550,34 +597,44 @@ def normalize_model(model: Optional[Any]) -> str:
         model = model.get("id") or model.get("modelID") or model.get("model") or model.get("name") or ""
     if not model or not isinstance(model, str):
         return ""
-    m = model.strip()
+    m = _sanitize_unicode(model).strip()
     # Strip provider prefix ("google/modelroute" -> "modelroute") BEFORE checking placeholders!
     if "/" in m:
         m = m.rsplit("/", 1)[-1].strip()
     if not m or m.lower() in ("<synthetic>", "unknown", "none", "null", "auto", "default", "modelroute"):
         return ""
-    return m[:64]
+    if "anthropic" in model.lower() and not re.search("claude|anthropic", m, re.I):
+        m = "anthropic/" + m
+    return (redact_text(m, True) if len(m) > 64 else m)[:64]
 
 
-def get_tz(tz_name: Optional[str]) -> dt.tzinfo:
-    if tz_name:
-        m_off = re.fullmatch(r"(?:UTC)?([+-])(\d{1,2})(?::?(\d{2}))?", tz_name.strip(), re.I)
-        if m_off:
-            sign = 1 if m_off.group(1) == "+" else -1
-            hrs, mins = int(m_off.group(2)), int(m_off.group(3) or 0)
-            return dt.timezone(dt.timedelta(minutes=sign * (hrs * 60 + mins)))
-        if ZoneInfo is not None:
-            try:
-                return ZoneInfo(tz_name)
-            except Exception:
-                pass
-        # Common IANA fallback when Windows lacks tzdata package
-        if tz_name in ("Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Singapore"):
-            return dt.timezone(dt.timedelta(hours=8))
-        if tz_name in ("UTC", "Etc/UTC", "GMT"):
-            return dt.timezone.utc
-    local_tz = dt.datetime.now().astimezone().tzinfo
-    return local_tz or dt.timezone.utc
+def get_tz(tz_name: Optional[str]) -> Optional[dt.tzinfo]:
+    if tz_name is None:
+        return None  # Resolve the OS offset at the time of each message, including DST.
+    name = tz_name.strip()
+    m_off = re.fullmatch(r"(?:UTC)?([+-])(\d{1,2})(?::?(\d{2}))?", name, re.I)
+    if m_off:
+        sign = 1 if m_off.group(1) == "+" else -1
+        hrs, mins = int(m_off.group(2)), int(m_off.group(3) or 0)
+        if hrs > 23 or mins > 59:
+            raise ValueError(f"Invalid UTC offset: {name!r}")
+        return dt.timezone(dt.timedelta(minutes=sign * (hrs * 60 + mins)))
+    if ZoneInfo is not None:
+        try:
+            return ZoneInfo(name)
+        except (KeyError, ValueError, OSError):
+            pass
+    # Standard offsets only when the host lacks an IANA database (notably Windows).
+    offsets = {
+        "UTC": 0, "Etc/UTC": 0, "GMT": 0,
+        "Asia/Shanghai": 8, "Asia/Hong_Kong": 8, "Asia/Taipei": 8, "Asia/Singapore": 8,
+        "Asia/Tokyo": 9, "Asia/Seoul": 9, "Asia/Bangkok": 7, "Asia/Kolkata": 5.5,
+        "Australia/Sydney": 10, "Europe/London": 0, "Europe/Paris": 1, "Europe/Berlin": 1,
+        "America/New_York": -5, "America/Chicago": -6, "America/Denver": -7, "America/Los_Angeles": -8,
+    }
+    if name in offsets:
+        return dt.timezone(dt.timedelta(hours=offsets[name]))
+    raise ValueError(f"Unknown timezone {name!r}. Use an IANA name (install tzdata if missing) or a UTC offset such as +08:00.")
 
 
 def _find_zstd_bin() -> Optional[str]:
@@ -614,38 +671,42 @@ def has_zstd_support() -> bool:
     return _find_zstd_bin() is not None
 
 
-def iter_jsonl_lines(path: pathlib.Path) -> Iterable[str]:
+def iter_jsonl_lines(path: pathlib.Path, meta: Optional[Dict[str, Any]] = None) -> Iterable[str]:
     """Stream lines from plain .jsonl or zstd-compressed .jsonl.zst without blowing RAM."""
     if path.suffix == ".zst" or path.name.endswith(".jsonl.zst"):
+        def warn_corrupt() -> None:
+            if meta is not None:
+                meta["corrupt_zst_files"] = meta.get("corrupt_zst_files", 0) + 1
+                meta["warning"] = f"Could not fully decompress {meta['corrupt_zst_files']} .zst file(s)."
+
         # 1. Python 3.14+ stdlib compression.zstd
         try:
             import compression.zstd as std_zstd  # type: ignore
-            with std_zstd.open(path, "rt", encoding="utf-8", errors="ignore") as fh:
+            with std_zstd.open(path, "rt", encoding="utf-8-sig", errors="ignore") as fh:
                 for line in fh:
                     yield line
             return
         except ImportError:
             pass
         except Exception:
+            warn_corrupt()
             return
         # 2. Optional third-party python zstandard
-        yielded = False
         try:
             import zstandard  # type: ignore
 
             dctx = zstandard.ZstdDecompressor()
             with path.open("rb") as fh:
                 with dctx.stream_reader(fh) as reader:
-                    text_stream = io.TextIOWrapper(reader, encoding="utf-8", errors="ignore")
+                    text_stream = io.TextIOWrapper(reader, encoding="utf-8-sig", errors="ignore")
                     for line in text_stream:
-                        yielded = True
                         yield line
             return
         except ImportError:
             pass
         except Exception:
-            if yielded:
-                return
+            warn_corrupt()
+            return
         # 3. zstd CLI fallback (macOS/Linux/Windows)
         zstd_bin = _find_zstd_bin()
         if not zstd_bin:
@@ -654,7 +715,7 @@ def iter_jsonl_lines(path: pathlib.Path) -> Iterable[str]:
             "stdout": subprocess.PIPE,
             "stderr": subprocess.DEVNULL,
             "text": True,
-            "encoding": "utf-8",
+            "encoding": "utf-8-sig",
             "errors": "ignore",
         }
         if platform.system() == "Windows":
@@ -674,25 +735,41 @@ def iter_jsonl_lines(path: pathlib.Path) -> Iterable[str]:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=3)
+        if proc.returncode != 0:
+            warn_corrupt()
     else:
-        with path.open("r", encoding="utf-8", errors="ignore") as f:
+        with path.open("r", encoding="utf-8-sig", errors="ignore") as f:
             for line in f:
                 yield line
 
 
-def open_sqlite_ro(path: pathlib.Path) -> Optional[sqlite3.Connection]:
-    """Strictly read-only SQLite open (RFC-3986 URI safe for Windows paths & special chars)."""
-    if not path.exists():
+def open_sqlite_ro(path: pathlib.Path, meta: Optional[Dict[str, Any]] = None) -> Optional[sqlite3.Connection]:
+    """Opening a connection alone does not detect a locked or corrupt database."""
+    con = None
+    try:
+        if not path.exists():
+            return None
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=1.0)
+        con.execute("PRAGMA query_only = ON")
+        con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+        return con
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+        if con is not None:
+            con.close()
+        if meta is not None:
+            meta["available"] = False
+            meta["warning"] = f"SQLite database unreadable ({type(exc).__name__}): {exc}"
         return None
-    base_uri = path.resolve().as_uri()
-    for uri_q in ("mode=ro", "mode=ro&immutable=1"):
-        try:
-            con = sqlite3.connect(f"{base_uri}?{uri_q}", uri=True, timeout=3.0)
-            con.execute("PRAGMA query_only = ON;")
-            return con
-        except Exception:
-            continue
-    return None
+
+
+def _fallback_sid(path: pathlib.Path) -> str:
+    parent_hash = hashlib.sha256(os.fsencode(path.parent)).hexdigest()[:12]
+    return f"{redact_text(path.stem, True)}-{parent_hash}"
+
+
+def _config_root(variable: str, default: str) -> pathlib.Path:
+    override = os.environ.get(variable)
+    return pathlib.Path(override).expanduser() if override else pathlib.Path.home() / default
 
 
 # ---------------------------------------------------------------------------
@@ -727,9 +804,9 @@ class MessageRec:
     ) -> None:
         self.ts = ts
         self.role = role  # "user" or "assistant"
-        self.text = text
-        self.chars = chars if chars is not None else len(text)
-        self.model = model
+        self.text = _sanitize_unicode(text)
+        self.chars = chars if chars is not None else len(self.text)
+        self.model = _sanitize_unicode(model or "")
         self.tokens_in = tokens_in
         self.tokens_out = tokens_out
         self.msg_id = msg_id
@@ -760,10 +837,10 @@ class SessionRec:
         excluded_asst_chars: int = 0,
     ) -> None:
         self.source_id = source_id
-        self.source_label = source_label
-        self.session_id = session_id
-        self.title = title
-        self.project = project
+        self.source_label = _sanitize_unicode(source_label)
+        self.session_id = _sanitize_unicode(session_id)
+        self.title = _sanitize_unicode(title or "")
+        self.project = _sanitize_unicode(project or "")
         self.project_key = project_key or (project.lower() if project else "")
         self.forked_from_id = forked_from_id
         self.is_subagent = is_subagent
@@ -827,8 +904,8 @@ def file_matches_year_hint(path: pathlib.Path, target_year: Optional[int]) -> bo
 # ---------------------------------------------------------------------------
 
 def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> Tuple[List[SessionRec], Dict[str, Any]]:
-    home = pathlib.Path.home()
-    roots = [home / ".codex/sessions", home / ".codex/archived_sessions"]
+    base = _config_root("CODEX_HOME", ".codex")
+    roots = [base / "sessions", base / "archived_sessions"]
     files: List[pathlib.Path] = []
     zst_count = 0
     for r in roots:
@@ -854,7 +931,7 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
         # Key by native thread ID (meta.id), NEVER logical session_id, so subagents sharing
         # a parent's logical session_id can never overwrite the human's main conversation!
         m_fn_uuid = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", fp.name, re.I)
-        native_id = m_fn_uuid.group(1).lower() if m_fn_uuid else fp.stem.replace(".jsonl", "")
+        native_id = m_fn_uuid.group(1).lower() if m_fn_uuid else _fallback_sid(fp).replace(".jsonl", "")
         meta_seen = False
         forked_from_id = ""
         project = ""
@@ -872,7 +949,7 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
             pass
 
         try:
-            for line in iter_jsonl_lines(fp):
+            for line in iter_jsonl_lines(fp, meta):
                 line = line.strip()
                 if not line or line[0] != "{":
                     continue
@@ -925,7 +1002,7 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
                                     excluded_msgs += 1
                             if txt and ts:
                                 msgs.append(MessageRec(
-                                    ts=ts, role="user", text=txt[:4000], chars=len(txt),
+                                    ts=ts, role="user", text=txt, chars=len(txt),
                                     model=current_model, msg_id=item_id, full_fp=_full_msg_fp(txt),
                                 ))
                         elif role == "assistant":
@@ -1101,7 +1178,7 @@ def collect_antigravity(target_year: Optional[int], discovery_only: bool = False
             return out
 
         try:
-            for line in iter_jsonl_lines(fp):
+            for line in iter_jsonl_lines(fp, meta):
                 line = line.strip()
                 if not line or line[0] != "{":
                     continue
@@ -1147,7 +1224,7 @@ def collect_antigravity(target_year: Optional[int], discovery_only: bool = False
                             project_key = project_key_from_cwd(cwd_s)
                     txt = clean_user_text(raw)
                     if txt and ts:
-                        msgs.append(MessageRec(ts=ts, role="user", text=txt[:4000], chars=len(txt), model=current_model, full_fp=_full_msg_fp(txt)))
+                        msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt), model=current_model, full_fp=_full_msg_fp(txt)))
                     elif isinstance(raw, str) and raw.strip():
                         excluded_msgs += 1
                         excluded_chars += len(raw.strip())
@@ -1209,8 +1286,7 @@ def collect_antigravity(target_year: Optional[int], discovery_only: bool = False
 
 
 def collect_claude_code(target_year: Optional[int], discovery_only: bool = False) -> Tuple[List[SessionRec], Dict[str, Any]]:
-    home = pathlib.Path.home()
-    root = home / ".claude/projects"
+    root = _config_root("CLAUDE_CONFIG_DIR", ".claude") / "projects"
     files: List[pathlib.Path] = []
     if root.exists():
         for p in root.rglob("*.jsonl"):
@@ -1223,15 +1299,15 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
     sessions_by_id: Dict[str, SessionRec] = {}
     for fp in files:
         is_subagent_file = ("subagents" in fp.parts) or fp.name.startswith("agent-")
-        sid = fp.stem
+        sid = _fallback_sid(fp)
         title = ""
-        project = ""
+        project = project_key = ""
         msgs: List[MessageRec] = []
         seen_msg_ids: Set[str] = set()
         excluded_msgs = 0
         excluded_chars = 0
         try:
-            for line in iter_jsonl_lines(fp):
+            for line in iter_jsonl_lines(fp, meta):
                 line = line.strip()
                 if not line or line[0] != "{":
                     continue
@@ -1241,7 +1317,7 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                     continue
                 otype = obj.get("type")
                 if otype == "custom-title" and obj.get("customTitle"):
-                    title = str(obj["customTitle"])[:120]
+                    title = str(obj["customTitle"])
                     continue
                 # Skip sidechain / meta-injected lines without tainting a main user session
                 if obj.get("isMeta"):
@@ -1255,6 +1331,7 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                     sid = f"{raw_sid}:{fp.stem}" if is_subagent_file else raw_sid
                 if not project and obj.get("cwd"):
                     project = project_name_from_cwd(obj.get("cwd"))
+                    project_key = project_key_from_cwd(obj.get("cwd"))
                 ts = parse_timestamp(obj.get("timestamp"))
                 msg_obj = obj.get("message") or {}
                 if not isinstance(msg_obj, dict):
@@ -1272,7 +1349,7 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                     raw_u = extract_text_from_content(msg_obj.get("content"))
                     txt = clean_user_text(raw_u)
                     if txt and ts:
-                        msgs.append(MessageRec(ts=ts, role="user", text=txt[:2000], chars=len(txt), model=model))
+                        msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt), model=model))
                     elif raw_u.strip():
                         excluded_msgs += 1
                         excluded_chars += len(raw_u.strip())
@@ -1302,6 +1379,7 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                     session_id=sid,
                     title=title,
                     project=project,
+                    project_key=project_key,
                     is_subagent=is_subagent_file,
                     messages=msgs,
                     excluded_input_messages=excluded_msgs,
@@ -1315,7 +1393,7 @@ def collect_kimi_code(target_year: Optional[int], discovery_only: bool = False) 
     idx = home / ".kimi-code/session_index.jsonl"
     wire_by_path: Dict[str, Tuple[str, str, pathlib.Path, bool]] = {}
     if idx.exists():
-        for line in idx.read_text(encoding="utf-8", errors="ignore").splitlines():
+        for line in idx.read_text(encoding="utf-8-sig", errors="ignore").splitlines():
             if not line.strip():
                 continue
             try:
@@ -1450,7 +1528,7 @@ def collect_kimi_code(target_year: Optional[int], discovery_only: bool = False) 
                             continue
                         txt = clean_user_text(raw_u)
                         if txt and ts:
-                            msgs.append(MessageRec(ts=ts, role="user", text=txt[:4000], chars=len(txt), model=current_model, full_fp=_full_msg_fp(txt)))
+                            msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt), model=current_model, full_fp=_full_msg_fp(txt)))
                         elif raw_u.strip():
                             excluded_msgs += 1
                             excluded_chars += len(raw_u.strip())
@@ -1508,8 +1586,11 @@ def collect_t3_context() -> Dict[str, Any]:
         "human_msg_fps": collections.defaultdict(set),
         "agent_asst_sigs": collections.defaultdict(list),
     }
-    t3_db = pathlib.Path.home() / ".t3/userdata/statev2.sqlite"
-    con = open_sqlite_ro(t3_db)
+    try:
+        t3_db = pathlib.Path.home() / ".t3/userdata/statev2.sqlite"
+        con = open_sqlite_ro(t3_db, empty)
+    except Exception:
+        return empty
     if not con:
         return empty
     native_re = re.compile(r"native-thread:([0-9a-f-]{36})", re.I)
@@ -1550,7 +1631,7 @@ def collect_t3_context() -> Dict[str, Any]:
         for tid, title, aptid, pjson in cur.execute(t_sql):
             tid_s = str(tid or "")
             if title:
-                thread_titles[tid_s] = str(title).strip()[:120]
+                thread_titles[tid_s] = str(title).strip()
             is_del = "delegated-task" in tid_s
             if pjson:
                 try:
@@ -1708,7 +1789,7 @@ def collect_t3_context() -> Dict[str, Any]:
                     for nid in thread_to_natives.get(tid_s, ()):
                         agent_asst_sigs[nid].append((pfx, clen, ts_a, is_sched))
     except Exception:
-        pass
+        return empty
     finally:
         con.close()
 
@@ -1743,15 +1824,19 @@ def collect_cursor(target_year: Optional[int], discovery_only: bool = False) -> 
                 if file_matches_year_hint(p, target_year):
                     dbs.append(p)
     meta = {"source_id": "cursor", "label": "Cursor", "files_found": len(dbs), "available": len(dbs) > 0}
-    if discovery_only or not dbs:
-        return [], meta
-
     sessions_by_id: Dict[str, SessionRec] = {}
+    readable = 0
+    composer_workspaces: Set[str] = set()
+    unknown_global_workspace = False
     for db in dbs:
-        con = open_sqlite_ro(db)
+        has_composers = False
+        con = open_sqlite_ro(db, meta)
         if not con:
             continue
+        readable += 1
         try:
+            if discovery_only:
+                continue
             cur = con.cursor()
             tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             # Global cursorDiskKV composerData:* & bubbleId:*
@@ -1760,7 +1845,9 @@ def collect_cursor(target_year: Optional[int], discovery_only: bool = False) -> 
                 for k, v in cur.execute("SELECT key, value FROM cursorDiskKV WHERE key LIKE 'composerData:%'"):
                     try:
                         cid = k.split(":", 1)[1]
-                        composers[cid] = json.loads(v) if isinstance(v, (str, bytes)) else {}
+                        composer = json.loads(v)
+                        if isinstance(composer, dict):
+                            composers[cid] = composer
                     except Exception:
                         continue
                 bubbles_by_comp: Dict[str, List[MessageRec]] = collections.defaultdict(list)
@@ -1778,25 +1865,36 @@ def collect_cursor(target_year: Optional[int], discovery_only: bool = False) -> 
                         txt = obj.get("text") or obj.get("rawText") or ""
                         if role == "user":
                             txt = clean_user_text(txt)
-                        ts = parse_timestamp(obj.get("createdAt") or obj.get("timestamp"))
+                        ts = parse_timestamp(obj.get("createdAt")) or parse_timestamp(obj.get("timestamp"))
+                        if ts is None:
+                            parent = composers.get(cid, {})
+                            ts = (parse_timestamp(parent.get("createdAt")) or parse_timestamp(parent.get("lastUpdatedAt"))
+                                  or parse_timestamp(parent.get("timestamp")))
                         if txt and ts:
                             bubbles_by_comp[cid].append(
                                 MessageRec(
                                     ts=ts,
                                     role=role,
-                                    text=txt[:2000] if role == "user" else txt[:400],
+                                    text=txt if role == "user" else txt[:400],
                                     chars=len(txt),
                                     model=normalize_model(obj.get("modelName") or obj.get("model")),
                                 )
                             )
                     except Exception:
                         continue
+                has_composers = bool(bubbles_by_comp)
                 for cid, msgs in bubbles_by_comp.items():
                     if not msgs:
                         continue
                     msgs.sort(key=lambda m: m.ts)
                     cmeta = composers.get(cid, {})
-                    title = str(cmeta.get("name") or "")[:120]
+                    if db.parent.name == "globalStorage":
+                        workspace = cmeta.get("workspaceId") or cmeta.get("workspaceStorageId")
+                        if workspace:
+                            composer_workspaces.add(str(workspace))
+                        else:
+                            unknown_global_workspace = True
+                    title = str(cmeta.get("name") or "")
                     sessions_by_id[cid] = SessionRec(
                         source_id="cursor",
                         source_label="Cursor",
@@ -1811,14 +1909,17 @@ def collect_cursor(target_year: Optional[int], discovery_only: bool = False) -> 
                     try:
                         prompts = json.loads(row[0])
                         if isinstance(prompts, list) and prompts:
-                            base_ts = db.stat().st_mtime
+                            # The workspace DB mtime also changes on unrelated settings writes.
+                            # Never use it to duplicate history already covered by composer records.
+                            covered = has_composers or db.parent.name in composer_workspaces or unknown_global_workspace
+                            base_ts = None if covered else parse_timestamp(db.stat().st_mtime)
                             msgs = []
-                            for idx, item in enumerate(prompts):
+                            for item in prompts:
                                 if isinstance(item, dict) and item.get("text"):
                                     txt = clean_user_text(str(item["text"]))
-                                    ts = parse_timestamp(item.get("timestamp")) or base_ts
-                                    if txt:
-                                        msgs.append(MessageRec(ts=ts, role="user", text=txt[:2000], chars=len(txt)))
+                                    ts = parse_timestamp(item.get("timestamp")) or parse_timestamp(item.get("createdAt")) or base_ts
+                                    if txt and ts:
+                                        msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt)))
                             if msgs:
                                 sid = f"ws-{db.parent.name}"
                                 sessions_by_id[sid] = SessionRec(
@@ -1833,6 +1934,7 @@ def collect_cursor(target_year: Optional[int], discovery_only: bool = False) -> 
             pass
         finally:
             con.close()
+    meta["available"] = bool(readable)
     return list(sessions_by_id.values()), meta
 
 
@@ -1849,14 +1951,13 @@ def collect_opencode(target_year: Optional[int], discovery_only: bool = False) -
     storage_dir = base / "storage"
     found = (1 if db_path.exists() else 0) + (1 if storage_dir.exists() else 0)
     meta = {"source_id": "opencode", "label": "OpenCode", "files_found": found, "available": found > 0}
-    if discovery_only or not found:
-        return [], meta
-
     sessions_by_id: Dict[str, SessionRec] = {}
     if db_path.exists():
-        con = open_sqlite_ro(db_path)
+        con = open_sqlite_ro(db_path, meta)
         if con:
             try:
+                if discovery_only:
+                    return [], meta
                 cur = con.cursor()
                 tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if "message" in tables and "session" in tables:
@@ -1867,8 +1968,8 @@ def collect_opencode(target_year: Optional[int], discovery_only: bool = False) -
                     for r in cur.execute("SELECT * FROM session"):
                         row = dict(zip(scols, r))
                         sid = str(row.get("id") or "")
-                        stitle[sid] = str(row.get("title") or "")[:120]
-                        sproj[sid] = project_name_from_cwd(row.get("directory") or row.get("cwd"))
+                        stitle[sid] = str(row.get("title") or "")
+                        sproj[sid] = row.get("directory") or row.get("cwd")
                         ssub[sid] = bool(row.get("parent_id"))
                     mcols = [r[1] for r in cur.execute("PRAGMA table_info('message')")]
                     part_texts: Dict[str, List[str]] = collections.defaultdict(list)
@@ -1901,41 +2002,78 @@ def collect_opencode(target_year: Optional[int], discovery_only: bool = False) -
                             txt = clean_user_text(txt) if role == "user" else txt.strip()
                             if txt and ts:
                                 model = normalize_model(d.get("modelID") or d.get("model"))
-                                by_sess[sid].append(MessageRec(ts=ts, role=role, text=txt[:4000] if role == "user" else txt[:400], chars=len(txt), model=model))
+                                by_sess[sid].append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=model))
                         except Exception:
                             continue
                     for sid, msgs in by_sess.items():
                         msgs.sort(key=lambda m: m.ts)
-                        sessions_by_id[sid] = SessionRec("opencode", "OpenCode", sid, stitle.get(sid, ""), sproj.get(sid, ""), ssub.get(sid, False), msgs)
+                        cwd = sproj.get(sid)
+                        sessions_by_id[sid] = SessionRec("opencode", "OpenCode", sid, stitle.get(sid, ""),
+                                                        project_name_from_cwd(cwd), ssub.get(sid, False), msgs,
+                                                        project_key=project_key_from_cwd(cwd))
             except Exception:
                 pass
             finally:
                 con.close()
 
+    if discovery_only or not found:
+        return [], meta
     # File-based storage fallback (older OpenCode versions)
     msg_dir = storage_dir / "message"
     if msg_dir.exists() and not sessions_by_id:
+        legacy_sessions = {}
+        for sf in (storage_dir / "session").rglob("*.json"):
+            try:
+                info = json.loads(sf.read_text(encoding="utf-8-sig"))
+                if isinstance(info, dict):
+                    legacy_sessions[str(info.get("id") or sf.stem)] = info
+            except (OSError, ValueError, RecursionError):
+                continue
         for sdir in msg_dir.iterdir():
             if not sdir.is_dir():
                 continue
             msgs = []
+            info = legacy_sessions.get(sdir.name, {})
+            cwd = info.get("directory") or info.get("cwd")
             for mf in sdir.glob("*.json"):
                 if not file_matches_year_hint(mf, target_year):
                     continue
                 try:
-                    d = json.loads(mf.read_text(encoding="utf-8", errors="ignore"))
+                    d = json.loads(mf.read_text(encoding="utf-8-sig", errors="ignore"))
                     role = d.get("role")
                     ts = parse_timestamp((d.get("time") or {}).get("created") or d.get("createdAt"))
-                    txt = extract_text_from_content(d.get("content") or d.get("summary", {}).get("title"))
+                    msg_path = d.get("path")
+                    cwd = cwd or d.get("directory") or d.get("cwd") or (msg_path.get("cwd") if isinstance(msg_path, dict) else None)
+                    txt = extract_text_from_content(d.get("content"))
+                    if not txt:
+                        # Never treat a message ID from disk as an arbitrary path.
+                        mid = str(d.get("id") or mf.stem)
+                        parts = []
+                        if re.fullmatch(r"[\w-]+", mid):
+                            for pf in sorted((storage_dir / "part" / mid).glob("*.json")):
+                                try:
+                                    part = json.loads(pf.read_text(encoding="utf-8-sig"))
+                                    if (isinstance(part, dict) and part.get("type") == "text"
+                                            and not part.get("synthetic") and not part.get("ignored")):
+                                        parts.append(str(part.get("text") or ""))
+                                except (OSError, ValueError, RecursionError):
+                                    continue
+                        txt = "\n".join(parts) or extract_text_from_content((d.get("summary") or {}).get("title"))
                     if role == "user":
                         txt = clean_user_text(txt)
                     if role in ("user", "assistant") and txt and ts:
-                        msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(d.get("modelID"))))
+                        msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(d.get("modelID"))))
                 except Exception:
                     continue
             if msgs:
                 msgs.sort(key=lambda m: m.ts)
-                sessions_by_id[sdir.name] = SessionRec("opencode", "OpenCode", sdir.name, messages=msgs)
+                sessions_by_id[sdir.name] = SessionRec(
+                    "opencode", "OpenCode", sdir.name, title=str(info.get("title") or ""), messages=msgs,
+                    project=project_name_from_cwd(cwd), project_key=project_key_from_cwd(cwd),
+                    is_subagent=bool(info.get("parentID") or info.get("parent_id")),
+                )
+    if sessions_by_id:
+        meta["available"] = True
 
     return list(sessions_by_id.values()), meta
 
@@ -1958,10 +2096,10 @@ def collect_gemini_and_qwen_cli(
     sessions: List[SessionRec] = []
     for fp in files:
         msgs: List[MessageRec] = []
-        sid = fp.stem
+        sid = _fallback_sid(fp)
         try:
             if fp.suffix == ".json":
-                obj = json.loads(fp.read_text(encoding="utf-8", errors="ignore"))
+                obj = json.loads(fp.read_text(encoding="utf-8-sig", errors="ignore"))
                 sid = str(obj.get("sessionId") or sid)
                 for m in obj.get("messages") or []:
                     if not isinstance(m, dict):
@@ -1975,12 +2113,15 @@ def collect_gemini_and_qwen_cli(
                     if role == "user":
                         txt = clean_user_text(txt)
                     if txt and ts:
-                        msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
+                        msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
             else:
                 for line in iter_jsonl_lines(fp):
                     if not line.strip().startswith("{"):
                         continue
-                    o = json.loads(line)
+                    try:
+                        o = json.loads(line)
+                    except (ValueError, RecursionError):
+                        continue
                     t = str(o.get("type") or o.get("role") or "").lower()
                     if t not in ("user", "assistant"):
                         continue
@@ -1990,7 +2131,7 @@ def collect_gemini_and_qwen_cli(
                     if t == "user":
                         txt = clean_user_text(txt)
                     if txt and ts:
-                        msgs.append(MessageRec(ts=ts, role=t, text=txt[:2000] if t == "user" else txt[:400], chars=len(txt), model=normalize_model(mobj.get("model"))))
+                        msgs.append(MessageRec(ts=ts, role=t, text=txt if t == "user" else txt[:400], chars=len(txt), model=normalize_model(mobj.get("model"))))
         except Exception:
             continue
         if msgs:
@@ -1998,13 +2139,17 @@ def collect_gemini_and_qwen_cli(
     return sessions, meta
 
 
-def collect_cline_family(target_year: Optional[int], discovery_only: bool = False) -> Tuple[List[SessionRec], Dict[str, Any]]:
+def collect_cline_family(
+    target_year: Optional[int], discovery_only: bool = False, source_id: Optional[str] = None
+) -> Tuple[List[SessionRec], Dict[str, Any]]:
     """Collect Cline, Roo Code, and Kilo Code task conversations across VS Code / Cursor / Windsurf / Trae."""
     ext_map = [
         ("saoudrizwan.claude-dev", "cline", "Cline"),
         ("rooveterinaryinc.roo-cline", "roo-code", "Roo Code"),
         ("kilocode.kilo-code", "kilo-code", "Kilo Code"),
     ]
+    if source_id:
+        ext_map = [item for item in ext_map if item[1] == source_id]
     editors = ["Code", "Cursor", "Windsurf", "Trae", "Antigravity"]
     found_tasks: List[Tuple[str, str, pathlib.Path]] = []
     for base in get_app_support_dirs():
@@ -2024,7 +2169,8 @@ def collect_cline_family(target_year: Optional[int], discovery_only: bool = Fals
                         if cand and file_matches_year_hint(cand, target_year):
                             found_tasks.append((sid_tag, label, cand))
 
-    meta = {"source_id": "cline-family", "label": "Cline / Roo / Kilo", "files_found": len(found_tasks), "available": len(found_tasks) > 0}
+    label = ext_map[0][2] if source_id and ext_map else "Cline / Roo / Kilo"
+    meta = {"source_id": source_id or "cline-family", "label": label, "files_found": len(found_tasks), "available": len(found_tasks) > 0}
     if discovery_only or not found_tasks:
         return [], meta
 
@@ -2033,7 +2179,7 @@ def collect_cline_family(target_year: Optional[int], discovery_only: bool = Fals
         msgs: List[MessageRec] = []
         task_id = cand.parent.name
         try:
-            data = json.loads(cand.read_text(encoding="utf-8", errors="ignore"))
+            data = json.loads(cand.read_text(encoding="utf-8-sig", errors="ignore"))
             if not isinstance(data, list):
                 continue
             if cand.name == "ui_messages.json":
@@ -2048,7 +2194,7 @@ def collect_cline_family(target_year: Optional[int], discovery_only: bool = Fals
                     if say in ("task", "user_feedback"):
                         txt = clean_user_text(text)
                         if txt:
-                            msgs.append(MessageRec(ts=ts, role="user", text=txt[:2000], chars=len(txt)))
+                            msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt)))
                     elif say == "text":
                         msgs.append(MessageRec(ts=ts, role="assistant", text=text[:400], chars=len(text)))
             else:
@@ -2061,7 +2207,7 @@ def collect_cline_family(target_year: Optional[int], discovery_only: bool = Fals
                     if role == "user":
                         txt = clean_user_text(txt)
                     if txt:
-                        msgs.append(MessageRec(ts=base_ts + idx * 5, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt)))
+                        msgs.append(MessageRec(ts=base_ts + idx * 5, role=role, text=txt if role == "user" else txt[:400], chars=len(txt)))
         except Exception:
             continue
         if msgs:
@@ -2088,8 +2234,8 @@ def collect_pi_style_jsonl(
     sessions: List[SessionRec] = []
     for fp in files:
         msgs: List[MessageRec] = []
-        sid = fp.stem
-        project = ""
+        sid = _fallback_sid(fp)
+        project = project_key = ""
         current_model = ""
         try:
             for line in iter_jsonl_lines(fp):
@@ -2103,6 +2249,7 @@ def collect_pi_style_jsonl(
                     sid = str(o["id"])
                 if o.get("cwd") and not project:
                     project = project_name_from_cwd(o.get("cwd"))
+                    project_key = project_key_from_cwd(o.get("cwd"))
                 nested_msg = o.get("message") if isinstance(o.get("message"), dict) else None
                 raw_model = (
                     o.get("model")
@@ -2127,15 +2274,17 @@ def collect_pi_style_jsonl(
                 else:
                     txt = txt.strip()
                 if txt:
-                    msgs.append(MessageRec(ts=ts, role=role, text=txt[:4000] if role == "user" else txt[:400], chars=len(txt), model=current_model))
+                    msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=current_model))
         except Exception:
             continue
         if msgs:
-            sessions.append(SessionRec(source_id, label, sid, project=project, messages=msgs))
+            sessions.append(SessionRec(source_id, label, sid, project=project, project_key=project_key, messages=msgs))
     return sessions, meta
 
 
-def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) -> Tuple[List[SessionRec], Dict[str, Any]]:
+def collect_workbuddy(
+    target_year: Optional[int], discovery_only: bool = False, source_id: Optional[str] = None
+) -> Tuple[List[SessionRec], Dict[str, Any]]:
     """Collect WorkBuddy AI / WorkBuddy / CodeBuddy local JSONL project logs + optional workbuddy.db metadata."""
     home = pathlib.Path.home()
     roots = [
@@ -2143,6 +2292,8 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
         (home / ".workbuddy", "workbuddy", "WorkBuddy"),
         (home / ".codebuddy", "codebuddy", "CodeBuddy"),
     ]
+    if source_id:
+        roots = [root for root in roots if root[1] == source_id]
     files: List[Tuple[pathlib.Path, pathlib.Path, str, str]] = []
     for base, sid_tag, lbl in roots:
         proj_dir = base / "projects"
@@ -2150,15 +2301,19 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
             for p in proj_dir.rglob("*.jsonl"):
                 if p.is_file() and file_matches_year_hint(p, target_year):
                     files.append((base, p, sid_tag, lbl))
-    meta = {"source_id": "workbuddy", "label": "WorkBuddy", "files_found": len(files), "available": len(files) > 0}
+    label = "CodeBuddy" if source_id == "codebuddy" else "WorkBuddy"
+    meta = {"source_id": source_id or "workbuddy", "label": label, "files_found": len(files), "available": len(files) > 0}
     if discovery_only or not files:
         return [], meta
 
     # Load optional titles / automation / deleted flags from workbuddy.db per root
-    db_info: Dict[str, Dict[str, Any]] = {}
+    db_info: Dict[Tuple[pathlib.Path, str], Dict[str, Any]] = {}
     for base, _, _ in roots:
         dbp = base / "workbuddy.db"
-        con = open_sqlite_ro(dbp)
+        db_status: Dict[str, Any] = {}
+        con = open_sqlite_ro(dbp, db_status)
+        if "warning" in db_status:
+            meta["warning"] = db_status["warning"]
         if not con:
             continue
         try:
@@ -2170,17 +2325,17 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
                     r = dict(zip(cols, row_t))
                     rid = str(r.get("id") or "")
                     if rid:
-                        db_info[rid] = r
+                        db_info[(base, rid)] = r
         except Exception:
             pass
         finally:
             con.close()
 
     sessions_by_id: Dict[Tuple[str, str], SessionRec] = {}
-    for _, fp, sid_tag, lbl in files:
-        sid = fp.stem
+    for base, fp, sid_tag, lbl in files:
+        sid = _fallback_sid(fp)
         title = ""
-        project = ""
+        project = project_key = ""
         current_model = ""
         msgs: List[MessageRec] = []
         seen_ids: Set[str] = set()
@@ -2199,8 +2354,9 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
                     sid = str(o["sessionId"])
                 if not project and o.get("cwd"):
                     project = project_name_from_cwd(o.get("cwd"))
+                    project_key = project_key_from_cwd(o.get("cwd"))
                 if otype == "ai-title" and o.get("aiTitle"):
-                    title = str(o["aiTitle"]).strip()[:120]
+                    title = str(o["aiTitle"]).strip()
                     continue
                 if otype != "message":
                     continue
@@ -2228,7 +2384,7 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
                 if role == "user":
                     txt = clean_user_text(raw_txt)
                     if txt:
-                        msgs.append(MessageRec(ts=ts, role="user", text=txt[:2000], chars=len(txt), model=current_model))
+                        msgs.append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt), model=current_model))
                     elif raw_txt.strip():
                         excluded_msgs += 1
                         excluded_chars += len(raw_txt.strip())
@@ -2239,11 +2395,11 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
         except Exception:
             continue
 
-        info = db_info.get(sid) or {}
+        info = db_info.get((base, sid)) or db_info.get((base, fp.stem)) or {}
         if info.get("deleted_at"):
             continue
         if not title:
-            title = str(info.get("custom_title") or info.get("title") or "").strip()[:120]
+            title = str(info.get("custom_title") or info.get("title") or "").strip()
         if not project and info.get("cwd"):
             project = project_name_from_cwd(info.get("cwd"))
         is_auto = bool(info.get("is_background_automation"))
@@ -2256,7 +2412,7 @@ def collect_workbuddy(target_year: Optional[int], discovery_only: bool = False) 
                     session_id=sid,
                     title=title,
                     project=project,
-                    project_key=project_key_from_cwd(info.get("cwd") or ""),
+                    project_key=project_key or project_key_from_cwd(info.get("cwd")),
                     is_automated=is_auto,
                     messages=msgs,
                     excluded_input_messages=excluded_msgs,
@@ -2272,11 +2428,11 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
     if not db_path.exists():
         return [], {"source_id": "minimax-code", "label": "MiniMax Code", "files_found": 0, "available": False}
     meta = {"source_id": "minimax-code", "label": "MiniMax Code", "files_found": 1, "available": True}
-    if discovery_only:
-        return [], meta
-
-    con = open_sqlite_ro(db_path)
+    con = open_sqlite_ro(db_path, meta)
     if not con:
+        return [], meta
+    if discovery_only:
+        con.close()
         return [], meta
 
     sessions: List[SessionRec] = []
@@ -2314,7 +2470,12 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
                 if role not in ("user", "assistant") or not sid:
                     continue
                 raw_j = r.get("data_json")
-                dj = json.loads(raw_j) if isinstance(raw_j, str) and raw_j.startswith("{") else {}
+                try:
+                    dj = json.loads(raw_j)
+                except (TypeError, ValueError, RecursionError):
+                    continue
+                if not isinstance(dj, dict):
+                    continue
                 if dj.get("kind") == "compaction" or dj.get("msg_type") == 3:
                     continue
                 content = dj.get("msg_content")
@@ -2333,12 +2494,15 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
                         pass
                 model = turn_models.get((sid, turn_id)) or normalize_model(dj.get("model")) or eff_mod
                 usage = dj.get("usage") if isinstance(dj.get("usage"), dict) else {}
-                t_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read") or 0)
-                t_out = int(usage.get("output_tokens") or 0)
+                try:
+                    t_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read") or 0)
+                    t_out = int(usage.get("output_tokens") or 0)
+                except (ValueError, TypeError, OverflowError):
+                    t_in = t_out = 0
                 if role == "user":
                     txt = clean_user_text(content)
                     if txt:
-                        by_sess[sid].append(MessageRec(ts=ts, role="user", text=txt[:2000], chars=len(txt), model=model))
+                        by_sess[sid].append(MessageRec(ts=ts, role="user", text=txt, chars=len(txt), model=model))
                 else:
                     txt = content.strip()
                     if txt:
@@ -2346,8 +2510,8 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
 
         for sid, msgs in by_sess.items():
             sinfo = sess_meta.get(sid) or {}
-            title = str(sinfo.get("title") or "").strip()[:120]
-            proj = project_name_from_cwd(sinfo.get("project_workspace_dir") or sinfo.get("workspace_dir"))
+            title = str(sinfo.get("title") or "").strip()
+            cwd = sinfo.get("project_workspace_dir") or sinfo.get("workspace_dir") or sinfo.get("cwd")
             is_sub = bool(sinfo.get("parent_session_id"))
             is_auto = bool(sinfo.get("origin_cron_id"))
             msgs.sort(key=lambda m: m.ts)
@@ -2357,7 +2521,8 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
                     source_label="MiniMax Code",
                     session_id=sid,
                     title=title,
-                    project=proj,
+                    project=project_name_from_cwd(cwd),
+                    project_key=project_key_from_cwd(cwd),
                     is_subagent=is_sub,
                     is_automated=is_auto,
                     messages=msgs,
@@ -2370,31 +2535,34 @@ def collect_minimax_code(target_year: Optional[int], discovery_only: bool = Fals
     return sessions, meta
 
 
-def collect_lmstudio_and_jan(target_year: Optional[int], discovery_only: bool = False) -> Tuple[List[SessionRec], Dict[str, Any]]:
+def collect_lmstudio_and_jan(
+    target_year: Optional[int], discovery_only: bool = False, source_id: Optional[str] = None
+) -> Tuple[List[SessionRec], Dict[str, Any]]:
     home = pathlib.Path.home()
     lm_files: List[pathlib.Path] = []
     for d in [home / ".lmstudio/conversations", home / ".cache/lm-studio/conversations"]:
-        if d.exists():
+        if source_id in (None, "lm-studio") and d.exists():
             for p in d.glob("*.json"):
                 if file_matches_year_hint(p, target_year):
                     lm_files.append(p)
     jan_files: List[pathlib.Path] = []
     jan_dir = home / "jan/threads"
-    if jan_dir.exists():
+    if source_id in (None, "jan") and jan_dir.exists():
         for p in jan_dir.rglob("messages.jsonl"):
             if file_matches_year_hint(p, target_year):
                 jan_files.append(p)
 
     total_f = len(lm_files) + len(jan_files)
-    meta = {"source_id": "local-llm", "label": "LM Studio / Jan", "files_found": total_f, "available": total_f > 0}
+    label = {"lm-studio": "LM Studio", "jan": "Jan"}.get(source_id, "LM Studio / Jan")
+    meta = {"source_id": source_id or "local-llm", "label": label, "files_found": total_f, "available": total_f > 0}
     if discovery_only or not total_f:
         return [], meta
 
     sessions: List[SessionRec] = []
     for fp in lm_files:
         try:
-            obj = json.loads(fp.read_text(encoding="utf-8", errors="ignore"))
-            title = str(obj.get("name") or "")[:120]
+            obj = json.loads(fp.read_text(encoding="utf-8-sig", errors="ignore"))
+            title = str(obj.get("name") or "")
             base_ts = parse_timestamp(obj.get("createdAt")) or fp.stat().st_mtime
             msgs = []
             for idx, m in enumerate(obj.get("messages") or []):
@@ -2408,9 +2576,9 @@ def collect_lmstudio_and_jan(target_year: Optional[int], discovery_only: bool = 
                 if role == "user":
                     txt = clean_user_text(txt)
                 if txt:
-                    msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(v.get("senderInfo", {}).get("senderName"))))
+                    msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(v.get("senderInfo", {}).get("senderName"))))
             if msgs:
-                sessions.append(SessionRec("lm-studio", "LM Studio", fp.stem, title=title, messages=msgs))
+                sessions.append(SessionRec("lm-studio", "LM Studio", _fallback_sid(fp), title=title, messages=msgs))
         except Exception:
             continue
 
@@ -2420,7 +2588,10 @@ def collect_lmstudio_and_jan(target_year: Optional[int], discovery_only: bool = 
             for line in iter_jsonl_lines(fp):
                 if not line.strip().startswith("{"):
                     continue
-                o = json.loads(line)
+                try:
+                    o = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
                 role = str(o.get("role") or "").lower()
                 if role not in ("user", "assistant"):
                     continue
@@ -2429,7 +2600,7 @@ def collect_lmstudio_and_jan(target_year: Optional[int], discovery_only: bool = 
                 if role == "user":
                     txt = clean_user_text(txt)
                 if txt and ts:
-                    msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt)))
+                    msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt)))
         except Exception:
             continue
         if msgs:
@@ -2461,7 +2632,7 @@ def parse_chatgpt_export_list(data: List[Any], source_override: Optional[Tuple[s
             continue
         mapping = conv["mapping"]
         sid = str(conv.get("id") or conv.get("conversation_id") or f"chatgpt-{idx}")
-        title = str(conv.get("title") or "")[:120]
+        title = str(conv.get("title") or "")
         conv_ts = parse_timestamp(conv.get("create_time") or conv.get("inserted_at"))
         is_deepseek = False
         msgs: List[MessageRec] = []
@@ -2503,7 +2674,7 @@ def parse_chatgpt_export_list(data: List[Any], source_override: Optional[Tuple[s
                     if ftype == "REQUEST":
                         txt = clean_user_text(str(fr.get("content") or ""))
                         if txt:
-                            msgs.append(MessageRec(ts=ts + f_idx * 0.001, role="user", text=txt[:2000], chars=len(txt), model=model))
+                            msgs.append(MessageRec(ts=ts + f_idx * 0.001, role="user", text=txt, chars=len(txt), model=model))
                     elif ftype == "RESPONSE":
                         txt = str(fr.get("content") or "").strip()
                         if txt:
@@ -2535,7 +2706,7 @@ def parse_chatgpt_export_list(data: List[Any], source_override: Optional[Tuple[s
             if role == "user":
                 txt = clean_user_text(txt)
             if txt:
-                msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=model))
+                msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=model))
 
         if msgs:
             msgs.sort(key=lambda x: x.ts)
@@ -2563,7 +2734,7 @@ def parse_meta_muse_export(data: Any, sid_fallback: str = "meta-muse-0") -> List
     sessions: List[SessionRec] = []
     for idx, conv in enumerate(convs):
         sid = str(conv.get("thread_id") or conv.get("id") or f"{sid_fallback}-{idx}")
-        title = _fix_meta_mojibake(str(conv.get("title") or ""))[:120]
+        title = _fix_meta_mojibake(str(conv.get("title") or ""))
         conv_ts = parse_timestamp(conv.get("created_timestamp") or conv.get("created_at"))
         msgs: List[MessageRec] = []
         for midx, m in enumerate(conv.get("messages") or []):
@@ -2583,7 +2754,7 @@ def parse_meta_muse_export(data: Any, sid_fallback: str = "meta-muse-0") -> List
             raw_txt = _fix_meta_mojibake(extract_text_from_content(m.get("content") or m.get("text")))
             txt = clean_user_text(raw_txt) if role == "user" else raw_txt.strip()
             if txt:
-                msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model="Muse"))
+                msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model="Muse"))
         if msgs:
             msgs.sort(key=lambda x: x.ts)
             sessions.append(SessionRec("meta-muse", "Meta Muse", sid, title=title, messages=msgs))
@@ -2605,7 +2776,7 @@ def parse_meta_muse_txt(text: str, sid: str, fallback_ts: float) -> List[Session
         role = "assistant" if who in ("muse", "muse ai", "meta ai", "assistant") else "user"
         body = clean_user_text(m.group(3)) if role == "user" else m.group(3).strip()
         if body:
-            msgs.append(MessageRec(ts=ts, role=role, text=body[:2000] if role == "user" else body[:400], chars=len(body), model="Muse"))
+            msgs.append(MessageRec(ts=ts, role=role, text=body if role == "user" else body[:400], chars=len(body), model="Muse"))
     return [SessionRec("meta-muse", "Meta Muse", sid, messages=msgs)] if msgs else []
 
 
@@ -2616,7 +2787,7 @@ def parse_claude_web_export_list(data: List[Any]) -> List[SessionRec]:
         if not isinstance(conv, dict) or not isinstance(conv.get("chat_messages"), list):
             continue
         sid = str(conv.get("uuid") or conv.get("id") or f"claude-web-{idx}")
-        title = str(conv.get("name") or "")[:120]
+        title = str(conv.get("name") or "")
         conv_ts = parse_timestamp(conv.get("created_at"))
         msgs: List[MessageRec] = []
         for cm in conv["chat_messages"]:
@@ -2635,36 +2806,50 @@ def parse_claude_web_export_list(data: List[Any]) -> List[SessionRec]:
             else:
                 txt = str(txt).strip()
             if txt:
-                msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(cm.get("model"))))
+                msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(cm.get("model"))))
         if msgs:
             msgs.sort(key=lambda x: x.ts)
             sessions.append(SessionRec("claude-web", "Claude", sid, title=title, messages=msgs))
     return sessions
 
 
-def parse_gemini_takeout_list(data: List[Any]) -> List[SessionRec]:
+_GEMINI_PROMPT = re.compile(
+    r"^(?:Prompted\b|提示了|已提示|提示(?=[:：])|已向\s*Gemini\s*(?:提[问問]|提出[问問][题題])|"
+    r"已提[問问]|已[詢询][問问](?:\s*Gemini)?|(?:Gemini\s*に\s*)?(?:プロンプトを(?:送信|入力)(?:しました)?|"
+    r"プロンプト|質問しました|質問した内容|質問(?=[:：]))|"
+    r"Prompt eingegeben|Demande envoyée|Solicitud enviada|Perguntou|프롬프트 입력)\s*[:：]?\s*", re.I,
+)
+_GEMINI_SKIP = re.compile(
+    r"^(?:Deleted\b|Opened\b|Visited\b|Viewed\b|已(?:刪除|删除|開啟|打开|瀏覽|造訪|访问)|打开了|访问了|"
+    r"削除しました|開きました|表示しました|アクセスしました)", re.I,
+)
+
+
+def _is_gemini_activity(item: Dict[str, Any]) -> bool:
+    return any("gemini" in str(item.get(k) or "").lower() for k in ("header", "products"))
+
+
+def parse_gemini_takeout_list(data: List[Any], gemini_path: bool = False) -> List[SessionRec]:
     """Parse Google Takeout Gemini Apps MyActivity.json / 我的活动记录.json."""
     by_day: Dict[str, List[MessageRec]] = collections.defaultdict(list)
-    prompt_prefixes = ("Prompted ", "提示了 ", "已提示 ", "已向 Gemini 提问 ")
-    ignore_prefixes = ("Deleted ", "Opened ", "Visited ", "Viewed ", "已删除", "打开了", "访问了")
     for item in data:
         if not isinstance(item, dict):
             continue
         title = str(item.get("title") or "").strip()
-        if not title or title.startswith(ignore_prefixes):
+        if not title or _GEMINI_SKIP.match(title):
             continue
-        matched_prefix = next((p for p in prompt_prefixes if title.startswith(p)), None)
-        if not (matched_prefix or "Gemini" in str(item.get("header") or "")):
+        matched_prefix = _GEMINI_PROMPT.match(title)
+        if not (matched_prefix or gemini_path or _is_gemini_activity(item)):
             continue
         ts = parse_timestamp(item.get("time"))
         if not ts:
             continue
-        prompt = title[len(matched_prefix):].strip() if matched_prefix else title
+        prompt = title[matched_prefix.end():].strip() if matched_prefix else title
         prompt = clean_user_text(prompt)
         if not prompt:
             continue
-        day_key = dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc).strftime("%Y-%m-%d")
-        by_day[day_key].append(MessageRec(ts=ts, role="user", text=prompt[:2000], chars=len(prompt), model="Gemini"))
+        day_key = _ts_to_dt(ts, dt.timezone.utc).date().isoformat()
+        by_day[day_key].append(MessageRec(ts=ts, role="user", text=prompt, chars=len(prompt), model="Gemini"))
         for sh in item.get("safeHtmlItem") or []:
             if isinstance(sh, dict) and sh.get("html"):
                 plain = re.sub(r"<[^>]+>", " ", str(sh["html"])).strip()
@@ -2704,10 +2889,11 @@ def parse_generic_export_json(data: Any, label_hint: str = "Imported AI") -> Lis
         return parse_chatgpt_export_list(data, source_override=override)
     if "chat_messages" in first:
         return parse_claude_web_export_list(data)
-    if "header" in first and "time" in first and ("Gemini" in str(first.get("header")) or str(first.get("title", "")).startswith("Prompted ")):
+    if "time" in first and "title" in first and (_is_gemini_activity(first) or _GEMINI_PROMPT.match(str(first["title"]))):
         return parse_gemini_takeout_list(data)
 
     # Generic list of conversations with "messages" array (DeepSeek/Kimi/Doubao/Chatbox/custom)
+    label_hint = redact_text(label_hint, True)
     source_id = re.sub(r"[^a-z0-9\-]+", "-", label_hint.lower()).strip("-") or "imported"
     sessions: List[SessionRec] = []
     if "messages" in first:
@@ -2715,7 +2901,7 @@ def parse_generic_export_json(data: Any, label_hint: str = "Imported AI") -> Lis
             if not isinstance(conv, dict) or not isinstance(conv.get("messages"), list):
                 continue
             sid = str(conv.get("id") or conv.get("uuid") or f"{source_id}-{idx}")
-            title = str(conv.get("title") or conv.get("name") or "")[:120]
+            title = str(conv.get("title") or conv.get("name") or "")
             conv_ts = parse_timestamp(conv.get("created_at") or conv.get("create_time") or conv.get("timestamp"))
             msgs: List[MessageRec] = []
             for midx, m in enumerate(conv["messages"]):
@@ -2739,7 +2925,7 @@ def parse_generic_export_json(data: Any, label_hint: str = "Imported AI") -> Lis
                 if role == "user":
                     txt = clean_user_text(txt)
                 if txt:
-                    msgs.append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
+                    msgs.append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
             if msgs:
                 sessions.append(SessionRec(source_id, label_hint, sid, title=title, messages=msgs))
         return sessions
@@ -2762,12 +2948,20 @@ def parse_generic_export_json(data: Any, label_hint: str = "Imported AI") -> Lis
             if role == "user":
                 txt = clean_user_text(txt)
             if txt:
-                sid = str(m.get("session_id") or m.get("conversation_id") or dt.datetime.fromtimestamp(ts, tz=dt.timezone.utc).strftime("%Y-%m-%d"))
-                by_sess[sid].append(MessageRec(ts=ts, role=role, text=txt[:2000] if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
+                sid = str(m.get("session_id") or m.get("conversation_id") or _ts_to_dt(ts, dt.timezone.utc).date().isoformat())
+                by_sess[sid].append(MessageRec(ts=ts, role=role, text=txt if role == "user" else txt[:400], chars=len(txt), model=normalize_model(m.get("model"))))
         for sid, msgs in by_sess.items():
             msgs.sort(key=lambda x: x.ts)
             sessions.append(SessionRec(source_id, label_hint, sid, messages=msgs))
     return sessions
+
+
+def _safe_import_name(path: pathlib.Path) -> str:
+    # Redact before slicing or slugifying. Both operations can break email/phone recognition.
+    name = redact_text(path.name, True)
+    if "@" in name or re.search(r"(?:\d[ ._()+-]*){7,}", name):
+        return "Imported AI"
+    return name
 
 
 def infer_import_label(path: pathlib.Path) -> str:
@@ -2792,7 +2986,97 @@ def infer_import_label(path: pathlib.Path) -> str:
     ]:
         if kw in s:
             return lbl
-    return path.stem[:24] or "Imported AI"
+    return pathlib.Path(_safe_import_name(path)).stem[:24] or "Imported AI"
+
+
+_ZIP_MEMBER_LIMIT = 256 * 1024 * 1024
+_ZIP_TOTAL_LIMIT = 1024 * 1024 * 1024
+
+
+def _import_zip(path: pathlib.Path, label: str) -> List[SessionRec]:
+    sessions: List[SessionRec] = []
+    with zipfile.ZipFile(path) as zf:
+        remaining = _ZIP_TOTAL_LIMIT
+
+        def read_text(name: str) -> str:
+            nonlocal remaining
+            info = zf.getinfo(name)
+            if info.file_size > min(_ZIP_MEMBER_LIMIT, remaining):
+                raise ValueError("Export exceeds decompression budget")
+            # Charge even failed reads (e.g. a CRC failure at the end of a large member).
+            remaining -= info.file_size
+            with zf.open(info) as stream:
+                raw = stream.read(info.file_size + 1)
+            if len(raw) != info.file_size:
+                raise ValueError("Invalid archive member size")
+            return raw.decode("utf-8-sig")
+
+        names = dict.fromkeys(n for n in zf.namelist() if ".." not in n and not n.endswith("/"))
+        is_muse = "muse" in path.name.lower() or "meta" in path.name.lower()
+        targets: Set[str] = set()
+        manifest = next((n for n in names if n.lower().endswith("manifest.json")), None)
+        if manifest:
+            try:
+                manifest_text = read_text(manifest)
+                data = json.loads(manifest_text)
+                if re.search("muse|meta_ai|meta ai", manifest_text, re.I):
+                    is_muse = True
+                base = manifest.rpartition("/")[0]
+                for entry in data["contents"]["conversations"]:
+                    rel = (entry.get("file_path") or entry.get("path")) if isinstance(entry, dict) else entry
+                    if isinstance(rel, str):
+                        rel = rel.lstrip("/")
+                        targets.add(rel if rel in names else f"{base}/{rel}")
+            except Exception:
+                pass  # A broken manifest must not suppress independently discoverable shards.
+
+        for name in names:
+            low = name.lower()
+            if name == manifest or any(f"/{part}/" in "/" + low for part in ("workspace", "artifacts", "your_files")):
+                continue
+            try:
+                if low.endswith(".txt") and (name in targets or (is_muse and "conversation" in low)):
+                    sessions.extend(parse_meta_muse_txt(read_text(name), _fallback_sid(pathlib.Path(name)), path.stat().st_mtime))
+                    continue
+                if not low.endswith(".json"):
+                    continue
+                activity = any(tok in low for tok in ("gemini", "takeout", "activity", "活动", "活動", "アクティビティ"))
+                chat = (name in targets or "chat" in low or "your_meta_ai_activity" in low
+                        or (is_muse and "conversation" in low) or re.search(r"(?:^|/)conversations(?:-\d+)?\.json$", low))
+                if not (activity or chat):
+                    continue
+                raw = json.loads(read_text(name))
+                if activity and isinstance(raw, list) and not chat:
+                    sessions.extend(parse_gemini_takeout_list(raw, gemini_path="gemini" in low))
+                elif is_muse and (name in targets or (isinstance(raw, dict) and "mapping" not in raw
+                                                     and ("messages" in raw or "conversations" in raw))):
+                    sessions.extend(parse_meta_muse_export(raw, sid_fallback=_fallback_sid(pathlib.Path(name))))
+                else:
+                    sessions.extend(parse_generic_export_json(raw, label_hint=label))
+            except Exception:
+                continue  # A bad, encrypted or oversized member cannot discard valid siblings.
+    return sessions
+
+
+def _read_csv_rows(path: pathlib.Path) -> List[Dict[str, str]]:
+    previous_limit = csv.field_size_limit()
+    rows = []
+    try:
+        csv.field_size_limit(max(previous_limit, 16 * 1024 * 1024))
+        with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
+            reader = csv.DictReader(stream, strict=True)
+            while True:
+                try:
+                    row = next(reader)
+                except StopIteration:
+                    break
+                except csv.Error:
+                    continue
+                if None not in row:
+                    rows.append(row)
+    finally:
+        csv.field_size_limit(previous_limit)
+    return rows
 
 
 def collect_imported_path(path: pathlib.Path) -> List[SessionRec]:
@@ -2813,65 +3097,9 @@ def collect_imported_path(path: pathlib.Path) -> List[SessionRec]:
     suf = path.suffix.lower()
     try:
         if suf == ".zip":
-            with zipfile.ZipFile(path, "r") as zf:
-                names = zf.namelist()
-                manifest_targets: List[str] = []
-                is_muse_zip = "muse" in path.name.lower() or "meta" in path.name.lower()
-                # Check for Meta Muse / Meta AI manifest.json first
-                manifest_name = next((n for n in names if n.lower().endswith("manifest.json") and ".." not in n), None)
-                if manifest_name:
-                    try:
-                        mraw = json.loads(zf.read(manifest_name).decode("utf-8", errors="ignore"))
-                        mtxt = json.dumps(mraw).lower()
-                        if "muse" in mtxt or "meta_ai" in mtxt or "meta ai" in mtxt:
-                            is_muse_zip = True
-                        base_dir = posix_parent = manifest_name.rsplit("/", 1)[0] + "/" if "/" in manifest_name else ""
-                        contents_c = (mraw.get("contents") or {}).get("conversations") if isinstance(mraw, dict) else None
-                        if isinstance(contents_c, list):
-                            for entry in contents_c:
-                                fp_rel = str(entry.get("file_path") or entry.get("path") or "") if isinstance(entry, dict) else str(entry)
-                                if fp_rel and ".." not in fp_rel:
-                                    cand = fp_rel.lstrip("/")
-                                    if cand in names:
-                                        manifest_targets.append(cand)
-                                    elif (base_dir + cand) in names:
-                                        manifest_targets.append(base_dir + cand)
-                    except Exception:
-                        pass
-
-                loaded_names: Set[str] = set()
-                for target in manifest_targets:
-                    loaded_names.add(target)
-                    raw_bytes = zf.read(target).decode("utf-8", errors="ignore")
-                    if target.lower().endswith(".json"):
-                        raw = json.loads(raw_bytes)
-                        sessions.extend(parse_meta_muse_export(raw, sid_fallback=pathlib.Path(target).stem) if is_muse_zip else parse_generic_export_json(raw, label_hint=lbl))
-                    elif target.lower().endswith(".txt"):
-                        sessions.extend(parse_meta_muse_txt(raw_bytes, pathlib.Path(target).stem, path.stat().st_mtime))
-
-                for name in names:
-                    if name in loaded_names or ".." in name:
-                        continue
-                    low = name.lower()
-                    if any(skip in low for skip in ("/workspace/", "/artifacts/", "/your_files/", "manifest.json")):
-                        continue
-                    if (
-                        re.search(r"(?:^|/)conversations(?:-\d+)?\.json$", low)
-                        or low.endswith("myactivity.json")
-                        or low.endswith("我的活动记录.json")
-                        or (low.endswith(".json") and ("chat" in low or "your_meta_ai_activity" in low or (is_muse_zip and "conversation" in low)))
-                    ):
-                        with zf.open(name) as f:
-                            raw = json.loads(f.read().decode("utf-8", errors="ignore"))
-                            if is_muse_zip and isinstance(raw, dict) and ("messages" in raw or "conversations" in raw) and "mapping" not in raw:
-                                sessions.extend(parse_meta_muse_export(raw, sid_fallback=pathlib.Path(name).stem))
-                            else:
-                                sessions.extend(parse_generic_export_json(raw, label_hint="Meta Muse" if is_muse_zip else lbl))
-                    elif is_muse_zip and low.endswith(".txt") and "conversation" in low:
-                        raw_txt = zf.read(name).decode("utf-8", errors="ignore")
-                        sessions.extend(parse_meta_muse_txt(raw_txt, pathlib.Path(name).stem, path.stat().st_mtime))
+            sessions.extend(_import_zip(path, lbl))
         elif suf == ".json":
-            raw = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+            raw = json.loads(path.read_text(encoding="utf-8-sig", errors="ignore"))
             sessions.extend(parse_generic_export_json(raw, label_hint=lbl))
         elif suf == ".jsonl":
             rows = []
@@ -2883,12 +3111,10 @@ def collect_imported_path(path: pathlib.Path) -> List[SessionRec]:
                         continue
             sessions.extend(parse_generic_export_json(rows, label_hint=lbl))
         elif suf == ".csv":
-            with path.open("r", encoding="utf-8", errors="ignore", newline="") as f:
-                rows = list(csv.DictReader(f))
-            sessions.extend(parse_generic_export_json(rows, label_hint=lbl))
+            sessions.extend(parse_generic_export_json(_read_csv_rows(path), label_hint=lbl))
         elif suf == ".md":
             # Support Aider `.aider.chat.history.md` or dated Markdown chat logs
-            txt = path.read_text(encoding="utf-8", errors="ignore")
+            txt = path.read_text(encoding="utf-8-sig", errors="ignore")
             ts_cur = path.stat().st_mtime
             msgs: List[MessageRec] = []
             for block in re.split(r"(?=^#{1,4}\s+)", txt, flags=re.MULTILINE):
@@ -2898,11 +3124,11 @@ def collect_imported_path(path: pathlib.Path) -> List[SessionRec]:
                 if block.startswith("#### "):
                     u = clean_user_text(block[5:].strip())
                     if u:
-                        msgs.append(MessageRec(ts=ts_cur, role="user", text=u[:2000], chars=len(u)))
+                        msgs.append(MessageRec(ts=ts_cur, role="user", text=u, chars=len(u)))
             if msgs:
                 s_id = "aider" if "aider" in path.name.lower() else "markdown-import"
                 s_lbl = "Aider" if s_id == "aider" else lbl
-                sessions.append(SessionRec(s_id, s_lbl, path.stem, messages=msgs))
+                sessions.append(SessionRec(s_id, s_lbl, _fallback_sid(path), messages=msgs))
     except Exception:
         pass
     return sessions
@@ -3186,7 +3412,7 @@ _NON_EVENT = re.compile(
     r"新闻|转发|网传|示例|举例|模拟|测试用例|写一篇|帮我写|翻译|封号检测|封号雷达|"
     r"\b(?:if|not|never|without|hypothetical|example|avoid|prevent|would|might|could|article|news|quoted?|friend|translate)\b", re.I,
 )
-_LOG_TIME = re.compile(r"^\s*\[?(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?)")
+_LOG_TIME = re.compile(r"^\s*\[?(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)?)")
 _API_FAILURE = re.compile(r"^\s*(?:\[?(?:api[ _-]?)?error\b|(?:401|403)\b|permission_error\b|\{\s*\"(?:type|error)\")", re.I)
 _LOG_PROMPT = re.compile(r"prompt|user message|tool_result|<user_request>|\[USER\]|\"role\"\s*:\s*\"user\"", re.I)
 
@@ -3206,16 +3432,16 @@ def _project_failure(line: str) -> Tuple[Optional[float], str]:
     return parse_timestamp(obj.get("timestamp")), detail
 
 
-def claude_log_errors(tz: dt.tzinfo, root: Optional[pathlib.Path] = None) -> Iterable[Tuple[float, str, str]]:
+def claude_log_errors(tz: Optional[dt.tzinfo], root: Optional[pathlib.Path] = None) -> Iterable[Tuple[float, str, str]]:
     """Read structured API failures, never arbitrary assistant prose or user turns."""
-    root = root or pathlib.Path.home() / ".claude"
+    root = root or _config_root("CLAUDE_CONFIG_DIR", ".claude")
     for source, files in (("claude-debug", (root / "debug").glob("*.txt")),
                           ("claude-project", (root / "projects").rglob("*.jsonl"))):
         for path in sorted(files):
             if path.is_symlink() or not path.is_file():
                 continue
             try:
-                with path.open(encoding="utf-8", errors="replace") as stream:
+                with path.open(encoding="utf-8-sig", errors="replace") as stream:
                     for line in stream:
                         if not _DISABLED_ERROR.search(line):
                             continue
@@ -3224,7 +3450,7 @@ def claude_log_errors(tz: dt.tzinfo, root: Optional[pathlib.Path] = None) -> Ite
                             if not stamp:
                                 continue
                             try:
-                                value = dt.datetime.fromisoformat(stamp[1].replace("Z", "+00:00"))
+                                value = _parse_as_of(stamp[1])
                             except ValueError:
                                 continue
                             ts = (value if value.tzinfo else value.replace(tzinfo=tz)).timestamp()
@@ -3245,26 +3471,21 @@ def claude_log_errors(tz: dt.tzinfo, root: Optional[pathlib.Path] = None) -> Ite
 
 
 _OTHER_PLATFORM = re.compile(
-    r"(?:微信|wechat|github|谷歌|google|openai|chatgpt|抖音|b站|小红书|twitter|苹果|apple|抖音号|微信号)",
+    r"(?:微信|wechat|github|谷歌|google|gemini|openai|chatgpt|抖音|b站|小红书|twitter|苹果|apple|抖音号|微信号)",
     re.I,
 )
 _QUOTED_WRAP = re.compile(r"(?:写|举例|比如|例如|这句话|引号|例子)[^\n]{0,12}[「“\"'`]")
 
 
-def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: dt.tzinfo,
+def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: Optional[dt.tzinfo],
                        log_errors: Iterable[Tuple[float, str, str]] = (),
                        manual_override: Optional[int] = None, cutoff: Optional[float] = None) -> Dict[str, Any]:
     """Cluster evidence within 72 hours of the first report, independent of totals."""
     hits: Dict[Tuple[float, str], Tuple[str, str, str]] = {}
 
     def add(ts: float, source: str, kind: str, snippet: str) -> None:
-        if cutoff is not None and ts > cutoff:
-            return
-        try:
-            when = dt.datetime.fromtimestamp(ts, tz=tz)
-        except (OSError, ValueError, OverflowError):
-            return
-        if year and when.year != year:
+        when = _ts_to_dt(ts, tz)
+        if when is None or (cutoff is not None and ts > cutoff) or (year and when.year != year):
             return
         safe = " ".join(redact_text(snippet, redact_pii=True).split())[:96]
         hits.setdefault((ts, safe.casefold()), (source, kind, safe))
@@ -3277,26 +3498,25 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
             continue
         claude_source = session.source_id in ("claude-code", "claude-web", "claude")
         for message in session.messages:
-            if cutoff is None or message.ts <= cutoff:
-                try:
-                    when = dt.datetime.fromtimestamp(message.ts, tz=tz)
-                except (OSError, ValueError, OverflowError):
-                    when = None
-                if when is not None and (not year or when.year == year):
-                    if claude_source or re.search(r"claude|anthropic", message.model or "", re.I):
-                        claude_messages += 1
-            if session.is_subagent:
+            when = _ts_to_dt(message.ts, tz)
+            if when is None or (cutoff is not None and message.ts > cutoff) or (year and when.year != year):
                 continue
+            claude_context = claude_source or bool(re.search(r"claude|anthropic", message.model or "", re.I))
+            if claude_context:
+                claude_messages += 1
             text = message.text
-            if not text or not (claude_source or _PROVIDER.search(text)):
+            if session.is_subagent or not text or not (claude_context or _PROVIDER.search(text)):
                 continue
             if message.role != "user":
-                if message.role in ("assistant", "error") and (message.role == "error" or _API_FAILURE.search(text)):
-                    match = _DISABLED_ERROR.search(text)
-                    if match and not _LOG_PROMPT.search(text) and not _NON_EVENT.search(text[:match.start()]):
-                        # Ignore assistant teaching/example sentences that only quote an error string
-                        if not re.search(r"(?:for example|示例|举例|演示|比如)", text, re.I):
+                if (message.role == "error" or (message.role == "assistant" and _API_FAILURE.search(text))) \
+                        and not _LOG_PROMPT.search(text) and not re.search(r"for example|示例|举例|演示|比如", text, re.I):
+                    for clause in re.split(r"[，,；;。！？!?\n]|(?<=\.)\s+", text):
+                        if not _PROVIDER.search(clause) and (not claude_context or _OTHER_PLATFORM.search(clause)):
+                            continue
+                        match = _DISABLED_ERROR.search(clause)
+                        if match and not _NON_EVENT.search(clause[:match.start()]):
                             add(message.ts, session.source_id, "error_log", match.group())
+                            break
                 continue
             # Keep trailing ?/？ attached to sentences so question clauses like "被封了吗？" are rejected
             for raw_stmt in re.split(r"(?<=[。！？!?])|\n|(?<=\.)\s+", text):
@@ -3304,8 +3524,6 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
                 if not statement:
                     continue
                 if _QUOTED_WRAP.search(statement):
-                    continue
-                if claude_source and _OTHER_PLATFORM.search(statement) and not _PROVIDER.search(statement):
                     continue
                 # Split on commas so an appeal follow-up clause ("被封了，帮我写申诉" / "was suspended, could you help?") doesn't cancel a real report
                 clauses = [c.strip() for c in re.split(r"[，,；;]", statement) if c.strip()]
@@ -3319,16 +3537,16 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
                             match = None
                             break
                         continue
+                    if not _PROVIDER.search(cl) and (not claude_context or _OTHER_PLATFORM.search(cl)):
+                        continue
                     m_ban = _PERSONAL_BAN.search(cl)
                     if m_ban:
                         match = m_ban
                         break
                     error = _DISABLED_ERROR.search(cl)
                     if error:
-                        window = statement[max(0, error.start()-80):error.end()+40]
-                        if not (claude_source or _PROVIDER.search(window)):
-                            continue
-                        if not (_API_FAILURE.search(statement) or re.search(r"报错|错误|API error|\b403\b|我(?:的|这边)", window, re.I)
+                        window = cl[max(0, error.start()-80):error.end()+40]
+                        if not (_API_FAILURE.search(cl) or re.search(r"报错|错误|API error|\b403\b|我(?:的|这边)", window, re.I)
                                 or re.fullmatch(rf"(?:{_CLAUDE}\s*[:：]?\s*)?account_suspended", cl.strip(), re.I)
                                 or re.fullmatch(rf"(?:{_CLAUDE}\s*[:：]?\s*)?(?:your |this )?(?:account|organization) has been "
                                                 r"(?:disabled|suspended)\.?", cl.strip(), re.I)):
@@ -3342,7 +3560,7 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
     incidents: List[Dict[str, str]] = []
     start = None
     for (ts, _), (source, kind, snippet) in sorted(hits.items()):
-        event = {"date": dt.datetime.fromtimestamp(ts, tz=tz).date().isoformat(),
+        event = {"date": _ts_to_dt(ts, tz).date().isoformat(),
                  "source": source, "kind": kind, "snippet": snippet}
         if start is None or ts - start > 3 * 86400:
             incidents.append(event)
@@ -3364,7 +3582,7 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
 def aggregate_year(
     all_sessions: List[SessionRec],
     year_arg: str,
-    tz: dt.tzinfo,
+    tz: Optional[dt.tzinfo],
     source_inventory: List[Dict[str, Any]],
     redact_pii: bool = False,
     include_subagents: bool = False,
@@ -3381,18 +3599,20 @@ def aggregate_year(
     year_counts: collections.Counter = collections.Counter()
     for s in active_sessions:
         for m in s.messages:
-            if cutoff is not None and m.ts > cutoff:
-                continue
-            y = dt.datetime.fromtimestamp(m.ts, tz=tz).year
-            if 2020 <= y <= 2035:
-                year_counts[y] += 1
+            loc = _ts_to_dt(m.ts, tz)
+            if loc is not None and (cutoff is None or m.ts <= cutoff):
+                year_counts[loc.year] += 1
 
-    now_year = dt.datetime.now(tz=tz).year
+    now = dt.datetime.now(tz=tz) if tz is not None else dt.datetime.now().astimezone()
+    now_year = now.year
     if year_arg == "all":
         target_year: Optional[int] = None
         year_label = "ALL-TIME"
     elif year_arg == "auto":
-        if year_counts.get(now_year, 0) >= 5:
+        previous = year_counts.get(now_year - 1, 0)
+        if now.month <= 2 and previous >= 5 and previous >= year_counts.get(now_year, 0):
+            target_year = now_year - 1
+        elif year_counts.get(now_year, 0) >= 5:
             target_year = now_year
         elif year_counts:
             target_year = year_counts.most_common(1)[0][0]
@@ -3414,9 +3634,9 @@ def aggregate_year(
         s_in_year = False
         s_asst_chars = 0
         for m in s.messages:
-            if cutoff is not None and m.ts > cutoff:
+            loc = _ts_to_dt(m.ts, tz)
+            if loc is None or (cutoff is not None and m.ts > cutoff):
                 continue
-            loc = dt.datetime.fromtimestamp(m.ts, tz=tz)
             if target_year is not None and loc.year != target_year:
                 continue
             s_in_year = True
@@ -3533,9 +3753,9 @@ def aggregate_year(
     for s in active_sessions:
         y_msgs = []
         for m in s.messages:
-            if cutoff is not None and m.ts > cutoff:
+            loc = _ts_to_dt(m.ts, tz)
+            if loc is None or (cutoff is not None and m.ts > cutoff):
                 continue
-            loc = dt.datetime.fromtimestamp(m.ts, tz=tz)
             if target_year is not None and loc.year != target_year:
                 continue
             y_msgs.append((loc, m))
@@ -3549,6 +3769,7 @@ def aggregate_year(
         if s.project:
             project_sess_counter[s.project] += 1
 
+        safe_title = redact_text(s.title, redact_pii=redact_pii)[:120]
         sess_months: Set[str] = set()
         sess_seasons: Set[str] = set()
         sess_user_turns = sum(1 for _, m in y_msgs if m.role == "user")
@@ -3633,12 +3854,12 @@ def aggregate_year(
                 mb["user_messages"] += 1
                 mb["user_chars"] += m.chars
 
-                safe_txt = redact_text(m.text, redact_pii=redact_pii)
+                safe_txt = redact_text(m.text, redact_pii=redact_pii)[:4000]
                 is_opener = not first_user_clean
                 if is_opener:
                     first_user_clean = safe_txt[:140]
                     if s.title or s.project or first_user_clean:
-                        daily_topics[day_s].append(redact_text(s.title or s.project or first_user_clean[:60], redact_pii))
+                        daily_topics[day_s].append(safe_title or redact_text(s.project, redact_pii) or first_user_clean[:60])
 
                 # A short greeting can be the genuine first message of the year.
                 if safe_txt.strip():
@@ -3651,7 +3872,7 @@ def aggregate_year(
                             "app": s.source_label,
                             "model": m.model,
                             "project": s.project,
-                            "title": redact_text(s.title, redact_pii=redact_pii)[:80],
+                            "title": safe_title[:80],
                             "snippet": safe_txt.replace("\n", " ")[:120],
                         }
 
@@ -3669,7 +3890,7 @@ def aggregate_year(
                             "hour_float": round(loc.hour + loc.minute / 60.0, 2),
                             "app": s.source_label,
                             "project": s.project,
-                            "title": redact_text(s.title, redact_pii=redact_pii)[:80],
+                            "title": safe_title[:80],
                             "snippet": safe_txt.replace("\n", " ")[:120],
                         }
                     )
@@ -3680,7 +3901,7 @@ def aggregate_year(
                         "time": time_s,
                         "app": s.source_label,
                         "project": s.project,
-                        "title": redact_text(s.title, redact_pii=redact_pii)[:80],
+                        "title": safe_title[:80],
                         "text": safe_txt.replace("\n", " ")[:180],
                         "is_session_opener": is_opener,
                         "session_turns": sess_user_turns,
@@ -3695,7 +3916,7 @@ def aggregate_year(
 
         # Track longest marathon session globally, per month (sliced strictly to that month!),
         # per season (sliced strictly to that season!) & in mixtape catalog
-        clean_title = redact_text(s.title, redact_pii=redact_pii)[:90] or first_user_clean.replace("\n", " ")[:70]
+        clean_title = safe_title[:90] or first_user_clean.replace("\n", " ")[:70]
         sess_summary = {
             "source_id": s.source_id,
             "session_id": s.session_id,
@@ -4082,9 +4303,9 @@ def aggregate_year(
 
     return {
         "schema_version": SCRIPT_VERSION,
-        "generated_at": dt.datetime.now(tz=tz).isoformat(),
-        "timezone": str(tz),
-        "user_name": user_name or os.environ.get("USER") or os.environ.get("USERNAME") or "AI Explorer",
+        "generated_at": now.isoformat(),
+        "timezone": str(tz) if tz is not None else f"local ({now.tzname()})",
+        "user_name": user_name or "AI Explorer",
         "year": year_label,
         "target_year_int": target_year,
         "available_years": dict(sorted(year_counts.items())),
@@ -4145,9 +4366,13 @@ def aggregate_year(
     }
 
 
-def build_prompt_digest(metrics: Dict[str, Any]) -> str:
+DEFAULT_DIGEST_CHARS = 28000
+
+
+def build_prompt_digest(metrics: Dict[str, Any], max_digest_chars: int = DEFAULT_DIGEST_CHARS) -> str:
     """Create a compact, LLM-friendly digest of yearly + 12-month real chat signals."""
     t = metrics["totals"]
+    optional_lines: List[Tuple[int, int]] = []
     lines: List[str] = [
         f"# AI Wrapped {metrics['year']} · 数据与逐月聊天摘要 (Prompt Digest)",
         "",
@@ -4222,28 +4447,69 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
         if kw_s:
             lines.append(f"- **关键词**: {kw_s}")
         if m["sample_highlights"]:
+            optional_lines.append((0, len(lines)))
             lines.append("- **真实对话片段抽样（已脱敏）**:")
-            for h in m["sample_highlights"][:14]:
+            for rank, h in enumerate(m["sample_highlights"][:14], 1):
+                optional_lines.append((rank, len(lines)))
                 tag = f"[{h['app']}{'/' + h['project'] if h['project'] else ''}]"
                 title_part = f"《{h['title']}》" if h["title"] else ""
                 lines.append(f"  - `{h['date']} {h['time']}` {tag} {title_part} {h['text']}")
         lines.append("")
-    return "\n".join(lines)
+    # Keep the trusted section headers. User content always belongs on a single list line.
+    for i, line in enumerate(lines):
+        if not line.startswith("#"):
+            line = " ".join(line.splitlines())
+            line = re.sub(r"(?<!\S)#", r"\\#", line)
+            lines[i] = _sanitize_unicode(line.replace("![", r"\!\["))
+    if max_digest_chars <= 0:
+        return "\n".join(lines)
+    # Remove the lowest-ranked examples across months first so December survives the cap.
+    size = sum(len(line) + 1 for line in lines) - 1
+    dropped = set()
+    for _, i in sorted(optional_lines, reverse=True):
+        if size <= max_digest_chars:
+            break
+        dropped.add(i)
+        size -= len(lines[i]) + 1
+    return "\n".join(line for i, line in enumerate(lines) if i not in dropped)[:max_digest_chars]
 
 
 def _scrub_nested_secrets(obj: Any, redact_pii: bool = False) -> Any:
-    """Final recursive safety pass ensuring no unredacted secret or PII reaches raw-metrics.json."""
+    """Scrub all text, including identifiers and dictionary keys, before serialization."""
     if isinstance(obj, str):
         return redact_text(obj, redact_pii=redact_pii)
-    if isinstance(obj, list):
-        return [_scrub_nested_secrets(item, redact_pii=redact_pii) for item in obj]
+    if isinstance(obj, (list, tuple)):
+        return [_scrub_nested_secrets(item, redact_pii) for item in obj]
     if isinstance(obj, dict):
-        skip_keys = {"schema_version", "generated_at", "timezone", "year", "as_of", "date", "time", "start", "end", "key", "id", "source_id", "code", "kind"}
-        return {
-            k: (v if k in skip_keys else _scrub_nested_secrets(v, redact_pii=redact_pii))
-            for k, v in obj.items()
-        }
+        return {(redact_text(k, redact_pii) if isinstance(k, str) else k): _scrub_nested_secrets(v, redact_pii)
+                for k, v in obj.items()}
     return obj
+
+
+def _check_output_target(path: pathlib.Path) -> None:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError(f"Refusing to write through a symlink or reparse point: {path}")
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError(f"Output target is not a regular file: {path}")
+
+
+def _atomic_write_text(path: pathlib.Path, text: str) -> None:
+    _check_output_target(path)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=path.parent,
+                                         prefix=f".{path.name}.", delete=False) as stream:
+            tmp = pathlib.Path(stream.name)
+            stream.write(_sanitize_unicode(text))
+        _check_output_target(path)
+        tmp.replace(path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def _match_t3_asst_sig(m: MessageRec, sigs: List[Tuple[str, int, Optional[float], bool]]) -> Optional[int]:
@@ -4277,27 +4543,53 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="AI Wrapped Multi-AI Chat Collector & Monthly Analytics Engine")
     parser.add_argument("--year", default="auto", help="Target year: e.g. 2026, 2025, 'auto' (default), or 'all'")
     parser.add_argument("--tz", default=None, help="IANA timezone (default: system local timezone)")
-    parser.add_argument("--as-of", type=dt.datetime.fromisoformat, help="Include messages up to this ISO timestamp (default: no cutoff)")
+    parser.add_argument("--as-of", type=_parse_as_of, help="Include messages up to this ISO timestamp (default: no cutoff)")
     parser.add_argument("--out", default=None, help="Output directory (default: ./ai-wrapped-<year>)")
     parser.add_argument("-i", "--import", dest="imports", action="append", default=[], help="Path to exported AI chat file/zip/folder (repeatable)")
     parser.add_argument("--scan-downloads", action="store_true", help="Also scan ~/Downloads for ChatGPT/Claude/DeepSeek conversations.json or export zips")
     parser.add_argument("--sources", default="all", help="Comma-separated source IDs to include (default: all)")
     parser.add_argument("--exclude", default="", help="Comma-separated source IDs to exclude")
-    parser.add_argument("--redact-pii", action="store_true", help="Also redact emails, phones, and IPs in prompt samples")
+    parser.add_argument("--redact-pii", action=argparse.BooleanOptionalAction, default=True,
+                        help="Redact personal identifiers (enabled by default)")
     parser.add_argument("--claude-bans", type=int, help="Manual total of Claude account suspensions, including web-only incidents")
     parser.add_argument("--include-subagents", action="store_true", help="Include automated subagent sessions in main totals")
     parser.add_argument("--max-samples-per-month", type=int, default=16, help="Max sanitized prompt highlights per month (default: 16)")
-    parser.add_argument("--name", default="", help="Display name for the Wrapped report")
+    parser.add_argument("--max-digest-chars", type=int, default=DEFAULT_DIGEST_CHARS,
+                        help="Maximum prompt digest characters (default: 28000, 0 for unlimited)")
+    parser.add_argument("--name", default="AI Explorer", help="Display name for the Wrapped report")
     parser.add_argument("--discover-only", action="store_true", help="Fast dry-run listing detected local AI sources")
     args = parser.parse_args(argv)
+    if args.max_digest_chars < 0:
+        parser.error("--max-digest-chars must be non-negative")
     if args.claude_bans is not None and args.claude_bans < 0:
         parser.error("--claude-bans must be a non-negative total")
 
-    tz = get_tz(args.tz)
+    try:
+        tz = get_tz(args.tz)
+    except ValueError as exc:
+        parser.error(f"--tz: {exc}")
+    cutoff = None
+    if args.as_of:
+        try:
+            cutoff = (args.as_of if args.as_of.tzinfo else args.as_of.replace(tzinfo=tz)).timestamp()
+        except (ValueError, OverflowError, OSError):
+            parser.error("--as-of: invalid timestamp")
+        if _ts_to_dt(cutoff, tz) is None:
+            parser.error("--as-of: timestamp outside 2000–2100")
     target_year_hint = int(args.year) if args.year.isdigit() else None
 
-    include_set = None if args.sources.strip().lower() == "all" else {x.strip().lower() for x in args.sources.split(",") if x.strip()}
-    exclude_set = {x.strip().lower() for x in args.exclude.split(",") if x.strip()}
+    def source_ids(raw: str) -> Set[str]:
+        aliases = {"roo": "roo-code", "kilo": "kilo-code", "lmstudio": "lm-studio"}
+        groups = {"cline-family": {"cline", "roo-code", "kilo-code"}, "local-llm": {"lm-studio", "jan"}}
+        selected: Set[str] = set()
+        for name in raw.lower().split(","):
+            name = name.strip()
+            if name:
+                selected.update(groups.get(name, {aliases.get(name, name)}))
+        return selected
+
+    include_set = None if args.sources.strip().lower() == "all" else source_ids(args.sources)
+    exclude_set = source_ids(args.exclude)
 
     def wanted(sid: str) -> bool:
         if sid in exclude_set:
@@ -4321,19 +4613,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ("antigravity", lambda: collect_antigravity(target_year_hint, args.discover_only)),
         ("claude-code", lambda: collect_claude_code(target_year_hint, args.discover_only)),
         ("kimi-code", lambda: collect_kimi_code(target_year_hint, args.discover_only)),
-        ("workbuddy", lambda: collect_workbuddy(target_year_hint, args.discover_only)),
+        ("workbuddy", lambda: collect_workbuddy(target_year_hint, args.discover_only, "workbuddy")),
+        ("codebuddy", lambda: collect_workbuddy(target_year_hint, args.discover_only, "codebuddy")),
         ("minimax-code", lambda: collect_minimax_code(target_year_hint, args.discover_only)),
         ("cursor", lambda: collect_cursor(target_year_hint, args.discover_only)),
         ("opencode", lambda: collect_opencode(target_year_hint, args.discover_only)),
         ("gemini-cli", lambda: collect_gemini_and_qwen_cli("gemini-cli", "Gemini CLI", home / ".gemini/tmp", target_year_hint, args.discover_only)),
         ("qwen-code", lambda: collect_gemini_and_qwen_cli("qwen-code", "Qwen Code", home / ".qwen", target_year_hint, args.discover_only)),
-        ("cline-family", lambda: collect_cline_family(target_year_hint, args.discover_only)),
+        ("cline", lambda: collect_cline_family(target_year_hint, args.discover_only, "cline")),
+        ("roo-code", lambda: collect_cline_family(target_year_hint, args.discover_only, "roo-code")),
+        ("kilo-code", lambda: collect_cline_family(target_year_hint, args.discover_only, "kilo-code")),
         ("openclaw", lambda: collect_pi_style_jsonl("openclaw", "OpenClaw", [home / ".openclaw/agents"], target_year_hint, args.discover_only)),
         ("qclaw", lambda: collect_pi_style_jsonl("qclaw", "QClaw", [home / ".qclaw/agents"], target_year_hint, args.discover_only)),
         ("pi-agent", lambda: collect_pi_style_jsonl("pi-agent", "Pi Agent", [home / ".pi/agent/sessions"], target_year_hint, args.discover_only)),
         ("goose", lambda: collect_pi_style_jsonl("goose", "Goose", goose_dirs, target_year_hint, args.discover_only)),
         ("factory-droid", lambda: collect_pi_style_jsonl("factory-droid", "Factory Droid", [home / ".factory/sessions"], target_year_hint, args.discover_only)),
-        ("local-llm", lambda: collect_lmstudio_and_jan(target_year_hint, args.discover_only)),
+        ("lm-studio", lambda: collect_lmstudio_and_jan(target_year_hint, args.discover_only, "lm-studio")),
+        ("jan", lambda: collect_lmstudio_and_jan(target_year_hint, args.discover_only, "jan")),
     ]
 
     for sid, fn in collectors:
@@ -4342,16 +4638,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         try:
             sess, meta = fn()
             inventory.append(meta)
-            all_sessions.extend(sess)
+            all_sessions.extend(s for s in sess if wanted(s.source_id))
         except Exception as exc:
             inventory.append({"source_id": sid, "label": sid, "files_found": 0, "available": False, "error": str(exc)})
+
+    # Snapshot actual local sessions before importing anything. Exported IDs can match local IDs.
+    native_sessions = [s for s in all_sessions if s.source_id in {"codex", "antigravity", "claude-code"} and s.messages]
 
     # Optional ~/Downloads auto-scan for standard web export filenames
     import_paths: List[pathlib.Path] = [pathlib.Path(p).expanduser() for p in args.imports]
     if args.scan_downloads:
         dl = home / "Downloads"
         if dl.exists():
-            for pat in ("conversations.json", "*chatgpt*.zip", "*claude*.zip", "*deepseek*.json", "*deepseek*.zip", "MyActivity.json", "我的活动记录.json", "*muse*.zip", "*meta*ai*.zip"):
+            for pat in ("conversations.json", "*chatgpt*.zip", "*claude*.zip", "*deepseek*.json", "*deepseek*.zip",
+                        "*takeout*.zip", "*gemini*.zip", "MyActivity.json", "我的活动记录.json", "我的活動.json",
+                        "マイ アクティビティ.json", "*muse*.zip", "*meta*ai*.zip"):
                 for found in dl.glob(pat):
                     if found not in import_paths:
                         import_paths.append(found)
@@ -4361,32 +4662,37 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "mode": "discover-only",
             "sources": [s for s in inventory if s.get("available")],
             "unavailable_count": sum(1 for s in inventory if not s.get("available")),
-            "imports_queued": [str(p) for p in import_paths if p.exists()],
+            "imports_queued": [_safe_import_name(p) for p in import_paths if p.exists()],
+            "warnings": [s for s in inventory if s.get("warning")],
         }
-        print(json.dumps(out_obj, ensure_ascii=False, indent=2))
+        print(json.dumps(_scrub_nested_secrets(out_obj, args.redact_pii), ensure_ascii=False, indent=2))
         return 0
 
     for imp in import_paths:
         imp_sess = collect_imported_path(imp)
         if imp_sess:
             all_sessions.extend(imp_sess)
-            inventory.append({"source_id": f"import:{imp.name}", "label": imp_sess[0].source_label, "files_found": 1, "available": True, "sessions_loaded": len(imp_sess)})
+            inventory.append({"source_id": f"import:{_safe_import_name(imp)}", "label": imp_sess[0].source_label, "files_found": 1, "available": True, "sessions_loaded": len(imp_sess)})
 
     # Enrich native sessions with T3 Code titles AND exact human-vs-agent message/run/thread attribution.
     # Read statev2.sqlite ONCE and apply attribution even if thread titles are empty!
-    if collect_t3_titles is not _DEFAULT_COLLECT_T3_TITLES:
-        mocked_titles = collect_t3_titles()
-        t3_ctx = {
-            "available": bool(mocked_titles),
-            "titles": mocked_titles,
-            "delegated_native_ids": set(),
-            "scheduled_native_ids": set(),
-            "agent_msg_fps": {},
-            "human_msg_fps": {},
-            "agent_asst_sigs": {},
-        }
-    else:
-        t3_ctx = collect_t3_context()
+    t3_ctx: Dict[str, Any] = {}
+    if native_sessions and "t3-code-titles" not in exclude_set:
+        try:
+            if collect_t3_titles is _DEFAULT_COLLECT_T3_TITLES:
+                t3_ctx = collect_t3_context()
+            else:
+                titles = collect_t3_titles()
+                t3_ctx = {
+                    "available": bool(titles), "titles": titles,
+                    "delegated_native_ids": set(), "scheduled_native_ids": set(),
+                    "agent_msg_fps": {}, "human_msg_fps": {}, "agent_asst_sigs": {},
+                }
+        except Exception:
+            t3_ctx = {"warning": "Unable to read optional T3 context."}
+        if t3_ctx.get("warning"):
+            inventory.append({"source_id": "t3-code-titles", "label": "T3 Code", "available": False,
+                              "files_found": 1, "warning": t3_ctx["warning"]})
 
     if t3_ctx.get("available"):
         t3_titles: Dict[str, str] = t3_ctx["titles"]
@@ -4400,7 +4706,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         agent_fps_map: Dict[str, Set[str]] = t3_ctx["agent_msg_fps"]
         human_fps_map: Dict[str, Set[str]] = t3_ctx["human_msg_fps"]
         agent_asst_map: Dict[str, List[Tuple[str, int, Optional[float], bool]]] = t3_ctx.get("agent_asst_sigs") or {}
-        for s in all_sessions:
+        for s in native_sessions:
             if not s.title and s.session_id in t3_titles:
                 s.title = t3_titles[s.session_id]
                 enriched += 1
@@ -4448,11 +4754,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "agent_asst_stripped": agent_asst_stripped,
         })
 
-    cutoff = None
-    if args.as_of:
-        cutoff = (args.as_of if args.as_of.tzinfo else args.as_of.replace(tzinfo=tz)).timestamp()
+    if cutoff is not None:
         for session in all_sessions:
-            session.messages = [m for m in session.messages if m.ts <= cutoff]
+            session.messages = [m for m in session.messages if _ts_to_dt(m.ts, tz) is not None and m.ts <= cutoff]
         all_sessions = [s for s in all_sessions if s.messages]
 
     # Deduplicate sessions by (source_id, session_id)
@@ -4478,11 +4782,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     if args.as_of:
-        metrics["as_of"] = dt.datetime.fromtimestamp(cutoff, tz=tz).isoformat()
+        metrics["as_of"] = _ts_to_dt(cutoff, tz).isoformat()
+
+    if args.tz and isinstance(tz, dt.timezone) and args.tz.strip().startswith(("America/", "Australia/", "Europe/")):
+        metrics["timezone_warning"] = (
+            f"No IANA timezone data for {args.tz}. Using {tz} year-round. "
+            "Install tzdata to include daylight saving transitions."
+        )
 
     # Detect overseas OS timezone mismatch using purified human-only prompt hours & text
     if not args.tz and metrics["totals"]["user_messages"] >= 10:
-        off = dt.datetime.now(tz=tz).utcoffset()
+        off = dt.datetime.now().astimezone().utcoffset()
         off_hours = (off.total_seconds() / 3600.0) if off is not None else 0.0
         u_hourly = metrics["clock"].get("user_hourly") or metrics["clock"]["hourly"]
         tot_h = sum(u_hourly) or 1
@@ -4508,8 +4818,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     metrics_path = out_dir / "raw-metrics.json"
     digest_path = out_dir / "prompt-digest.md"
 
-    metrics_path.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
-    digest_path.write_text(redact_text(build_prompt_digest(metrics), redact_pii=args.redact_pii), encoding="utf-8")
+    try:
+        # Check both destinations up front to avoid replacing either on a known unsafe path.
+        _check_output_target(metrics_path)
+        _check_output_target(digest_path)
+        digest = build_prompt_digest(metrics, args.max_digest_chars)
+        _atomic_write_text(metrics_path, json.dumps(metrics, ensure_ascii=False, indent=2))
+        _atomic_write_text(digest_path, digest)
+    except (OSError, ValueError) as exc:
+        parser.error(f"Cannot write output: {exc}")
 
     summary = {
         "status": "ok",
@@ -4521,7 +4838,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "top_apps": metrics["top_apps"][:5],
         "active_months": [m["key"] for m in metrics["months"] if m["active"]],
     }
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    print(_sanitize_unicode(json.dumps(summary, ensure_ascii=False, indent=2)))
     return 0
 
 

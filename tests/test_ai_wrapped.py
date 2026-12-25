@@ -1589,7 +1589,7 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
         if not installer.exists():
             return
         # 1. Empty --project "" must exit non-zero and never touch global targets
-        res_empty = subprocess.run(["bash", str(installer), "--project", ""], capture_output=True, text=True)
+        res_empty = subprocess.run(["bash", str(installer), "--project", ""], capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertNotEqual(res_empty.returncode, 0)
         # 2. Repo cloned inside ~/.agents/skills/ai-wrapped must refuse self-deletion!
         with tempfile.TemporaryDirectory() as folder:
@@ -1601,7 +1601,7 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
             sentinel = fake_repo / "KEEP_REPO.txt"
             sentinel.write_text("safe", encoding="utf-8")
             env = {"HOME": str(fake_home), "PATH": "/usr/bin:/bin"}
-            res = subprocess.run(["bash", str(fake_repo / "install.sh"), "--target", "agents"], capture_output=True, text=True, env=env)
+            res = subprocess.run(["bash", str(fake_repo / "install.sh"), "--target", "agents"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertTrue(sentinel.exists())
 
@@ -1902,6 +1902,147 @@ class TestV67CollectorShareCard(unittest.TestCase):
             encoded = base64.b64encode(raw).decode("ascii")
             self.assertEqual(doc_custom.count(encoded), 1)
             self.assertIn(f'data:image/png;base64,{encoded}', doc_custom)
+
+    def test_v611_redaction_no_false_positives_and_hardened_secrets(self):
+        # Normal developer prompts mentioning password/口令 must NOT be mangled
+        benign = "Please fix password reset flow, check password_hash and password validation, 口令 skill 没问题"
+        self.assertEqual(cc.redact_text(benign, redact_pii=False), benign)
+        self.assertEqual(cc.redact_text(benign, redact_pii=True), benign)
+
+        # Real secrets (PKCS#8, github_pat_, lowercase bearer, Stripe, app_secret, Aliyun, Zhipu, URL creds)
+        secrets_raw = (
+            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw\n-----END PRIVATE KEY-----\n"
+            "pat=github_pat_11ABCDEFGH0123456789_abcdefghijk "
+            "bearer AbCdEf1234567890_token "
+            "sk_live_1234567890abcdefghij "
+            "app_secret: myVerySecretValue123 "
+            "LTAI5tAbCdEfGhIjKlMnOpQr "
+            "0123456789abcdef0123456789abcdef.AbCdEf1234567890 "
+            "postgres://admin:S3cr3t+Pass@db.internal:5432/app "
+            '{"password": "my+Pass12345"}'
+        )
+        safe = cc.redact_text(secrets_raw, redact_pii=False)
+        for leak in (
+            "MIIEvQIBADAN", "github_pat_11ABC", "AbCdEf1234567890_token",
+            "sk_live_123456", "myVerySecretValue123", "LTAI5tAbCdEf",
+            "0123456789abcdef0123456789abcdef", "S3cr3t+Pass", "my+Pass12345",
+        ):
+            self.assertNotIn(leak, safe)
+
+        # PII trailing punctuation, Windows space username, Chinese ID, WeChat ID
+        pii_raw = r"Contact alice@example.org. Server 203.0.113.4. File C:\Users\Alice Wang\Notes\a.txt ID 11010119900307123X wxid_demo98765"
+        safe_pii = cc.redact_text(pii_raw, redact_pii=True)
+        for leak in ("alice@example.org", "203.0.113.4", "Alice Wang", "11010119900307123X", "wxid_demo98765"):
+            self.assertNotIn(leak, safe_pii)
+        self.assertIn("[EMAIL].", safe_pii)
+        self.assertIn("[IP].", safe_pii)
+
+    def test_v611_collector_timestamps_surrogates_bom_takeout_and_ban_clause(self):
+        # Nanosecond epoch & NaN & 7-digit ISO fractional offset
+        self.assertIsNotNone(cc.parse_timestamp(1770000000_000_000_000))
+        self.assertIsNone(cc.parse_timestamp(float("nan")))
+        ts_iso = cc.parse_timestamp("2026-01-01T00:30:00.1234567+08:00")
+        self.assertIsNotNone(ts_iso)
+        self.assertEqual(dt.datetime.fromtimestamp(ts_iso, tz=dt.timezone.utc).year, 2025)
+
+        # Cross-clause mention ("Claude ... 微信被封") must NOT trigger Claude ban
+        sess = cc.SessionRec("codex", "Codex", "s-ban", messages=[
+            cc.MessageRec(cc.parse_timestamp("2026-06-15T10:00:00+08:00"), "user",
+                          "我在 Claude 上写代码，结果我的微信账号被封禁了", 22),
+        ])
+        bans = cc.detect_claude_bans([sess], 2026, dt.timezone(dt.timedelta(hours=8)))
+        self.assertEqual(bans["detected_incidents"], 0)
+
+        # Lone UTF-16 surrogate & UTF-8 BOM JSON import & --as-of Z must not crash
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            root = pathlib.Path(tmp)
+            bom_json = root / "export.json"
+            payload = [{"id": "c1", "messages": [
+                {"role": "user", "timestamp": "2026-05-01T10:00:00Z", "content": "hello \ud800 world"},
+                {"role": "assistant", "timestamp": "2026-05-01T10:01:00Z", "content": "ok"},
+            ]}]
+            bom_json.write_bytes(b"\xef\xbb\xbf" + json.dumps(payload, ensure_ascii=True).encode("utf-8"))
+            out_dir = root / "out"
+            rc = cc.main(["--sources", "none", "--year", "2026", "--tz", "UTC",
+                          "--import", str(bom_json), "--as-of", "2026-12-31T23:59:59Z", "--out", str(out_dir)])
+            self.assertEqual(rc, 0)
+            data = json.loads((out_dir / "raw-metrics.json").read_text(encoding="utf-8"))
+            self.assertEqual(data["totals"]["total_messages"], 2)
+
+        # Localized Traditional Chinese Google Takeout ZIP
+        with tempfile.TemporaryDirectory() as tmp:
+            zpath = pathlib.Path(tmp) / "takeout.zip"
+            items = [{
+                "header": "Gemini Apps",
+                "title": "已提示：測試繁體 Takeout",
+                "time": "2026-04-10T12:00:00.000Z",
+                "safeHtmlItem": [{"html": "<p>回覆內容</p>"}],
+            }]
+            with zipfile.ZipFile(zpath, "w") as zf:
+                zf.writestr("Takeout/我的活動/Gemini Apps/我的活動.json", json.dumps(items, ensure_ascii=False))
+            recs = cc.collect_imported_path(zpath)
+            self.assertGreaterEqual(sum(len(s.messages) for s in recs), 1)
+
+    def test_v611_renderer_strict_errors_bom_editorial_and_glyph_fallback(self):
+        msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "测试一下")]
+        metrics = TestV3Data.series(msgs, "2026", name="陈鑫淼")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            mpath = root / "raw-metrics.json"
+            mpath.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+
+            # Missing --editorial and missing --brand-qr must fail explicitly
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rw.main(["--metrics", str(mpath), "--editorial", str(root / "missing.json")]), 1)
+                self.assertEqual(rw.main(["--metrics", str(mpath), "--brand-qr", str(root / "missing.png")]), 1)
+
+            # UTF-8 BOM editorial with flexible month keys ('2026-08', '²') works without crashing
+            ed_path = root / "editorial.json"
+            ed_obj = {"months": {"2026-08": {"headline": "八月衝刺"}, "²": {"headline": "bad"}, "01": {"headline": "编造空白月"}}}
+            ed_path.write_bytes(b"\xef\xbb\xbf" + json.dumps(ed_obj, ensure_ascii=False).encode("utf-8"))
+            with contextlib.redirect_stdout(io.StringIO()) as out_buf:
+                self.assertEqual(rw.main(["--metrics", str(mpath), "--editorial", str(ed_path), "--no-video"]), 0)
+            res = json.loads(out_buf.getvalue())
+            self.assertIn("08", res.get("editorial_applied_months", []))
+            doc = (root / "index.html").read_text(encoding="utf-8")
+            md = (root / "wrapped-summary.md").read_text(encoding="utf-8")
+            self.assertIn('class="sans-fallback">@陈鑫淼', doc)
+            self.assertIn('data-year="2026"', doc)
+            self.assertNotIn("编造空白月", md)
+
+            # Studio modal does not double-escape ampersands
+            modal = rw.studio_modal({
+                "id": "t", "studio_zh": "A & B", "studio_en": "A & B",
+                "account": "X&Y", "keyword": "K", "url": "https://example.com/?a=1&b=2",
+                "qr_asset": "brand/yushu_qr.png",
+            })
+            self.assertNotIn("&amp;amp;", modal)
+
+    def test_v611_frontend_css_js_exporter_and_ps1_hardening(self):
+        css = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
+        js = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
+        ps1 = (pathlib.Path(__file__).resolve().parents[1] / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("--sans:", css)
+        self.assertNotIn("@media (scripting:enabled)", css)
+        self.assertIn("closeDialog", js)
+        self.assertIn("card-preview-modal", js)
+        # PowerShell 5.1 bug guard: must not combine -LiteralPath with -Include on Get-ChildItem
+        self.assertNotRegex(ps1, r"Get-ChildItem[^\n]*-LiteralPath[^\n]*-Include")
+
+        # Exporter preset differentiation keeps default card clean and suffixes non-card presets
+        with tempfile.TemporaryDirectory() as tmp:
+            source = pathlib.Path(tmp) / "index.html"
+            source.write_text('<section id="cover" class="slide"></section>', encoding="utf-8")
+            seen_names = []
+            def fake_export(_b, _h, _cid, out_png, *_a, **_kw):
+                seen_names.append(out_png.name)
+                return True
+            with mock.patch.object(ec, "find_browsers", return_value=["/fake/chrome"]), \
+                    mock.patch.object(ec, "export_card", side_effect=fake_export), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ec.main(["--html", str(source), "--cards", "cover", "--preset", "card"]), 0)
+                self.assertEqual(ec.main(["--html", str(source), "--cards", "cover", "--preset", "story"]), 0)
+            self.assertEqual(seen_names, ["01-cover.png", "01-cover-story.png"])
 
 
 if __name__ == "__main__":

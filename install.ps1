@@ -60,6 +60,7 @@ function Remove-Destination([string]$Dest) {
 }
 
 function Install-One([string]$DestParent) {
+  $DestParent = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DestParent)
   $Dest = Join-Path $DestParent $SkillName
   $isReparse = $false
   if (Test-Path -LiteralPath $Dest) {
@@ -89,47 +90,59 @@ function Install-One([string]$DestParent) {
       exit 1
     }
   }
-  if ($Link) {
-    Remove-Destination $Dest
-    try {
-      New-Item -ItemType Junction -Path $Dest -Target $SkillSrc | Out-Null
-      Write-Host "Linked: $Dest -> $SkillSrc"
-      return
-    } catch {
-      Write-Warning "Junction creation failed; falling back to copy: $_"
-    }
-  }
-  $Stage = Join-Path $DestParent ".$SkillName.stage.$PID"
-  $Backup = Join-Path $DestParent ".$SkillName.bak.$PID"
-  if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
-  if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
-  Copy-Item -LiteralPath $SkillSrc -Destination $Stage -Recurse -Force
-  if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md"))) {
-    Remove-Item -LiteralPath $Stage -Recurse -Force
-    Write-Error "Staged copy missing SKILL.md for $Dest"
-    exit 1
-  }
-  Get-ChildItem -LiteralPath $Stage -Recurse -Force -Include "__pycache__","*.pyc" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-  if (Test-Path -LiteralPath $Dest) {
-    if ($isReparse) {
-      Remove-Destination $Dest
-    } else {
-      Move-Item -LiteralPath $Dest -Destination $Backup -Force
-    }
-  }
+  $Id = [Guid]::NewGuid().ToString("N")
+  $Stage = Join-Path $DestParent ".$SkillName.stage.$Id"
+  $Backup = Join-Path $DestParent ".$SkillName.bak.$Id"
+  $linked = $false
+  $backedUp = $false
   try {
-    Move-Item -LiteralPath $Stage -Destination $Dest -Force
-    if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
+    if ($Link) {
+      if (Test-Path -LiteralPath $Dest) {
+        [IO.Directory]::Move($Dest, $Backup)
+        $backedUp = $true
+      }
+      try {
+        New-Item -ItemType Junction -Path $Stage -Target $SkillSrc | Out-Null
+        $linked = $true
+      } catch {
+        Write-Warning "Junction creation failed; falling back to copy: $_"
+        Remove-Destination $Stage
+      }
+    }
+    if (-not $linked) {
+      Copy-Item -LiteralPath $SkillSrc -Destination $Stage -Recurse -Force
+      # Windows PowerShell 5.1 ignores -Include with -LiteralPath. Enumerate before deleting.
+      @(Get-ChildItem -LiteralPath $Stage -Recurse -Force) |
+        Where-Object { ($_.PSIsContainer -and $_.Name -eq "__pycache__") -or (-not $_.PSIsContainer -and $_.Extension -eq ".pyc") } |
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($required in @("SKILL.md", "scripts\collect_chats.py", "scripts\render_wrapped.py")) {
+      if (-not (Test-Path -LiteralPath (Join-Path $Stage $required) -PathType Leaf)) {
+        throw "Staged skill missing $required for $Dest"
+      }
+    }
+    if (-not $backedUp -and (Test-Path -LiteralPath $Dest)) {
+      [IO.Directory]::Move($Dest, $Backup)
+      $backedUp = $true
+    }
+    [IO.Directory]::Move($Stage, $Dest)
   } catch {
-    if (Test-Path -LiteralPath $Backup) { Move-Item -LiteralPath $Backup -Destination $Dest -Force }
-    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
+    if ($backedUp) {
+      try { [IO.Directory]::Move($Backup, $Dest) }
+      catch { throw "Restore failed. Previous installation retained at $Backup. $_" }
+    }
     throw
+  } finally {
+    Remove-Destination $Stage
   }
-  Write-Host "Installed: $Dest"
+  if ($backedUp) { Remove-Destination $Backup }
+  if ($linked) { Write-Host "Linked: $Dest -> $SkillSrc" }
+  else { Write-Host "Installed: $Dest" }
 }
 
 if ($PSBoundParameters.ContainsKey("Project")) {
   Install-One (Join-Path $Project ".agents\skills")
+  if ($Uninstall) { Write-Host "Uninstall complete." }
   exit 0
 }
 
@@ -141,8 +154,8 @@ switch ($Target) {
     $Dirs += (Join-Path $HomeDir ".claude\skills")
     $Dirs += (Join-Path $HomeDir ".codex\skills")
     $Dirs += (Join-Path $HomeDir ".agents\skills")
-    foreach ($opt in @(".cursor", ".workbuddy-ai", ".workbuddy", ".codebuddy", ".openclaw", ".qclaw")) {
-      if (Test-Path (Join-Path $HomeDir $opt)) {
+    foreach ($opt in @(".gemini", ".config\opencode", ".kimi", ".cursor", ".workbuddy-ai", ".workbuddy", ".codebuddy", ".openclaw", ".qclaw")) {
+      if (Test-Path -LiteralPath (Join-Path $HomeDir $opt) -PathType Container) {
         $Dirs += (Join-Path $HomeDir "$opt\skills")
       }
     }
@@ -160,4 +173,8 @@ switch ($Target) {
 
 foreach ($d in $Dirs) { Install-One $d }
 Write-Host ""
-Write-Host "Done! Open your AI assistant and say: 'Generate my monthly AI Wrapped year-in-review'."
+if ($Uninstall) {
+  Write-Host "Uninstall complete."
+} else {
+  Write-Host "Done! Open your AI assistant and say: 'Generate my monthly AI Wrapped year-in-review'."
+}

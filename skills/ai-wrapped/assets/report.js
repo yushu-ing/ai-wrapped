@@ -12,7 +12,28 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const theater = $('#intro-theater');
   const studioModal = $('#studio-modal');
-  const modalOpen = () => theater.open || !!studioModal?.open;
+  let cardPreviewModal;
+  const isOpen = el => !!el?.hasAttribute('open');
+  const modalOpen = () => isOpen(theater) || isOpen(studioModal) || isOpen(cardPreviewModal);
+  function openDialog(el) {
+    if (isOpen(el)) return;
+    try {
+      if (typeof el.showModal === 'function') el.showModal();
+    } catch {}
+    if (!isOpen(el)) {
+      el.classList.add('dialog-fallback');
+      el.setAttribute('open', '');
+      el.querySelector('button')?.focus();
+    }
+  }
+  function closeDialog(el) {
+    try {
+      if (typeof el.close === 'function') el.close();
+    } catch {}
+    el.removeAttribute('open');
+    el.classList.remove('dialog-fallback');
+    if (el === theater) root.classList.remove('intro-pending');
+  }
   const flip = $('.flip-card');
   const spring = 'cubic-bezier(0.22, 1, 0.36, 1)';
   const main = $('main');
@@ -33,7 +54,7 @@
   function sizeArt() {
     const w = root.clientWidth;
     const h = window.innerHeight;
-    if (theater.open) return;
+    if (isOpen(theater)) return;
     lastWidth = w;
     lastLandscape = w > h;
     const nav = $('nav').offsetHeight;
@@ -59,6 +80,9 @@
       slide.classList.remove('compact');
       slide.querySelector('article').style.removeProperty('font-size');
       fitted.set(slide, geometry);
+      for (const number of slide.querySelectorAll('.duel-side strong')) {
+        number.style.removeProperty('font-size');
+      }
     }
     const crowded = slide => {
       const content = slide.querySelector('.content');
@@ -73,6 +97,18 @@
       smaller = smaller.filter(crowded);
       if (!smaller.length) break;
       smaller.forEach(s => s.querySelector('article').style.fontSize = size+'px');
+    }
+    // The counters are unbreakable during their digit animation. Fit the final label first.
+    for (const slide of cards) {
+      for (const number of slide.querySelectorAll('.duel-side strong')) {
+        const counter = number.querySelector('.counter');
+        if (!counter || !number.clientWidth) continue;
+        const width = counter.scrollWidth + (number.querySelector('small')?.offsetWidth || 0) + 8;
+        if (width > number.clientWidth) {
+          const px = parseFloat(getComputedStyle(number).fontSize);
+          number.style.fontSize = Math.floor(px * number.clientWidth / width) + 'px';
+        }
+      }
     }
   }
 
@@ -604,10 +640,10 @@
     if (moving || stage.classList.contains('live')) raf = requestAnimationFrame(motionTick);
   }
   function startTick() {
-    if (!raf && !document.hidden && !reduced.matches && !theater.open) raf = requestAnimationFrame(motionTick);
+    if (!raf && !document.hidden && !reduced.matches && !isOpen(theater)) raf = requestAnimationFrame(motionTick);
   }
   function syncStage(inTransit = false) {
-    const enabled = !reduced.matches && !document.hidden && !theater.open && (story || active.size > 0);
+    const enabled = !reduced.matches && !document.hidden && !isOpen(theater) && (story || active.size > 0);
     // The reading surface keeps its original contrast, even in a two-column panorama.
     const print = story ? slides[index].matches('.reader-page,.news-stage')
       : Array.from(active.keys()).some(s=>s.matches('.reader-page,.news-stage'));
@@ -640,7 +676,7 @@
   });
   stage.addEventListener('webglcontextrestored', () => { noGPU = false; syncStage(); });
   main.addEventListener('pointermove', e => {
-    if (reduced.matches || theater.open || !e.isPrimary) return;
+    if (reduced.matches || isOpen(theater) || !e.isPrimary) return;
     const slide = story ? slides[index] : e.target.closest('.slide');
     if (!slide) return;
     if (e.target.closest('button:not(.flip-card)')) return resetLook();
@@ -759,10 +795,10 @@
         if (e.isIntersecting) nearby.add(e.target);
         else nearby.delete(e.target);
       }
-      if (!story && !theater.open) fitText(entries.filter(e => e.isIntersecting).map(e => e.target));
+      if (!story && !isOpen(theater)) fitText(entries.filter(e => e.isIntersecting).map(e => e.target));
     }, {rootMargin:'220px 0px'});
     observer = new IntersectionObserver(entries => {
-      if (story || theater.open) return;
+      if (story || isOpen(theater)) return;
       for (const entry of entries) {
         const slide = entry.target;
         if (entry.isIntersecting) {
@@ -1121,6 +1157,7 @@
     index = n;
     root.classList.toggle('story-mode', story);
     root.classList.toggle('scroll-mode', !story);
+    root.classList.remove('intro-pending');
     $('#story').setAttribute('aria-pressed',String(story));
     $('#scroll').setAttribute('aria-pressed',String(!story));
     slides.forEach((slide,i) => {
@@ -1130,7 +1167,7 @@
         clearTimeout(packTimer);
         clearTimeout(unsealFadeTimer);
         slide.classList.remove('unsealing');
-        slide.dataset.pack = (story && !reduced.matches && !packOpened) ? 'sealed' : 'opened';
+        setPackState(slide, (story && !reduced.matches && !packOpened) ? 'sealed' : 'opened');
         const st = slide.querySelector('.pack-stage');
         if (st) st.style.setProperty('--tear', '0');
       }
@@ -1409,9 +1446,7 @@
     cancelAnimationFrame(introFrame);
     theater.classList.remove('ready');
     $('.curtain').inert = true;
-    if (!theater.open) {
-      try { theater.showModal(); } catch { theater.setAttribute('open', ''); }
-    }
+    openDialog(theater);
     resetMotion();
     syncStage();
     syncVideos(theater, true);
@@ -1431,8 +1466,8 @@
   function dismiss(useStory, n) {
     finishRecording();
     syncVideos(theater, false);
-    theater.close();
-    if (!reduced.matches && theater.classList.contains('ready')) {
+    closeDialog(theater);
+    if (theater.animate && !reduced.matches && theater.classList.contains('ready')) {
       // Release modal focus immediately. Only its non-interactive image dissolves.
       theater.inert = true;
       theater.classList.add('closing');
@@ -1441,12 +1476,13 @@
       curtainMotion.onfinish = () => theater.classList.remove('closing');
     }
     mode(useStory,n);
-    if (!reduced.matches) {
+    if (slides[n].animate && !reduced.matches) {
       slides[n].animate([{opacity:.42,transform:'translate3d(0,8px,0)'},{opacity:1,transform:'none'}],
         {duration:510,easing:spring});
     }
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
+  theater.addEventListener('close', () => root.classList.remove('intro-pending'));
   $('#skip').onclick = () => dismiss(story,index);
   $('#start').onclick = () => dismiss(true,0);
   $('#panorama').onclick = () => dismiss(false,slides.indexOf($('#month-01')));
@@ -1460,7 +1496,7 @@
   document.querySelectorAll('[data-to]').forEach(button => {
     button.onclick = () => {
       const to = slides.findIndex(s => s.id === button.dataset.to);
-      if (theater.open) dismiss(true,to);
+      if (isOpen(theater)) dismiss(true,to);
       else moveTo(to,true);
     };
   });
@@ -1485,6 +1521,11 @@
   // Interactive 4090 Blender booster-pack tear-open & SSR reveal choreography.
   const shareCardSlide = $('#share-card');
   let packOpened = false, packTimer = 0, unsealFadeTimer = 0;
+  function setPackState(slide, state) {
+    slide.dataset.pack = state;
+    const article = slide.querySelector('article');
+    article.toggleAttribute('inert', state !== 'opened');
+  }
   function finishUnseal(slide, immediate = false) {
     if (!slide) return;
     clearTimeout(packTimer);
@@ -1496,7 +1537,7 @@
     }
     slide.querySelector('.pack-sealed')?.classList.remove('has-video');
     packOpened = true;
-    slide.dataset.pack = 'opened';
+    setPackState(slide, 'opened');
     const st = slide.querySelector('.pack-stage');
     if (st) st.style.setProperty('--tear', '0');
     fitted.delete(slide);
@@ -1517,7 +1558,7 @@
     clearTimeout(unsealFadeTimer);
     slide.classList.remove('unsealing', 'entering');
     settleNumbers(slide);
-    slide.dataset.pack = 'opening';
+    setPackState(slide, 'opening');
     const st = slide.querySelector('.pack-stage');
     if (st) {
       st.classList.remove('gripped');
@@ -1542,15 +1583,18 @@
     vid.playsInline = true;
     if (!vid.dataset.packBound) {
       vid.dataset.packBound = '1';
-      vid.addEventListener('playing', () => {
+      const showVideo = () => {
         if (slide.dataset.pack !== 'opening') { vid.pause(); return; }
+        if (vid.classList.contains('is-playing')) return;
         vid.classList.add('is-playing');
         sealed?.classList.add('has-video');
-      });
+        // The startup watchdog must not consume the 1.90s playback budget.
+        clearTimeout(packTimer);
+        packTimer = setTimeout(() => finishUnseal(slide), 2600);
+      };
+      vid.addEventListener('playing', showVideo);
       vid.addEventListener('timeupdate', () => {
-        if (slide.dataset.pack === 'opening' && vid.duration && vid.currentTime >= vid.duration - 0.14) {
-          finishUnseal(slide);
-        }
+        if (!vid.paused && vid.currentTime > 0) showVideo();
       });
       vid.addEventListener('ended', () => {
         if (slide.dataset.pack === 'opening') finishUnseal(slide);
@@ -1568,6 +1612,7 @@
         });
       }
     };
+    packTimer = setTimeout(() => finishUnseal(slide), 4000);
     if (!vid.src) {
       vid.preload = 'auto';
       vid.src = url;
@@ -1581,9 +1626,6 @@
     } else {
       seekAndPlay();
     }
-    packTimer = setTimeout(() => {
-      if (slide.dataset.pack === 'opening') finishUnseal(slide);
-    }, 2400);
   }
   function resealPack(slide) {
     if (!slide || reduced.matches) return;
@@ -1598,7 +1640,7 @@
     slide.querySelector('.pack-sealed')?.classList.remove('has-video');
     slide.classList.remove('unsealing', 'entering');
     packOpened = false;
-    slide.dataset.pack = 'sealed';
+    setPackState(slide, 'sealed');
     const st = slide.querySelector('.pack-stage');
     if (st) {
       st.classList.remove('gripped');
@@ -1612,15 +1654,23 @@
     trigger?.addEventListener('pointerdown', e => {
       if (e.button !== 0 || shareCardSlide.dataset.pack !== 'sealed') return;
       e.stopPropagation();
-      stageEl?.classList.add('gripped');
-      tearDrag = {id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ratio: 0};
+      tearDrag = {id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ratio: 0, axis: ''};
       try { trigger.setPointerCapture(e.pointerId); } catch {}
     });
     trigger?.addEventListener('pointermove', e => {
       if (!tearDrag || e.pointerId !== tearDrag.id) return;
       const dx = e.clientX - tearDrag.x0;
       const dy = Math.abs(e.clientY - tearDrag.y0);
-      if (Math.abs(dx) > 6 || dy > 6) tearDrag.moved = true;
+      if (Math.hypot(dx, dy) >= 10) tearDrag.moved = true;
+      if (!tearDrag.axis && tearDrag.moved) {
+        if (dx > 12 && dx > dy * 1.4) {
+          tearDrag.axis = 'tear';
+          stageEl?.classList.add('gripped');
+        } else if (dy >= 12 || dx < -12) {
+          tearDrag.axis = 'page';
+        }
+      }
+      if (tearDrag.axis !== 'tear') return;
       const w = Math.max(120, (stageEl?.clientWidth || 320) * 0.52);
       const ratio = Math.max(0, Math.min(1, dx / w));
       tearDrag.ratio = ratio;
@@ -1634,18 +1684,18 @@
     });
     const endTear = (e, cancelled = false) => {
       if (!tearDrag || e.pointerId !== tearDrag.id) return;
-      const {ratio, moved, x0, y0} = tearDrag;
+      const {ratio, moved, x0, y0, axis} = tearDrag;
       tearDrag = null;
       stageEl?.classList.remove('gripped');
       const dx = e.clientX - x0, dy = e.clientY - y0;
-      if (!cancelled && ratio >= 0.34) {
+      if (!cancelled && axis === 'tear' && ratio >= 0.34) {
         openPack(shareCardSlide, true);
-      } else if (!cancelled && !moved) {
+      } else if (!cancelled && !moved && Math.hypot(dx, dy) < 10) {
         openPack(shareCardSlide, false);
       } else {
         stageEl?.style.setProperty('--tear', '0');
         if (!cancelled && story && Math.hypot(dx, dy) >= 48) {
-          if (Math.abs(dy) > Math.abs(dx)) step(dy < 0 ? 1 : -1, 'y');
+          if (axis !== 'tear' && Math.abs(dy) > Math.abs(dx)) step(dy < 0 ? 1 : -1, 'y');
           else if (dx < -48) step(1, 'x');
         }
       }
@@ -1688,7 +1738,7 @@
       const sym = document.getElementById('brand-' + brandId);
       if (!sym) return '';
       const vb = sym.getAttribute('viewBox') || '0 0 24 24';
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb + '" fill="' + color + '">' + sym.innerHTML + '</svg>';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" fill="${color}" color="${color}" style="color:${color}">${sym.innerHTML}</svg>`;
       try { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
       catch { return ''; }
     };
@@ -1702,15 +1752,29 @@
       ctx.arcTo(x, y, x + w, y, rr);
       ctx.closePath();
     };
-    const fitFontText = (ctx, text, maxW, maxPx, minPx, family, weight = '400') => {
-      let sz = maxPx;
-      while (sz > minPx) {
-        ctx.font = weight + ' ' + sz + 'px ' + family;
-        if (ctx.measureText(text).width <= maxW) break;
-        sz -= 2;
+    function drawClampedText(ctx, text, x, y, maxW, maxPx, minPx, family, weight = 400) {
+      let size = maxPx;
+      ctx.font = weight + ' ' + size + 'px ' + family;
+      while (size > minPx && ctx.measureText(text).width > maxW) {
+        size = Math.max(minPx, size - 2);
+        ctx.font = weight + ' ' + size + 'px ' + family;
       }
-      return sz;
-    };
+      if (ctx.measureText(text).width > maxW) {
+        const chars = typeof Intl.Segmenter === 'function'
+          ? Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text), part => part.segment)
+          : Array.from(text);
+        let lo = 0, hi = chars.length;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          const candidate = chars.slice(0, mid).join('') + '…';
+          if (ctx.measureText(candidate).width <= maxW) lo = mid;
+          else hi = mid - 1;
+        }
+        text = chars.slice(0, lo).join('') + '…';
+      }
+      ctx.fillText(text, x, y, maxW);
+      return {size, width: Math.min(maxW, ctx.measureText(text).width)};
+    }
     async function renderCollectorCardCanvas(slide, allowSvg = true) {
       await document.fonts.ready;
       const W = 1080, H = 1440;
@@ -1718,8 +1782,9 @@
       canvas.width = W;
       canvas.height = H;
       const ctx = canvas.getContext('2d');
-      const display = '"Wrapped Display","Smiley Sans","SmileySans-Oblique",sans-serif';
-      const sans = 'system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+      const fonts = getComputedStyle(root);
+      const display = fonts.getPropertyValue('--display').trim();
+      const sans = fonts.getPropertyValue('--sans').trim();
 
       // 1. Background cosmos
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -1790,14 +1855,13 @@
       ctx.textBaseline = 'top';
       ctx.textAlign = 'left';
       ctx.fillStyle = '#f7dc8e';
-      ctx.font = '600 26px ' + sans;
-      ctx.fillText(kicker, px, y);
-      fitFontText(ctx, uname, innerW * 0.54, 78, 42, display);
+      const leftW = innerW * 0.54, rightW = innerW * 0.42;
+      drawClampedText(ctx, kicker, px, y, leftW, 26, 18, sans, 600);
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(uname, px, y + 36);
+      const nameFont = card.querySelector('.cc-id h2.sans-fallback') ? sans : display;
+      drawClampedText(ctx, uname, px, y + 36, leftW, 78, 36, nameFont);
       ctx.fillStyle = '#b9d2f8';
-      ctx.font = '500 26px ' + sans;
-      ctx.fillText(serial, px, y + 124);
+      drawClampedText(ctx, serial, px, y + 124, leftW, 26, 18, sans, 500);
 
       // Right SSR badge + Soul Code
       ctx.textAlign = 'right';
@@ -1809,16 +1873,13 @@
       ctx.fillStyle = rGrad;
       ctx.fill();
       ctx.fillStyle = '#0a1536';
-      ctx.font = '700 24px ' + sans;
       ctx.textAlign = 'center';
-      ctx.fillText(rarity || 'SSR', rx - rW / 2, y + 4);
+      drawClampedText(ctx, rarity || 'SSR', rx - rW / 2, y + 4, rW - 16, 24, 17, sans, 700);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffebb0';
-      fitFontText(ctx, soulCode, innerW * 0.42, 82, 48, display);
-      ctx.fillText(soulCode, rx, y + 48);
+      drawClampedText(ctx, soulCode, rx, y + 48, rightW, 82, 48, display);
       ctx.fillStyle = '#cfe2ff';
-      ctx.font = '500 26px ' + sans;
-      ctx.fillText(soulSub, rx, y + 132);
+      drawClampedText(ctx, soulSub, rx, y + 132, rightW, 26, 18, sans, 500);
 
       y += 180;
       ctx.strokeStyle = 'rgba(246,216,137,.22)';
@@ -1831,8 +1892,7 @@
         y += 22;
         ctx.textAlign = 'left';
         ctx.fillStyle = '#f6dc8e';
-        ctx.font = '500 28px ' + sans;
-        ctx.fillText(tagline, px, y);
+        drawClampedText(ctx, tagline, px, y, innerW, 28, 19, sans, 500);
         y += 42;
       } else {
         y += 24;
@@ -1850,25 +1910,21 @@
           const sub = readVisibleText(st.querySelector(':scope > small'));
           ctx.textAlign = 'left';
           ctx.fillStyle = '#b8d3fa';
-          ctx.font = '500 26px ' + sans;
-          ctx.fillText(lbl, sx, y);
+          drawClampedText(ctx, lbl, sx, y, colW, 26, 18, sans, 500);
           // Highlight trailing CJK unit (字/条) in gold like DOM
           const unitMatch = val.match(/^(.*?)([字条])$/);
           const mainPart = unitMatch ? unitMatch[1] : val;
           const unitPart = unitMatch ? unitMatch[2] : '';
-          const sz = fitFontText(ctx, mainPart + (unitPart ? ' ' : ''), colW - (unitPart ? 44 : 0), 94, 52, display);
           ctx.fillStyle = '#ffffff';
-          ctx.font = '400 ' + sz + 'px ' + display;
-          ctx.fillText(mainPart, sx, y + 36);
+          const {size: sz, width: mw} = drawClampedText(ctx, mainPart, sx, y + 36,
+            colW - (unitPart ? 52 : 0), 94, 42, display);
           if (unitPart) {
-            const mw = ctx.measureText(mainPart).width;
             ctx.fillStyle = '#f6dc8e';
             ctx.font = '500 ' + Math.round(sz * 0.46) + 'px ' + sans;
             ctx.fillText(unitPart, sx + mw + 6, y + 36 + sz * 0.35);
           }
           ctx.fillStyle = '#d8e7ff';
-          ctx.font = '500 25px ' + sans;
-          ctx.fillText(sub, sx, y + 144);
+          drawClampedText(ctx, sub, sx, y + 144, colW, 25, 18, sans, 500);
         });
         ctx.strokeStyle = 'rgba(255,255,255,.15)';
         ctx.lineWidth = 1.5;
@@ -1893,9 +1949,9 @@
         const emptyTxt = readVisibleText(card.querySelector('.cc-empty'));
         if (emptyTxt) {
           ctx.fillStyle = '#dbe9ff';
-          ctx.font = '500 32px ' + sans;
-          ctx.fillText(emptyTxt.slice(0, 26), px, y + 20);
-          if (emptyTxt.length > 26) ctx.fillText(emptyTxt.slice(26), px, y + 68);
+          const lines = Array.from(emptyTxt);
+          drawClampedText(ctx, lines.slice(0, 26).join(''), px, y + 20, innerW, 32, 20, sans, 500);
+          if (lines.length > 26) drawClampedText(ctx, lines.slice(26).join(''), px, y + 68, innerW, 32, 20, sans, 500);
           y += 150;
         }
       }
@@ -1937,24 +1993,21 @@
               ctx.fillText('“', bx + iconSize / 2, by + 26);
             } else {
               const glyph = markEl ? markEl.textContent.trim() : (readVisibleText(cell.querySelector('.cc-val')).slice(0, 1).toUpperCase() || '★');
-              ctx.font = '400 48px ' + display;
-              ctx.fillText(glyph, bx + iconSize / 2, by + 25);
+              drawClampedText(ctx, glyph, bx + iconSize / 2, by + 25, iconSize - 8, 48, 26, display);
             }
           }
           const tx = bx + iconSize + 22;
           const maxTW = colW - iconSize - 24;
           ctx.textAlign = 'left';
           ctx.fillStyle = '#a9c6ee';
-          ctx.font = '500 24px ' + sans;
-          ctx.fillText(readVisibleText(cell.querySelector(':scope > div > span')), tx, by);
+          const label = readVisibleText(cell.querySelector(':scope > div > span'));
+          drawClampedText(ctx, label, tx, by, maxTW, 24, 17, sans, 500);
           const vTxt = readVisibleText(cell.querySelector('.cc-val'));
-          const vSz = fitFontText(ctx, vTxt, maxTW, 48, 28, display);
           ctx.fillStyle = '#ffffff';
-          ctx.font = '400 ' + vSz + 'px ' + display;
-          ctx.fillText(vTxt, tx, by + 32);
+          const value = drawClampedText(ctx, vTxt, tx, by + 32, maxTW, 48, 20, display);
           ctx.fillStyle = '#d3e4ff';
-          ctx.font = '500 24px ' + sans;
-          ctx.fillText(readVisibleText(cell.querySelector(':scope > div > small')), tx, by + 36 + vSz + 4);
+          const sub = readVisibleText(cell.querySelector(':scope > div > small'));
+          drawClampedText(ctx, sub, tx, by + 40 + value.size, maxTW, 24, 17, sans, 500);
         }
         const rows = Math.ceil(cells.length / 2);
         y += rows * 124 + 12;
@@ -1974,8 +2027,9 @@
         'is-ice': ['rgba(34,104,196,.26)', 'rgba(136,208,255,.48)', '#d8f0ff', '#9ce6ff'],
       };
       let sx = px, sy = y;
-      ctx.font = '600 25px ' + sans;
+      const fy = cy + ch - 134;
       for (const st of stamps) {
+        ctx.font = '600 25px ' + sans;
         const txt = readVisibleText(st);
         const brandEl = st.querySelector('.brand[data-brand]');
         const hasLogo = !!brandEl && allowSvg;
@@ -1985,6 +2039,7 @@
         const pw = Math.min(innerW, Math.round(tw + 44 + (hasLogo ? 36 : 0)));
         const ph = 52;
         if (sx > px && sx + pw > rx) { sx = px; sy += ph + 16; }
+        if (sy + ph > fy - 16) break;
         roundPath(ctx, sx, sy, pw, ph, ph / 2);
         ctx.fillStyle = bg; ctx.fill();
         ctx.lineWidth = 2; ctx.strokeStyle = bd; ctx.stroke();
@@ -1995,24 +2050,23 @@
         }
         ctx.textAlign = 'left';
         ctx.fillStyle = fg;
-        ctx.fillText(txt, tx, sy + 13);
+        drawClampedText(ctx, txt, tx, sy + 13, sx + pw - tx - 22, 25, 18, sans, 600);
         sx += pw + 16;
       }
 
       // 8. In-card Colophon / Footer with Scannable PNG QR
       const foot = card.querySelector('.cc-foot');
-      const fy = cy + ch - 134;
       if (foot?.classList.contains('has-brand')) {
         ctx.strokeStyle = 'rgba(246,216,137,.24)';
         ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(px, fy); ctx.lineTo(rx, fy); ctx.stroke();
         ctx.textAlign = 'left';
         ctx.fillStyle = '#f7dc8e';
-        ctx.font = '600 25px ' + sans;
-        ctx.fillText(readVisibleText(foot.querySelector('.cc-brand-title')), px, fy + 24);
+        const brandTitle = readVisibleText(foot.querySelector('.cc-brand-title'));
+        const brandSub = readVisibleText(foot.querySelector('.cc-brand-sub'));
+        drawClampedText(ctx, brandTitle, px, fy + 24, innerW - 110, 25, 18, sans, 600);
         ctx.fillStyle = 'rgba(212,228,255,.82)';
-        ctx.font = '500 24px ' + sans;
-        ctx.fillText(readVisibleText(foot.querySelector('.cc-brand-sub')), px, fy + 62);
+        drawClampedText(ctx, brandSub, px, fy + 62, innerW - 110, 24, 17, sans, 500);
         const qrEl = foot.querySelector('.brand-qr');
         const qrImg = await loadImg(extractBgUrl(qrEl));
         if (qrImg) {
@@ -2031,22 +2085,20 @@
       } else if (foot) {
         const spans = foot.querySelectorAll('span');
         ctx.fillStyle = 'rgba(212,228,255,.76)';
-        ctx.font = '500 24px ' + sans;
         ctx.textAlign = 'left';
-        ctx.fillText(readVisibleText(spans[0]), px, fy + 52);
+        drawClampedText(ctx, readVisibleText(spans[0]), px, fy + 52, innerW * 0.48, 24, 17, sans, 500);
         ctx.textAlign = 'right';
-        ctx.fillText(readVisibleText(spans[1]), rx, fy + 52);
+        drawClampedText(ctx, readVisibleText(spans[1]), rx, fy + 52, innerW * 0.48, 24, 17, sans, 500);
       }
 
       // 9. Outer report signature footer
       const outerB = readVisibleText(slide.querySelector('footer > b'));
       const outerS = readVisibleText(slide.querySelector('footer > span'));
       ctx.fillStyle = 'rgba(216,228,252,.78)';
-      ctx.font = '500 28px ' + sans;
       ctx.textAlign = 'left';
-      ctx.fillText(outerB, cx, H - 78);
+      drawClampedText(ctx, outerB, cx, H - 78, cw * 0.78, 28, 18, sans, 500);
       ctx.textAlign = 'right';
-      ctx.fillText(outerS, cx + cw, H - 78);
+      drawClampedText(ctx, outerS, cx + cw, H - 78, cw * 0.2, 28, 18, sans, 500);
       return canvas;
     }
 
@@ -2054,26 +2106,72 @@
       for (const allowSvg of [true, false]) {
         try {
           const canvas = await renderCollectorCardCanvas(slide, allowSvg);
-          const blob = await new Promise((resolve, reject) => {
-            try {
-              canvas.toBlob(b => (b ? resolve(b) : reject(new Error('empty blob'))), 'image/png');
-            } catch (err) { reject(err); }
-          });
-          if (blob) return blob;
+          try {
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (blob?.size) return {canvas, blob};
+          } catch {}
+          // Some in-app browsers only support the synchronous encoder.
+          const dataUrl = canvas.toDataURL('image/png');
+          if (dataUrl.startsWith('data:image/png;base64,')) return {canvas: dataUrl, blob: null};
         } catch {}
       }
       return null;
     }
-    const triggerBlobDownload = (blob, filename) => {
-      const dlUrl = URL.createObjectURL(blob);
+    function triggerBlobDownload(blob, filename, dataUrl) {
       const a = document.createElement('a');
-      a.href = dlUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
-    };
+      if (!('download' in a)) return false;
+      let url;
+      try {
+        url = blob ? URL.createObjectURL(blob) : dataUrl;
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        return true;
+      } catch {
+        return false;
+      } finally {
+        a.remove();
+        if (blob && url) setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+    }
+    function showCardPreviewModal(canvasOrDataUrl, blob, filename) {
+      const en = root.dataset.language === 'en';
+      if (!cardPreviewModal) cardPreviewModal = document.createElement('dialog');
+      const modal = cardPreviewModal;
+      modal.id = 'card-preview-modal';
+      modal.setAttribute('aria-labelledby', 'card-preview-hint');
+      const sheet = document.createElement('div');
+      sheet.className = 'studio-sheet';
+      const img = document.createElement('img');
+      img.alt = en ? 'AI Wrapped collector card' : '年度 AI 珍藏卡';
+      const hint = document.createElement('p');
+      hint.id = 'card-preview-hint';
+      hint.setAttribute('role', 'status');
+      hint.textContent = en ? 'Long-press image to save' : '长按图片保存高清珍藏卡';
+      const actions = document.createElement('div');
+      actions.className = 'studio-actions';
+      const close = document.createElement('button');
+      close.className = 'studio-copy';
+      close.textContent = en ? 'Close' : '关闭';
+      close.onclick = () => closeDialog(modal);
+      const download = document.createElement('button');
+      download.className = 'studio-copy is-primary';
+      download.textContent = en ? 'Download again' : '重新下载';
+      download.onclick = () => {
+        if (!triggerBlobDownload(blob, filename, img.src)) {
+          hint.textContent = en ? 'Long-press or right-click the image to save' : '请长按或右键保存图片';
+        }
+      };
+      modal.onclick = event => { if (event.target === modal) closeDialog(modal); };
+      img.src = typeof canvasOrDataUrl === 'string' ? canvasOrDataUrl : canvasOrDataUrl.toDataURL('image/png');
+      actions.append(close, download);
+      sheet.append(img, hint, actions);
+      modal.replaceChildren(sheet);
+      if (!modal.isConnected) document.body.appendChild(modal);
+      openDialog(modal);
+      return hint;
+    }
     const flashBtn = (btn, zhText, enText) => {
       const span = btn.querySelector('[data-en]') || btn;
       const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
@@ -2088,21 +2186,39 @@
     };
     const cardFilename = () => {
       const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2')).replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
-      const yr = (document.title.match(/\b(20\d{2})\b/) || [])[1] || 'ai';
+      const yr = main.dataset.year || document.body.dataset.year || root.dataset.year || document.title.match(/^(20\d{2})\b/)?.[1] || 'ai';
       return 'ai-wrapped-' + yr + '-' + uname + '.png';
     };
+    const ua = navigator.userAgent;
+    const inApp = /MicroMessenger|Weibo|QQ\/|QQBrowser|; wv\b|FBAN|FBAV|Instagram/i.test(ua);
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const dlBtn = shareCardSlide.querySelector('[data-card-download]');
-    dlBtn?.addEventListener('click', async () => {
-      const blob = await exportCollectorPngBlob(shareCardSlide);
-      if (!blob) return;
-      triggerBlobDownload(blob, cardFilename());
-      flashBtn(dlBtn, dlBtn.dataset.doneZh || '已保存高清图 ✓', dlBtn.dataset.doneEn || 'Saved PNG ✓');
-    });
     const shareBtn = shareCardSlide.querySelector('[data-card-share]');
-    shareBtn?.addEventListener('click', async () => {
-      const blob = await exportCollectorPngBlob(shareCardSlide);
-      if (!blob) return;
-      const fname = cardFilename();
+    async function handleCardAction(btn) {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const png = await exportCollectorPngBlob(shareCardSlide);
+        if (!png) throw new Error('PNG unavailable');
+        const {canvas, blob} = png;
+        const fname = cardFilename();
+        if (inApp || !blob || (mobile && btn === dlBtn)) {
+          showCardPreviewModal(canvas, blob, fname);
+        } else if (btn === dlBtn) {
+          if (triggerBlobDownload(blob, fname)) flashBtn(btn, '已发起下载', 'Download started');
+          else showCardPreviewModal(canvas, blob, fname);
+        } else {
+          await sharePng(canvas, blob, fname);
+        }
+      } catch {
+        flashBtn(btn, '生成失败，请重试', 'Could not create PNG. Retry');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    dlBtn?.addEventListener('click', () => handleCardAction(dlBtn));
+    shareBtn?.addEventListener('click', () => handleCardAction(shareBtn));
+    async function sharePng(canvas, blob, fname) {
       const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2'));
       const soul = readVisibleText(shareCardSlide.querySelector('.cc-soul strong'));
       const shareText = root.dataset.language === 'en'
@@ -2110,59 +2226,68 @@
         : ('我的年度 AI 珍藏卡（' + uname + ' · ' + soul + '）');
       try {
         const file = new File([blob], fname, {type: 'image/png'});
-        if (navigator.canShare && navigator.canShare({files: [file]})) {
+        if (navigator.share && (!navigator.canShare || navigator.canShare({files: [file]}))) {
           await navigator.share({files: [file], title: document.title, text: shareText});
           return;
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return;
       }
-      if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-        try {
+      try {
+        if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
           await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
           flashBtn(shareBtn, shareBtn.dataset.doneZh || '已复制图片 ✓', shareBtn.dataset.doneEn || 'Copied PNG ✓');
           return;
-        } catch {}
-      }
-      triggerBlobDownload(blob, fname);
-      if (navigator.clipboard?.writeText) {
-        try { await navigator.clipboard.writeText(shareText); } catch {}
-      }
-      flashBtn(shareBtn, shareBtn.dataset.savedZh || '已保存并复制文案 ✓', shareBtn.dataset.savedEn || 'Saved & copied ✓');
-    });
+        }
+      } catch {}
+      const hint = showCardPreviewModal(canvas, blob, fname);
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareText);
+          copied = true;
+        }
+      } catch {}
+      if (copied) hint.textContent += root.dataset.language === 'en' ? ' · Caption copied' : ' · 文案已复制';
+    }
   }
 
   // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy).
   if (studioModal) {
     document.querySelectorAll('[data-open-studio]').forEach(btn => {
       btn.addEventListener('click', () => {
-        if (!studioModal.open) {
-          try { studioModal.showModal(); } catch { studioModal.setAttribute('open', ''); }
-        }
+        openDialog(studioModal);
       });
     });
-    studioModal.querySelector('.studio-close')?.addEventListener('click', () => studioModal.close());
+    studioModal.querySelector('.studio-close')?.addEventListener('click', () => closeDialog(studioModal));
     studioModal.addEventListener('click', e => {
-      if (e.target === studioModal) studioModal.close();
+      if (e.target === studioModal) closeDialog(studioModal);
     });
     studioModal.querySelectorAll('.studio-copy').forEach(btn => {
       let timer = 0;
       btn.addEventListener('click', async () => {
         const text = btn.dataset.copy || '';
         let ok = false;
-        if (navigator.clipboard?.writeText) {
-          try { await navigator.clipboard.writeText(text); ok = true; } catch {}
-        }
+        studioModal.querySelector('textarea')?.remove();
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          }
+        } catch {}
         if (!ok) {
           const ta = document.createElement('textarea');
           ta.value = text;
-          ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
-          document.body.appendChild(ta);
+          ta.readOnly = true;
+          ta.setAttribute('aria-label', root.dataset.language === 'en' ? 'Select and copy' : '请选择并复制');
+          studioModal.querySelector('.studio-sheet').appendChild(ta);
+          ta.focus();
           ta.select();
           try { ok = document.execCommand('copy'); } catch {}
+          if (!ok) return; // Keep the selected text available for manual copying.
           ta.remove();
+          btn.focus();
         }
-        if (!ok) return;
         const label = btn.querySelector('[data-en]') || btn;
         const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
         if (!btn.dataset[langKey]) btn.dataset[langKey] = label.textContent;
@@ -2192,15 +2317,23 @@
   };
   let lastRepeatAt = 0;
   addEventListener('keydown', event => {
-    if (studioModal?.open) {
-      if (event.key === 'Escape') studioModal.close();
+    const popup = [studioModal, cardPreviewModal].find(isOpen);
+    if (popup) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeDialog(popup);
+      }
       return;
     }
-    if (event.key === 'Escape' && !theater.open) {
+    if (event.key === 'Escape' && isOpen(theater)) {
+      event.preventDefault();
+      return dismiss(story, index);
+    }
+    if (event.key === 'Escape') {
       const issue = (story ? slides[index] : event.target.closest('.slide'));
       if (issue?.matches('.reader-page[data-beat]')) return readEdition(issue);
     }
-    if (theater.open || !story || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isOpen(theater) || !story || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') return mode(false);
     if (event.code === 'Space' && event.target.closest('button:focus-visible')) return;
     const delta = ['ArrowRight','ArrowDown',' '].includes(event.key) ? 1
@@ -2221,11 +2354,14 @@
   });
   root.classList.add('interactive');
   if (params.get('skipIntro') === '1') mode(false);
-  else playIntro();
+  else {
+    root.classList.add('intro-pending');
+    playIntro();
+  }
   function syncPlayback() {
     if (document.hidden) finishDrag(null, true);
-    for (const slide of slides) syncVideos(slide,slide.classList.contains('onstage') && !theater.open);
-    syncVideos(theater,theater.open);
+    for (const slide of slides) syncVideos(slide,slide.classList.contains('onstage') && !isOpen(theater));
+    syncVideos(theater,isOpen(theater));
     syncStage();
   }
   document.addEventListener('visibilitychange',syncPlayback);
@@ -2236,7 +2372,7 @@
       document.getAnimations().forEach(a=>a.cancel());
       slides.forEach(s=>{ s.classList.remove('entering'); settleNumbers(s); });
       if (shareCardSlide) finishUnseal(shareCardSlide, true);
-      if (theater.open) ready();
+      if (isOpen(theater)) ready();
     }
     if (story) setPager();
     syncPlayback();

@@ -1,4 +1,4 @@
-# AI Wrapped 6.10 · 我的年度 AI 报告
+# AI Wrapped 6.11 · 我的年度 AI 报告
 
 从第一句提问，到今年最常说的那几个字，AI Wrapped 把本地和网页导出的对话做成一本可以翻阅的年报。打开报告默认读中文，在顶部工具栏可以切到英文。每个自然月都有入口。
 
@@ -17,40 +17,43 @@
 
 ## 安装 Skill
 
-在仓库根目录执行适用于自己系统的命令。安装脚本会替换目标位置已有的同名 Skill。只想在当前项目使用时，可传 `--project .` 或 `-Project .`。
+支持 **Skills CLI 一键安装**、**Claude Code 插件市场**或仓库本地脚本安装。脚本安装会自动覆盖目标位置已有的同名 Skill；只想在某个独立项目中使用时，传 `--project /path/to/your-project` 或 `-Project C:\path\to\your-project`（不可指向本仓库自身目录）。
 
 ```bash
-# macOS / Linux
+# 推荐：通用 Skills CLI（自动识别 30+ AI 客户端）
+npx skills add yushu-ing/ai-wrapped
+```
+
+```bash
+# macOS / Linux（仓库根目录）
 ./install.sh --target all --symlink
 ```
 
 ```powershell
-# Windows
-.\install.ps1 -Target all
+# Windows（推荐绕过默认 Restricted 执行策略，兼容 PowerShell 5.1 与 7）
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all
 ```
 
 新开对话，告诉助手「帮我生成 2026 年的 AI 年终总结，按月写，导出 10 月和 12 月的海报」。也可以给出想合并的网页导出包、署名和时区。
 
-支持 Codex、Antigravity、Claude Code、Kimi Code、WorkBuddy / CodeBuddy、MiniMax Code、QClaw、OpenClaw、OpenCode、Cursor、Gemini CLI、Qwen Code、Cline 系列、Pi Agent、Goose、Factory Droid、LM Studio、Jan 等本机记录；T3 Code 只读补全原生线程标题与人机归因（绝不重复计消息）；ChatGPT（含分片导出）、Claude、DeepSeek（含 `fragments` 格式）、Google Takeout（中英文）与 Meta Muse 网页端均可通过导出包补录。详见[数据源说明](skills/ai-wrapped/references/supported-sources.md)。
+支持 Codex、Antigravity、Claude Code、Kimi Code、WorkBuddy / CodeBuddy、MiniMax Code、QClaw、OpenClaw、OpenCode、Cursor、Gemini CLI、Qwen Code、Cline 系列、Pi Agent、Goose、Factory Droid、LM Studio、Jan 等本机记录；T3 Code 只读补全原生线程标题与人机归因（绝不重复计消息）；ChatGPT（含分片导出）、Claude、DeepSeek（含 `fragments` 格式）、Google Takeout（多语种）与 Meta Muse 网页端均可通过导出包补录。详见[数据源说明](skills/ai-wrapped/references/supported-sources.md)。
 
 ## 直接生成报告
 
-从仓库根目录运行以下命令。读取压缩的 Codex `.jsonl.zst` 记录需要本机有 `zstd` 命令或可选的 `zstandard` Python 包。
+以下命令均采用单行写法（macOS / Linux 用 `python3`，**Windows 建议替换为 `py -3` 或 `python`**）。请将 `--out` 输出到独立目录（如 `~/AI-Wrapped/2026`），不要放在 Skill 安装目录内。读取压缩的 Codex `.jsonl.zst` 记录需要本机有 `zstd` 命令或可选的 `zstandard` Python 包。
 
 ```bash
 python3 skills/ai-wrapped/scripts/collect_chats.py --discover-only
-python3 skills/ai-wrapped/scripts/collect_chats.py \
-  --year 2026 --name "小林" --redact-pii --out ./my-ai-wrapped
-python3 skills/ai-wrapped/scripts/render_wrapped.py \
-  --metrics ./my-ai-wrapped/raw-metrics.json
+python3 skills/ai-wrapped/scripts/collect_chats.py --year 2026 --name "你的署名" --out ~/AI-Wrapped/2026
+python3 skills/ai-wrapped/scripts/render_wrapped.py --metrics ~/AI-Wrapped/2026/raw-metrics.json
 ```
 
-- `--year auto` 优先使用当年。当年不足 5 条消息时，选择记录最多的可用年份。`--year all` 按历年同月汇总，保留闰日。
-- `--tz Asia/Shanghai` 可指定统计时区。`--as-of 2026-12-23T14:00:00+08:00` 将采集范围限定到该时刻，包含边界。
-- `--sources codex,claude-code` 或 `--exclude cursor` 可限定本机范围；`--import ~/Downloads/chatgpt-export.zip` 可重复传入，`--scan-downloads` 自动扫描下载目录常见导出包；`--include-subagents` 可把后台子代理计入主报告，`--max-samples-per-month N` 控制每月抽样上限。
-- 「Claude 封号雷达」只统计所选聊天和本地错误记录里的疑似事件，72 小时内的重复线索归为一组。知道全年实际总数时，可传 `--claude-bans 2` 或 `--claude-bans 0` 覆盖展示值。它不会查询账号状态。
-- 采集器写出 `raw-metrics.json` 和 `prompt-digest.md`。助手根据[文案指南](skills/ai-wrapped/references/editorial-guide.md)编写 `editorial.json`，重新渲染时传入 `--editorial ./my-ai-wrapped/editorial.json`。省略该参数会使用数据生成的默认文案，已有的编辑稿会保留。
-- 在输出目录打开 `index.html` 阅读，`wrapped-summary.md` 适合存档。单独复制 HTML 即可带走整份报告。
+- `--year auto` 在 1–2 月会优先选取记录更完整的上一年（方便跨年后补做年终总结），其余月份优先当年，当年不足 5 条消息时选择记录最多的可用年份。`--year all` 按历年同月汇总，保留闰日。
+- `--tz Asia/Shanghai` 可指定统计时区（不传时按每条记录发生时的本机系统时区自动遵循夏令时）。`--as-of 2026-12-23T14:00:00+08:00`（支持 `Z` 后缀）将采集范围限定到该时刻，包含边界。
+- `--sources codex,claude-code` 或 `--exclude cursor` 可限定本机范围；`--import ~/Downloads/chatgpt-export.zip` 可重复传入，`--scan-downloads` 自动扫描下载目录常见导出包；`--include-subagents` 可把后台子代理计入主报告，`--max-samples-per-month N` 与 `--max-digest-chars N` 控制摘要抽样规模。
+- 「Claude 封号雷达」只统计所选聊天和本地错误记录里的疑似事件，72 小时内的重复线索归为一组；未用过 Claude 不会误判为 0 封号。知道全年实际总数时，可传 `--claude-bans 2` 或 `--claude-bans 0` 覆盖展示值。它不会查询账号状态。
+- 采集器写出 `raw-metrics.json` 和 `prompt-digest.md`。助手根据[文案指南](skills/ai-wrapped/references/editorial-guide.md)编写 `editorial.json`，重新渲染时传入 `--editorial ~/AI-Wrapped/2026/editorial.json`。省略该参数会使用数据生成的默认文案，已有的编辑稿会保留。
+- 在输出目录用系统浏览器（Safari / Chrome / Edge）打开 `index.html` 阅读，`wrapped-summary.md` 适合存档。发微信/朋友圈推荐点击倒数第二页的「下载卡片 / 分享」直接存图（微信等受限环境自动支持长按保存）。
 
 ## 两种读法
 
@@ -122,7 +125,7 @@ python3 skills/ai-wrapped/scripts/export_cards.py \
 
 ## 隐私与验证
 
-脚本在本机读取记录，SQLite 数据库以只读模式打开。常见凭据和用户目录会自动脱敏，`--redact-pii` 额外处理邮箱、部分手机号和 IPv4 地址。脱敏有覆盖范围，项目名、对话摘录、时间和署名仍可能识别个人。交给在线助手润色前先检查摘要，公开发布前逐张检查海报，妥善保管原始指标和完整网页。
+采集与渲染脚本在本机离线执行（SQLite 以只读 `mode=ro` 打开，不修改原聊天数据库内容），不主动联网上传。常见 API Key、私钥、URL 内嵌密码、用户目录以及邮箱、手机号、身份证号、IPv4 等 PII 均默认自动脱敏（可用 `--no-redact-pii` 关闭 PII 脱敏）。注意：若使用云端 AI 助手阅读 `prompt-digest.md` 润色 `editorial.json`，脱敏后的提问摘录会进入该助手上下文；如希望零文本出本机，可直接省略 `--editorial` 仅用纯本地统计文案渲染。脱敏有覆盖范围，项目名、对话摘录、时间和署名仍可能识别个人，公开发布前请逐张检查海报。
 
 ```bash
 python3 -m unittest discover -s tests -v

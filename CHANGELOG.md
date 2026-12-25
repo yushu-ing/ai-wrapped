@@ -2,6 +2,35 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.11.0] - 2026-12-25
+
+### 更新内容
+- **跨平台安装与 Windows PowerShell 5.1 致命缺陷修复**：
+  - 修复 `install.ps1` 在 Windows 自带 PowerShell 5.1 下 `Get-ChildItem -LiteralPath ... -Include` 忽略筛选导致刚复制的 Skill 文件全部被误删并误报 `Installed` 的阻塞问题；改为 `Where-Object` 精确清理缓存，并在替换前二次校验 `SKILL.md` 与核心脚本。
+  - 为 `install.sh` / `install.ps1` 补齐符号链接/Junction 升级回滚保护、卸载结束文案修正，以及 `Gemini CLI`、`OpenCode`、`Kimi` 自动检测目录；新增 `.claude-plugin/plugin.json` 与 `.claude-plugin/marketplace.json` 兼容 Claude Code 插件市场分发。
+  - 更新 `SKILL.md` 与 `README.md` 为单行跨平台命令，明确 Windows `py -3`/`python` 与 `-ExecutionPolicy Bypass` 指引，默认输出目录移至 `~/AI-Wrapped/<year>` 避免升级覆写用户报告或触发沙箱拦写，并如实说明第 3 步云端助手润色隐私边界。
+- **采集器跨年、脱敏、时区与容错全面加固（`collect_chats.py`）**：
+  - **跨年选年修复**：`--year auto` 在每年 1–2 月若上一年记录更完整则优先选上一年，避免 2027 年 1 月起满 5 条新消息就误生成空白 2027 年报。
+  - **脱敏引擎双向修复**：修正 `password` 正则误杀 `password reset`/`password_hash`/`口令 skill` 并导致摘要腰斩的问题；补齐 PKCS#8 私钥、未闭合私钥块、`github_pat_`、小写 `bearer`、`sk_live_`、`app_secret`/`client_secret`、阿里云 `LTAI`、智谱 Key、`ya29.`、Telegram Token、URL 内嵌密码、18 位身份证号、`wxid_`、句末标点邮箱/IPv4、带空格 Windows/macOS 用户目录与导入文件名脱敏，CLI 默认开启 PII 脱敏（支持 `--no-redact-pii`）。
+  - **崩溃与静默漏算清零**：加固纳秒/`NaN`/越界时间戳与孤立 UTF-16 代理字符清洗；兼容 Python 3.9/3.10 下 7 位小数 ISO 偏移与 `--as-of ...Z`；修复默认时区夏令时偏移并扩充 Windows 缺 `tzdata` 时的常见 IANA 时区回退（不可解析时明确报错）；严格隔离 `workbuddy`/`codebuddy`、`cline`/`roo`/`kilo`、`lmstudio`/`jan` 黑白名单与 T3 数据库访问；修复 Cursor `bubbleId` 缺时间戳丢整段对话、支持多语种 Google Takeout ZIP、全入口改用 `utf-8-sig` 兼容 BOM，并对 SQLite 锁库、MiniMax 坏行、ZIP 损坏分片/大小上限、Qwen/Jan 半行 JSONL 与 `zstd` 非零退出做隔离告警；补齐 Claude Code 本地命令标签剥离、`$CODEX_HOME`/`$CLAUDE_CONFIG_DIR`、`project_key` 与按分句绑定的 Claude 封号雷达防误判；新增 `--max-digest-chars` 预算保护并转义 `prompt-digest.md` 危险 Markdown 语法。
+- **渲染器严格校验、字体缺字平滑回退与前端/导出器全端修复**：
+  - `render_wrapped.py`：兼容 UTF-8 BOM / UTF-16 读取与防符号链接原子写盘；`--editorial` 与 `--brand-qr` 路径缺失时显式报错退出；兼容 `months` 数组及 `"2026-03"`/`"3月"` 键名并用 `.isdecimal()` 规避上标崩溃；提取 `assets/fonts/wrapped-display.chars.txt` 字表，对含缺字的 `@用户名`/标题/词条自动整段套用 `.sans-fallback` 避免斜体/正体割裂；修复弹窗二次转义、空白月标题混入 Markdown、`--as-of` 未来事件过滤与英文版「多主题探索」残留。
+  - `report.css` & `report.js`：补齐 `:root` 中缺失的 `--sans` 变量；移除纯 `@media (scripting:enabled)` 隐藏避免严格 CSP 宿主白屏；新增对称 `openDialog`/`closeDialog` 降级消除旧 WebView 开场死锁；修复微信/受限环境下下载分享假绿勾，新增离线 `data:image/png` 高清珍藏卡弹窗长按保存兜底；修复 Canvas 2D 珍藏卡中 `kimi.svg` 变黑、长模型名/用户名越界与成就徽章压盖二维码问题；修正手机竖滑误拆卡包、封包态键盘误触（`inert`）、慢视频闪空帧以及 `<dialog>` 模态框内降级复制失效。
+  - `export_cards.py`：非默认 `--preset` 自动附加 `-story`/`-poster` 后缀防同目录覆写；支持多浏览器与 Windows/Linux `--disable-gpu` 回退；单张锁定/写入异常仅记入 `failed` 并独立清理临时文件，不中断整批导出。
+
+### 修改内容
+- `install.ps1`、`install.sh`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`README.md`、`skills/ai-wrapped/SKILL.md`、`skills/ai-wrapped/references/supported-sources.md`
+- `skills/ai-wrapped/scripts/collect_chats.py`、`skills/ai-wrapped/scripts/render_wrapped.py`、`skills/ai-wrapped/scripts/export_cards.py`、`tools/subset_display.py`
+- `skills/ai-wrapped/assets/report.css`、`skills/ai-wrapped/assets/report.js`、`skills/ai-wrapped/assets/fonts/wrapped-display.chars.txt`
+- `tests/test_ai_wrapped.py`
+
+### 原因与踩坑
+- 面向外部用户公开发布前，组织 5 模型联合代码审计并实机排查 Windows 11 + PowerShell 5.1 环境，发现 PowerShell 5.1 `-LiteralPath` 与 `-Include` 组合会忽略筛选删空目标目录、2027 年 1 月起 `--year auto` 仅 5 条消息即切空年报、脱敏正则对英文 `password` 误杀与私钥漏放并存，以及微信/受限浏览器下载假成功与 Canvas 长模型名越界等作者本机难以暴露的问题，本次集中清零。
+
+### 验证方式
+- macOS 本机：`python3 -m unittest -q tests/test_ai_wrapped.py` **68 / 68 通过**，`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 全通过。
+- Windows 11 RTX 4090（中文用户名 `小宇` + PowerShell 5.1）：实测 `powershell -ExecutionPolicy Bypass -File .\install.ps1` 完整安装 **72 个文件**零丢失；Windows Python 68/68 单测全通过；Playwright `check_layout.cjs`（标准 92/92 + 全活跃 104/104 + 全视口 0 缺陷）与 `check_motion.cjs`（WebGL2/WebGL1/无GPU、8 段视频、拆包与 Canvas 下载、0 JS 报错）全通过；中文非系统盘路径 `export_cards.py` 导出 1080×1440 PNG 全通过。
+
 ## [6.10.1] - 2026-12-25
 
 ### 更新内容

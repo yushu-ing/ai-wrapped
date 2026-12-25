@@ -38,7 +38,7 @@ ASPECT_PRESETS = {
 }
 
 
-def find_browser() -> Optional[str]:
+def find_browsers() -> List[str]:
     sys_name = platform.system()
     candidates: List[str] = []
     if sys_name == "Darwin":
@@ -79,10 +79,20 @@ def find_browser() -> Optional[str]:
             if found:
                 candidates.append(found)
 
-    for c in candidates:
-        if c and os.path.exists(c):
-            return c
-    return None
+    browsers = []
+    seen = set()
+    for candidate in candidates:
+        if not os.path.isfile(candidate) or (os.name == "posix" and not os.access(candidate, os.X_OK)):
+            continue
+        path = os.path.normcase(os.path.realpath(candidate))
+        if path not in seen:
+            browsers.append(candidate)
+            seen.add(path)
+    return browsers
+
+
+def find_browser() -> Optional[str]:
+    return next(iter(find_browsers()), None)
 
 
 class CardIndex(HTMLParser):
@@ -318,13 +328,16 @@ def _make_ascii_profile_dir(fallback_root: pathlib.Path) -> pathlib.Path:
 
 def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pathlib.Path,
                 size: Tuple[int, int], theme: str = "blue", side: str = "A", lang: str = "zh",
-                edition: str = "auto", illustrated: bool = False) -> bool:
+                edition: str = "auto", illustrated: bool = False,
+                errors: Optional[List[str]] = None) -> bool:
     w, h = size
     # Resolve ONLY the output parent directory and reject final-component symlinks/reparse points
     # so export can never overwrite a file outside out_dir via a symlink.
     out_dir = out_png.parent.resolve()
     target_png = out_dir / out_png.name
     if _is_link_or_reparse(target_png):
+        if errors is not None:
+            errors.append("Refusing to replace a link or reparse point")
         return False
 
     query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
@@ -343,8 +356,12 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
             f"--window-size={w // 2},{h // 2}", f"--screenshot={_win_short_path(dest)}", file_url,
         ]
         attempts = [base_cmd]
-        if platform.system() == "Linux":
-            attempts.append(base_cmd[:-1] + ["--disable-dev-shm-usage", "--disable-gpu", file_url])
+        system = platform.system()
+        if system in ("Linux", "Windows"):
+            flags = ["--disable-gpu"]
+            if system == "Linux":
+                flags.append("--disable-dev-shm-usage")
+            attempts.append(base_cmd[:-1] + flags + [file_url])
         ok = False
         for cmd in attempts:
             if dest.exists():
@@ -354,20 +371,32 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
                     cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     timeout=40, creationflags=creationflags,
                 )
-            except (OSError, subprocess.TimeoutExpired):
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                last_error = str(exc)
                 continue
             if proc.returncode == 0 and png_size(dest) == size and has_picture(dest):
                 ok = True
                 break
-        if not ok or _is_link_or_reparse(target_png):
+            last_error = f"exit code {proc.returncode}" if proc.returncode else "invalid or blank PNG"
+        if not ok:
+            if errors is not None:
+                errors.append(f"{browser}: {last_error}")
+            return False
+        if _is_link_or_reparse(target_png):
             return False
         if illustrated:
             credit_news_image(dest)
         dest.replace(target_png)
         return True
     finally:
-        dest.unlink(missing_ok=True)
-        shutil.rmtree(profile_dir, ignore_errors=True)
+        try:
+            dest.unlink(missing_ok=True)
+        except OSError:
+            pass
+        try:
+            shutil.rmtree(profile_dir)
+        except OSError:
+            pass
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -400,7 +429,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
 
     out_dir = (pathlib.Path(args.out).expanduser() if args.out else (html_path.parent / "cards")).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
+    # A caller-supplied executable outside discovery is an explicit override.
+    installed = find_browsers()
+    browsers = installed if browser in installed else [browser]
 
     index = CardIndex()
     index.feed(html_path.read_text(encoding="utf-8"))
@@ -410,6 +441,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     size = ASPECT_PRESETS[args.preset]
     exported = []
     failed = []
+    errors = {}
     for idx, cid in enumerate(card_ids, 1):
         suffix = "-full" if args.edition == "full" and re.fullmatch(r"(?:month|news)-\d{2}", cid) else ""
         suffix += "-en" if args.lang == "en" else ""
@@ -417,12 +449,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             suffix += "-back"
         if cid == "finale" and args.theme != "blue":
             suffix += "-" + args.theme
+        if args.preset != "card":
+            suffix += "-" + args.preset
         out_png = out_dir / f"{idx:02d}-{cid}{suffix}.png"
-        if export_card(browser, html_path, cid, out_png, size, args.theme, args.side, args.lang,
-                       edition=args.edition, illustrated=index.illustrated_card(cid, args.edition)):
-            exported.append(str(out_png.resolve()))
-        else:
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            attempts = []
+            for executable in browsers:
+                if export_card(executable, html_path, cid, out_png, size, args.theme, args.side, args.lang,
+                               edition=args.edition, illustrated=index.illustrated_card(cid, args.edition),
+                               errors=attempts):
+                    exported.append(str(out_png.resolve()))
+                    break
+            else:
+                failed.append(cid)
+                errors[cid] = attempts[-1] if attempts else "Could not export PNG"
+        except OSError as exc:
             failed.append(cid)
+            errors[cid] = str(exc)
 
     print(
         json.dumps(
@@ -434,6 +478,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 "exported_count": len(exported),
                 "exported": exported,
                 "failed": failed,
+                "errors": errors,
             },
             ensure_ascii=False,
             indent=2,
