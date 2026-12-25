@@ -2,6 +2,21 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.9.1] - 2026-12-25
+
+### 更新内容
+- **珍藏卡内落款极简化（克制零广告感）**：去除 `#share-card` 卡内长段引导文案与卡外重复工作室署名，仅在卡片内部底栏保留极致精简的两行 **`✦ 宇数工作室 出品` / `同款扫码获得`** + 右侧 **`36×36px` 离线二维码**，所有详细领取说明收敛至扫码目标页与尾页按需点开的离线弹窗。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`：精简 `.cc-foot.has-brand` 文案与尺寸、还原 `#share-card` 外页脚为 `年度 AI 报告` 避免同屏重复。
+- `tests/test_ai_wrapped.py`、`plugin.json`、`collect_chats.py`：新增断言确保 `#share-card` 卡面不出现冗长促销文案，同步版本至 `6.9.1`。
+
+### 原因与踩坑
+- 在个人珍藏卡上同时印刷公众号回复口令与外页脚署名会导致广告字数比例偏高；精简为“出品方印记 + 极简二维码”后，转发意愿与整体质感显著提升。
+
+### 验证方式
+- 本机 `python3 -m unittest -q tests/test_ai_wrapped.py` 64/64 通过，RTX 4090 重新导出目检中英文 1080×1440 `share-card` PNG 零溢出。
+
 ## [6.9.0] - 2026-12-25
 
 ### 更新内容

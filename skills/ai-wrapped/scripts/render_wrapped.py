@@ -1940,15 +1940,13 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
     if brand:
         studio_zh = esc(brand["studio_zh"])
         studio_en = esc(brand["studio_en"])
-        account = esc(brand["account"])
-        keyword = esc(brand["keyword"])
         foot_html = (
             '<div class="cc-foot has-brand rise">'
             '<div class="cc-brand-meta">'
-            f'<span class="cc-brand-title">✦ {ui(studio_zh + " 出品", studio_en.upper())} · AI WRAPPED {year_str}</span>'
-            f'<small class="cc-brand-sub">{ui(f"公众号「{account}」回复「{keyword}」领同款 · ", f"Search \"{account}\" · ")}{foot_right}</small>'
+            f'<span class="cc-brand-title">✦ {ui(studio_zh + " 出品", studio_en.upper())}</span>'
+            f'<small class="cc-brand-sub">{ui("同款扫码获得", "Scan for yours")}</small>'
             '</div>'
-            '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></span>'
+            '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报" data-en-label="Scan for yours"></span>'
             '</div>'
         )
     else:
@@ -2185,8 +2183,6 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         elif key == "clock" and has_loops:
             paper_bg = cinema_video("night_moon_sky")
         signature = f'@{username}' if key not in ("cover", "finale", "share-card") else ui("年度 AI 报告", "AI Wrapped")
-        if key == "share-card" and brand:
-            signature = ui(f'{brand["studio_zh"]} · {year}', f'{brand["studio_en"]} · {year}')
         shortcut = ""
         if quiet:
             signature = ui("本月暂无本机记录", "No local chats this month")
@@ -2456,7 +2452,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.9.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.9.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 

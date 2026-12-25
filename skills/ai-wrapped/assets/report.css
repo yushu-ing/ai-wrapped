@@ -1202,8 +1202,8 @@ html:has(dialog[open]) { overflow: hidden }
   letter-spacing: normal;
 }
 .cc-brand-meta { min-width: 0; display: flex; flex-direction: column; gap: 3px }
-.cc-brand-title { font-size: 1em; letter-spacing: .12em; color: #f7dc8e; font-weight: 600 }
-.cc-brand-sub { font-size: 1.03em; color: #dceaff; line-height: 1.32 }
+.cc-brand-title { font-size: 1.02em; letter-spacing: .12em; color: #f7dc8e; font-weight: 600 }
+.cc-brand-sub { font-size: .96em; letter-spacing: .08em; color: rgba(212,228,255,.78); line-height: 1.25 }
 .repack-btn {
   align-self: center; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px;
   padding: 0 16px; min-height: 36px; border-radius: 999px; font-size: .82em; color: #e8f0ff;
@@ -1211,11 +1211,11 @@ html:has(dialog[open]) { overflow: hidden }
 }
 .repack-btn .icon { width: 14px }
 
-/* In-card scannable QR & offline studio modal (Scheme 1 integrated colophon) */
+/* In-card scannable QR & offline studio modal (minimal museum colophon) */
 .brand-qr {
-  flex: none; width: 40px; height: 40px; border-radius: 7px;
+  flex: none; width: 36px; height: 36px; border-radius: 6px;
   background: #f8faff center / cover no-repeat;
-  border: 1px solid rgba(246,216,137,.52);
+  border: 1px solid rgba(246,216,137,.48);
   box-shadow: 0 4px 12px rgba(2,6,22,.45);
 }
 .brand-qr.large { width: 136px; height: 136px; border-radius: 12px; border-width: 1.5px; margin: 0 auto }

@@ -1858,6 +1858,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
         self.assertIn("宇数工作室 出品", doc_on)
         self.assertIn('class="cc-foot has-brand rise"', doc_on)
         self.assertNotIn('class="brand-strip', doc_on)
+        self.assertNotIn("回复「AI年报」", TestV6Story.sections(doc_on)["share-card"])
         self.assertIn('class="brand-qr"', doc_on)
         self.assertIn('data:image/svg+xml;base64,', doc_on)
         self.assertIn('id="studio-modal"', doc_on)
