@@ -2,6 +2,32 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.4.0] - 2026-12-24
+
+### 更新内容
+- **星舰实拍页（`#starship`）全面升级为 2026 年 12 月 21–22 日第 16 飞当月真实双回收实拍**：彻底替换此前沿用的早期资料片，剪辑为三段式无水印纯净 3:4 竖屏循环（12.21 Booster 23 塔臂回收 + 12.22 Ship 43 翻转入塔 + 12.22 仰拍筷子夹持特写），配套更新静态高清海报帧与双语文案「双筷子接住星舰」。
+- **全年 5 个星舰飞行月逐月挂上「失利 / 成功」状态标注条**，一滑到底就能看见全年从屡败到双回收的完整弧线：
+  - **05 月（F12）**：`05.22 星舰 F12 · 助推器失利`（红标 · 飞船溅落，助推器返航硬着陆损毁）
+  - **07 月（F13）**：`07.24 星舰 F13 · 助推器失败`（红标 · 释放 20 颗星链，助推器着陆点火失利损毁）
+  - **09 月（F14）**：`09.28 星舰 F14 · 首次入轨成功`（绿标 · 与 09.24 QClaw 停运回响并排折叠堆叠呈现）
+  - **11 月（F15）**：`11.13–14 星舰 F15 · 助推器中止 / 飞船首接`（蓝标 · 助推器放弃返塔，14 日筷子首次夹住二级飞船）
+  - **12 月（F16）**：首条角标升级 `F16 双回收`，全文页与 Markdown 补齐 `12.21–22 星舰 F16 · 双回收大成功` 绿标，紧接最新 12 月双回收实拍页与星舰飞行志。
+
+### 修改内容
+- 替换 `skills/ai-wrapped/assets/cinema3d/starship_catch_loop.mp4`（540×720、30fps、9.4s、900 KB）与 `skills/ai-wrapped/assets/art/starship_catch.jpg`（1080×1440、79 KB）为 2026 年 12 月第 16 飞当月无水印双回收实拍。
+- `skills/ai-wrapped/assets/chronicle-2026.json` & `references/chronicle-2026.md`：为 05 / 07 / 09 / 11 / 12 月新增结构化双语 `flight` 状态字段（`status: fail | mixed | ok`），更新第 16 飞影像说明。
+- `skills/ai-wrapped/scripts/render_wrapped.py` & `assets/report.css`：扩展 `issue_echo()` 与 `.echo-stack` 同时支持 `flight-strip` 红/蓝/绿三态胶囊与多条紧凑堆叠；更新 `starship_card()` 与页脚署名至 2026.12.21–22 第 16 飞实拍；版本号升至 `6.4.0`。
+- `tests/test_ai_wrapped.py` & `plugin.json`：新增 `test_monthly_starship_status_badges_and_flight_16_footage_copy` 单测，版本同步至 `6.4.0`。
+
+### 原因与踩坑
+- 原 `#starship` 实拍仍沿用更早飞次的助推器单回收资料片，与 12 月第 16 飞双回收正文脱节；实拍替换时通过居中 3:4 裁切彻底移除源视频四角台标与底部遥测栏，确保视觉纯净且满足 `check_motion.cjs` 的 `540×720` 严格尺寸校验。
+- 12 月首条角标初稿「星舰 F16 · 双回收大成功」在 `390×844` 故事第 1 拍触发 `.event-line` 单行超宽，精简为 `F16 双回收` / `F16 Catch` 后全视口零冲突通过。
+
+### 验证方式
+- `python3 -m unittest -v tests/test_ai_wrapped.py` 46 / 46 全部通过。
+- Chrome Playwright `tests/check_layout.cjs`（5 档分辨率 90/90 静态导出、9 种全景宽度、6 种双语故事视口）与 `tests/check_motion.cjs`（134 处数字滚轮、7 段实拍/3D 影片流畅播放与像素帧变校验、零外链零报错）全部通过。
+- 导出并目检 05 / 07 / 09 / 11 / 12 月与新 `#starship` 共 6 张 1080 × 1440 高清海报。
+
 ## [6.3.0] - 2026-12-24
 
 ### 更新内容

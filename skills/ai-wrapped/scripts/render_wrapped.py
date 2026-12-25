@@ -395,18 +395,31 @@ def jump_active(month: Optional[int], extra: str = "") -> str:
             f'{content}<span aria-hidden="true"> →</span></button>')
 
 
-def issue_echo(issue: Dict[str, Any]) -> str:
-    """Short-lived project launch/sunset callback strip across months."""
+def issue_echo(issue: Dict[str, Any], include_flight: bool = True) -> str:
+    """Render monthly Starship flight status and/or short-lived project callbacks."""
+    strips = []
+    flight = issue.get("flight") if include_flight else None
+    if isinstance(flight, dict):
+        zh, en = flight.get("zh") or {}, flight.get("en") or {}
+        if zh.get("text") and en.get("text"):
+            status = flight.get("status")
+            kind = status if status in ("fail", "mixed", "ok") else "fail"
+            badge = ui(zh.get("badge", ""), en.get("badge", ""))
+            copy = edition_html(press_names(zh["text"]), press_names(en["text"]))
+            strips.append(f'<aside class="echo-strip flight-strip" data-kind="{kind}"><b>{badge}</b><span class="echo-text">{copy}</span></aside>')
     echo = issue.get("echo")
-    if not isinstance(echo, dict):
+    if isinstance(echo, dict):
+        zh, en = echo.get("zh") or {}, echo.get("en") or {}
+        if zh.get("text") and en.get("text"):
+            kind = "launch" if echo.get("kind") == "launch" else "sunset"
+            badge = ui(zh.get("badge", ""), en.get("badge", ""))
+            copy = edition_html(press_names(zh["text"]), press_names(en["text"]))
+            strips.append(f'<aside class="echo-strip" data-kind="{kind}"><b>{badge}</b><span class="echo-text">{copy}</span></aside>')
+    if not strips:
         return ""
-    zh, en = echo.get("zh") or {}, echo.get("en") or {}
-    if not (zh.get("text") and en.get("text")):
-        return ""
-    kind = "launch" if echo.get("kind") == "launch" else "sunset"
-    badge = ui(zh.get("badge", ""), en.get("badge", ""))
-    copy = edition_html(press_names(zh["text"]), press_names(en["text"]))
-    return f'<aside class="echo-strip" data-kind="{kind}"><b>{badge}</b><span class="echo-text">{copy}</span></aside>'
+    if len(strips) == 1:
+        return strips[0]
+    return f'<div class="echo-stack">{"".join(strips)}</div>'
 
 
 def issue_card(month: int, year: str, issue: Dict[str, Any]) -> str:
@@ -469,11 +482,14 @@ def breaking_stage(month: int, issue: Dict[str, Any]) -> str:
             f'<div class="event" data-event="{idx}" data-source="{esc(item["brand"])}">'
             f'<div class="event-surface"></div><div class="event-seal">{logo(item["brand"])}</div>'
             f'<div class="event-line">{press_date(item)}<b>{desk}</b></div>{"".join(copies)}</div>')
+    # On December's breaking stage, Beat 1 is already SpaceX Flight 16's double catch;
+    # omit the redundant bottom flight strip there while keeping it in Full Story & Markdown.
+    has_spacex_beat = any(b.get("brand") == "spacex" for b in issue.get("beats", []))
     return (f'<header class="stage-head">{issue_month(month)}'
             f'<h3>{ui("本月大事", "In the news")}</h3>'
             f'<button class="issue-toggle" type="button">{ui("阅读全文", "Full story")} ↗</button></header>'
             f'<div class="events">{"".join(stories)}</div>'
-            f'{issue_echo(issue)}'
+            f'{issue_echo(issue, include_flight=not has_spacex_beat)}'
             f'<div class="beat-cue">{ui("再滑一下，看本月第二条", "Swipe for the next story")} →</div>')
 
 
@@ -1311,10 +1327,10 @@ def month_card(m: Dict[str, Any], ed: Dict[str, Any], metrics: Dict[str, Any]) -
 
 
 def starship_card() -> str:
-    return (f'<header class="launch-title rise"><p>{ui("星舰实拍", "Starship in flight")}</p>'
-            f'<h2>{ui("接住星舰", "Catch a rocket")}</h2></header>'
-            f'<p class="landing rise">{ui("从", "From")} {count(33)} {ui("台发动机点火，", "engines firing")}<br>'
-            f'{ui("到塔架接住返回的助推器。", "to a booster in the tower’s arms.")}</p>')
+    return (f'<header class="launch-title rise"><p>{ui("2026.12.21–22 · 星舰第 16 飞实拍", "DEC 21–22, 2026 · FLIGHT 16")}</p>'
+            f'<h2>{ui("双筷子接住星舰", "Both stages caught")}</h2></header>'
+            f'<p class="landing rise">{ui("12 月 ", "Dec. ")}{count(21)}{ui(" 日塔臂接住助推器，", ": booster caught,")}<br>'
+            f'{count(22)}{ui(" 日再接住返航的二级飞船。", "nd: upper stage caught.")}</p>')
 
 
 def flight_log() -> str:
@@ -1675,7 +1691,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         elif reader:
             signature = ui("科技月报", "AI Dispatch")
         elif key in ("starship", "starship-log"):
-            signature = ui("SpaceX 资料影像", "SpaceX archive") if key == "starship" else ui("按得州当地时间", "Texas local time")
+            signature = ui("2026.12 星舰第 16 飞实拍", "Flight 16 · Dec. 2026") if key == "starship" else ui("按得州当地时间", "Texas local time")
 
         en_label = MONTH_NAMES_EN[month-1].title() if month else en_titles[key]
         if reader or staged:
@@ -1815,6 +1831,9 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
             bulletin.append(f'- **{mk} 月科技新闻**　{issue["date"]}　{story["brief"]}')
             if story.get("dispatch"):
                 bulletin.append(f'  - {story["dispatch"]}')
+        if isinstance(issue.get("flight"), dict) and issue["flight"].get("zh", {}).get("text"):
+            fl_zh = issue["flight"]["zh"]
+            bulletin.append(f'- **{fl_zh.get("badge", "星舰动态")}**　{fl_zh["text"]}')
         if isinstance(issue.get("echo"), dict) and issue["echo"].get("zh", {}).get("text"):
             ec_zh = issue["echo"]["zh"]
             bulletin.append(f'- **{ec_zh.get("badge", "前情回响")}**　{ec_zh["text"]}')
@@ -1871,7 +1890,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      include_mascot=not args.no_mascot, lang=args.lang), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.3.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.4.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video}, ensure_ascii=False, indent=2))
     return 0
 
 

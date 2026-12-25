@@ -209,7 +209,18 @@
         "On May 22, Flight 12 debuted Starship Block 3—the ship splashed down while the booster’s return burn fell short."
       ]
     },
-    "slug": "google-io"
+    "slug": "google-io",
+    "flight": {
+      "status": "fail",
+      "zh": {
+        "badge": "05.22 星舰 F12 · 助推器失利",
+        "text": "第三代首飞，飞船受控溅落，助推器返航硬着陆损毁"
+      },
+      "en": {
+        "badge": "MAY 22 F12 · BOOSTER LOST",
+        "text": "Block 3 debut: ship splashed down, booster lost on return"
+      }
+    }
   },
   "06": {
     "date": "2026.06.08–30",
@@ -286,6 +297,17 @@
       "dispatch": "High-NA EUV entered production and quantum supercomputing tackled fusion fuel; Starship Flight 13 deployed 20 Starlink V3 satellites."
     },
     "slug": "opus-5",
+    "flight": {
+      "status": "fail",
+      "zh": {
+        "badge": "07.24 星舰 F13 · 助推器失败",
+        "text": "释放 20 颗星链，助推器着陆点火失利损毁"
+      },
+      "en": {
+        "badge": "JUL 24 F13 · BOOSTER LOST",
+        "text": "Deployed 20 Starlinks; booster lost during landing burn"
+      }
+    },
     "beats": [
       {
         "date": "2026.07.16–24",
@@ -454,6 +476,17 @@
       ]
     },
     "slug": "astra",
+    "flight": {
+      "status": "ok",
+      "zh": {
+        "badge": "09.28 星舰 F14 · 首次入轨成功",
+        "text": "首次成功入轨并部署 26 颗星链，两级按计划溅落"
+      },
+      "en": {
+        "badge": "SEP 28 F14 · ORBIT SUCCESS",
+        "text": "First full orbit with 26 Starlinks deployed cleanly"
+      }
+    },
     "echo": {
       "kind": "sunset",
       "zh": {
@@ -627,6 +660,17 @@
       ]
     },
     "slug": "riemann",
+    "flight": {
+      "status": "mixed",
+      "zh": {
+        "badge": "11.13–14 星舰 F15 · 助推器中止 / 飞船首接",
+        "text": "助推器低燃料放弃返塔，14 日筷子首次夹住二级飞船"
+      },
+      "en": {
+        "badge": "NOV 13–14 F15 · FIRST SHIP CATCH",
+        "text": "Booster waved off on low fuel; tower caught upper stage"
+      }
+    },
     "beats": [
       {
         "date": "2026.11.18–19",
@@ -708,6 +752,17 @@
       ]
     },
     "slug": "starship",
+    "flight": {
+      "status": "ok",
+      "zh": {
+        "badge": "12.21–22 星舰 F16 · 双回收大成功",
+        "text": "21 日接助推器，22 日接二级飞船，两级双双回家"
+      },
+      "en": {
+        "badge": "DEC 21–22 F16 · DOUBLE CATCH",
+        "text": "Booster caught Dec. 21, ship caught Dec. 22—full recovery"
+      }
+    },
     "echo": {
       "kind": "sunset",
       "zh": {
@@ -724,7 +779,7 @@
         "date": "2026.12.21–22",
         "brand": "spacex",
         "zh": {
-          "desk": "年度现场",
+          "desk": "F16 双回收",
           "title": "两级火箭双双回家",
           "lead": "星舰第 16 飞完成人类首次「筷子」双回收：21 日接助推器，22 日接二级飞船。",
           "focus": [
@@ -732,7 +787,7 @@
           ]
         },
         "en": {
-          "desk": "Year in review",
+          "desk": "F16 Catch",
           "title": "Two stages, one tower",
           "lead": "Flight 16 achieved the first double catch: booster on Dec. 21, ship on Dec. 22.",
           "focus": [

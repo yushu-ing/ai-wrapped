@@ -1102,6 +1102,33 @@ class TestV6Story(unittest.TestCase):
             en_echo = rw.ISSUES[mk]["echo"]["en"]
             self.assertNotRegex(en_echo["badge"] + en_echo["text"], r"[\u4e00-\u9fff]")
 
+    def test_monthly_starship_status_badges_and_flight_16_footage_copy(self):
+        data = TestV3Data.series([
+            TestV3Data.msg("2026-07-24T12:00"),
+            TestV3Data.msg("2026-09-28T12:00"),
+            TestV3Data.msg("2026-11-14T12:00"),
+            TestV3Data.msg("2026-12-22T12:00"),
+        ])
+        ed = rw.build_default_editorial(data)
+        doc = rw.render_html(data, ed)
+        md = rw.render_markdown(data, ed)
+        cards = self.sections(doc)
+        self.assertIn('flight-strip" data-kind="fail"', cards["month-05"])
+        self.assertIn("星舰 F12", cards["month-05"])
+        self.assertIn('flight-strip" data-kind="fail"', cards["news-07"])
+        self.assertIn("星舰 F13", cards["news-07"])
+        self.assertIn('flight-strip" data-kind="ok"', cards["news-09"])
+        self.assertIn("星舰 F14", cards["news-09"])
+        self.assertIn('flight-strip" data-kind="mixed"', cards["news-11"])
+        self.assertIn("星舰 F15", cards["news-11"])
+        self.assertIn("F16 双回收", cards["news-12"])
+        self.assertIn("2026.12.21–22", cards["starship"])
+        self.assertIn("双筷子接住星舰", cards["starship"])
+        for mk in ("05", "07", "09", "11", "12"):
+            en_fl = rw.ISSUES[mk]["flight"]["en"]
+            self.assertNotRegex(en_fl["badge"] + en_fl["text"], r"[\u4e00-\u9fff]")
+            self.assertIn(rw.ISSUES[mk]["flight"]["zh"]["badge"], md)
+
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
         ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "starship-log", "finale"]
         self.assertEqual(ec.select_cards("news", ids), ["news-07"])

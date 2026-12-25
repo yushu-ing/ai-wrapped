@@ -23,7 +23,7 @@
 - **09.03–29**　9 月 9 日苹果正式发布史上首款折叠屏手机 **iPhone Duo**（7.6 寸内屏 + A20 Pro）与 iPhone 18 Pro；9 月 24 日腾讯发布公告宣布 **QClaw** 停止新用户注册与付费订阅并引导迁移至 WorkBuddy；[GPT-6 Astra](https://openai.com/index/gpt-6-astra/)、[Claude Opus 5.5](https://www.anthropic.com/news/claude-opus-5-5)、[GPT-6.1 Sol](https://openai.com/index/introducing-gpt-6-1-sol/) 与 [Dots](https://openai.com/index/introducing-dots/)。「震惊瘫坐」作为旧梗使用。
 - **10.06–26**　10 月 6 日 OpenAI 公布 `openai/math` 首批 722 份数学手稿；AI 数据中心 HBM4 采购引发全行业内存紧缺（「RAMageddon」）；[Claude Haiku 5.5](https://www.anthropic.com/news/claude-haiku-5-5)、[Gemini 4 Argon](https://ai.google.dev/gemini-api/docs/changelog)（10 月 13 日正式开放）与 [GPT-6.1 Terra](https://openai.com/index/introducing-gpt-6-1-terra/) 相继登场。
 - **11.13–23**　11 月 19 日 Rockstar Games 正式发售等了 13 年的 **《Grand Theft Auto VI》（GTA VI）**；11 月 18 日 Google 开放 Gemini 4 Neon（模型标识 `gemini-4-neon`）；[星舰第 15 飞](https://www.space.com/news/live/spacex-starship-flight-15-live-updates-nov-14-2026-starship-first-double-landing-attempt)首次由塔臂接住二级飞船；20 日与 23 日分别发布广义黎曼猜想 Lean 4 证明稿与 Valiant 猜想证明稿。
-- **12.11–24**　[GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/)、[Claude 5.6](https://www.anthropic.com/news/claude-opus-5-6) 与 [OpenAI Voyager](https://openai.com/index/voyager/)。GPT-Ada 为受邀预览，片尾的 2027 年台词是一句玩笑。[星舰第 16 飞](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)两级先后由塔臂回收。单独的星舰电影使用发射与助推器回收资料片，画面不标注成第 15 或 16 飞。12 月 24 日 00:00，3 月上线的腾讯 **QClaw** 正式停止运营并下线，全程仅约 9 个月（数据备份保留至 2027 年 3 月 24 日）。
+- **12.11–24**　[GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/)、[Claude 5.6](https://www.anthropic.com/news/claude-opus-5-6) 与 [OpenAI Voyager](https://openai.com/index/voyager/)。GPT-Ada 为受邀预览，片尾的 2027 年台词是一句玩笑。[星舰第 16 飞](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)两级先后由塔臂回收。单独的 `#starship` 实拍页已更新为 **2026 年 12 月 21–22 日第 16 飞当月真实双回收影像**（Booster 23 塔臂回收 + Ship 43 翻转与仰拍筷子夹持）。12 月 24 日 00:00，3 月上线的腾讯 **QClaw** 正式停止运营并下线，全程仅约 9 个月（数据备份保留至 2027 年 3 月 24 日）。
 
 ## 短命项目回响（上线 → 停运）
 
@@ -43,7 +43,7 @@
 - **11.13–14 · 第 15 飞**　[飞行记录](https://www.space.com/news/live/spacex-starship-flight-15-live-updates-nov-14-2026-starship-first-double-landing-attempt)记载助推器因低燃料报警中止返塔。14 日，发射塔首次接住二级飞船。
 - **12.21–22 · 第 16 飞**　[双回收报道](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)按得州当地时间记录两次捕获。21 日接住助推器，22 日接住飞船，算作一次完整双回收。
 
-星舰实拍使用独立的资料影像。飞行志背景的五条光弧是艺术示意，不能用来读出实际的高度和轨迹。
+星舰实拍页（`#starship`）现采用 2026 年 12 月 21–22 日第 16 飞当月双回收剪辑（Booster 23 塔臂回收 + Ship 43 首次双回收）；并在 05 / 07 / 09 / 11 / 12 五个飞行月卡片上逐月标注对应飞次的失利或成功状态。飞行志背景的五条光弧是艺术示意，不能用来读出实际的高度和轨迹。
 
 ## 数学专题
 
