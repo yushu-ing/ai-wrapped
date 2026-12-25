@@ -34,7 +34,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "6.10.0"
+SCRIPT_VERSION = "6.10.1"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -3271,11 +3271,22 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
 
     for ts, source, snippet in log_errors:
         add(ts, source, "error_log", snippet)
+    claude_messages = 0
     for session in sessions:
-        if session.is_subagent or session.is_automated:
+        if session.is_automated:
             continue
         claude_source = session.source_id in ("claude-code", "claude-web", "claude")
         for message in session.messages:
+            if cutoff is None or message.ts <= cutoff:
+                try:
+                    when = dt.datetime.fromtimestamp(message.ts, tz=tz)
+                except (OSError, ValueError, OverflowError):
+                    when = None
+                if when is not None and (not year or when.year == year):
+                    if claude_source or re.search(r"claude|anthropic", message.model or "", re.I):
+                        claude_messages += 1
+            if session.is_subagent:
+                continue
             text = message.text
             if not text or not (claude_source or _PROVIDER.search(text)):
                 continue
@@ -3339,8 +3350,11 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
         elif kind == "error_log" and incidents[-1]["kind"] == "chat":
             incidents[-1] = event
     errors = sum(kind == "error_log" for _, kind, _ in hits.values())
+    claude_used = bool(claude_messages > 0 or len(incidents) > 0)
     return {"detected_incidents": len(incidents), "confirmed_error_logs": errors,
-            "chat_mentions": len(hits)-errors, "manual_override": manual_override, "incidents": incidents}
+            "chat_mentions": len(hits)-errors, "manual_override": manual_override,
+            "claude_used": claude_used, "claude_messages": claude_messages,
+            "incidents": incidents}
 
 
 # ---------------------------------------------------------------------------
@@ -4154,9 +4168,13 @@ def build_prompt_digest(metrics: Dict[str, Any]) -> str:
     evidence = metrics.get("claude_bans")
     if evidence is not None:
         total = evidence.get("manual_override")
-        manual = f"，手动指定总数 {total} 次" if total is not None else ""
-        lines.append(f"- **Claude 封号雷达**　仅据本地记录推测 {evidence['detected_incidents']} 次"
-                     f"（错误记录 {evidence['confirmed_error_logs']} 条，聊天自述 {evidence['chat_mentions']} 条）{manual}")
+        used = evidence.get("claude_used", True)
+        if total is None and not evidence["detected_incidents"] and not used:
+            lines.append("- **Claude 封号雷达**　未检测到本地 Claude 使用记录（未用过不计入 0 封号）")
+        else:
+            manual = f"，手动指定总数 {total} 次" if total is not None else ""
+            lines.append(f"- **Claude 封号雷达**　仅据本地记录推测 {evidence['detected_incidents']} 次"
+                         f"（错误记录 {evidence['confirmed_error_logs']} 条，聊天自述 {evidence['chat_mentions']} 条）{manual}")
     oc = metrics.get("opening_chat") or {}
     if oc.get("date"):
         lines.append(f"- **年度开场第一问 (Side A)**: `{oc['date']} {oc['time']}` [{oc['app']}] {oc.get('snippet', '')[:80]}")

@@ -2,6 +2,24 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.10.1] - 2026-12-25
+
+### 更新内容
+- **修复 Claude「从未用过被误算为 0 封号」逻辑漏洞**：
+  - 采集阶段自动识别报告年度内是否真的使用过 Claude（`claude-code` / `claude-web` / `claude` 来源或任意 `claude-*` / `anthropic` 模型），在 `claude_bans` 写入 `claude_used` 与 `claude_messages` 字段。
+  - **未检测到本地 Claude 使用且无手动覆盖时**：`#models` 封号雷达改为诚实展示 **`未检测到本地 Claude 使用记录（未用过不计入 0 封号）`**，珍藏卡不再错误颁发「Claude 0 封号 · 稳如老狗」徽章；仅在真的用过 Claude 或显式检测到/手动指定封号次数时才展示封号战绩。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`：`detect_claude_bans()` 统计年度内 `claude_messages` 与 `claude_used`，同步更新 `prompt-digest.md` 文案。
+- `skills/ai-wrapped/scripts/render_wrapped.py`：新增 `claude_was_used()`（兼容旧版 `raw-metrics.json` 回退推断），更新 `ban_radar()` 与 `share_card()` 展示逻辑。
+- `tests/test_ai_wrapped.py`：补充「未用过 Claude」与「用过 Claude 且 0 封号」双分支回归测试，版本号升至 `6.10.1`。
+
+### 原因与踩坑
+- 此前只要 `detected_incidents == 0` 就直接判为「0 封号 · 稳如老狗」，导致从未用过 Claude 的用户也被颁发“零封号战绩”。区分“没用过”和“用过且没被封”后口径彻底准确。
+
+### 验证方式
+- 本机 `python3 -m unittest -q tests/test_ai_wrapped.py` **64 / 64 通过**。
+
 ## [6.10.0] - 2026-12-25
 
 ### 更新内容

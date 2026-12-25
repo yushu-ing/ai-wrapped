@@ -1003,6 +1003,21 @@ def share_line(share: float) -> str:
             '</i></span>')
 
 
+def claude_was_used(metrics: Dict[str, Any]) -> bool:
+    """Return True if local Claude usage or ban evidence exists (prevents '0 bans' praise when never used)."""
+    ev = metrics.get("claude_bans") or {}
+    if ev.get("manual_override") is not None or ev.get("detected_incidents", 0) > 0:
+        return True
+    if "claude_used" in ev:
+        return bool(ev["claude_used"])
+    # Backward-compatible inference for older raw-metrics.json files without claude_used
+    if any((a.get("id") or "") in ("claude-code", "claude-web", "claude") for a in metrics.get("top_apps") or ()):
+        return True
+    if any(re.search(r"claude|anthropic", m.get("model") or "", re.I) for m in metrics.get("top_models") or ()):
+        return True
+    return False
+
+
 def ban_radar(metrics: Dict[str, Any], markdown: bool = False) -> str:
     """Never publish an evidence excerpt or imply that a local check queries account status."""
     evidence = metrics.get("claude_bans")
@@ -1010,6 +1025,7 @@ def ban_radar(metrics: Dict[str, Any], markdown: bool = False) -> str:
         return ""
     manual = evidence.get("manual_override")
     total = manual if manual is not None else evidence["detected_incidents"]
+    used = claude_was_used(metrics)
     dates = [event["date"] for event in evidence["incidents"] if re.fullmatch(r"\d{4}-\d\d-\d\d", event["date"])]
     if manual is not None:
         suffix = "手动指定总数" + (f" · 本地线索 {len(dates)} 次" if dates else "")
@@ -1018,22 +1034,34 @@ def ban_radar(metrics: Dict[str, Any], markdown: bool = False) -> str:
         suffix = "高危幸存者　" + " · ".join(d[5:].replace("-", "/") if metrics.get("target_year_int") else d
                                          for d in dates[:4]) + (" …" if len(dates) > 4 else "")
         text = "疑似被 Claude 封号 {} 次"
+    elif not used:
+        text, suffix = "未检测到本地 Claude 使用记录", "未用过不计入 0 封号 · 仅据本机记录"
     else:
         text, suffix = "本地检测到 {} 次 Claude 封号", "仅据本机聊天与错误记录"
     if markdown:
+        if manual is None and not total and not used:
+            return f"**Claude 封号雷达**　{text}（{suffix}）"
         info = ("本地记录日期　" + "、".join(dates)) if dates and manual is None else suffix
         return f"**Claude 封号雷达**　{text.format(total)}（{info}）"
     if manual is not None:
+        zh_title = text.format(count(total))
         status = f'Claude bans reported by you · {count(total)}'
         note_en = f'{len(dates)} local signals' if dates else "Manual total"
     elif total:
+        zh_title = text.format(count(total))
         status = f'Possible Claude bans · {count(total)}'
         note_en = "Local signals · " + " · ".join(dates[:4])
+    elif not used:
+        zh_title = text
+        status = "No local Claude usage detected"
+        note_en = "Not counted as 0 bans · local logs only"
     else:
+        zh_title = text.format(count(total))
         status = f'Claude bans detected locally · {count(0)}'
         note_en = "Based only on local chat and error logs"
-    return (f'<aside class="ban-radar rise" aria-label="Claude 封号雷达" data-en-label="Claude ban signals">{logo("claude")}'
-            f'<div><strong>{edition_html(text.format(count(total)), status)}</strong>'
+    used_attr = "true" if used else "false"
+    return (f'<aside class="ban-radar rise" data-claude-used="{used_attr}" aria-label="Claude 封号雷达" data-en-label="Claude ban signals">{logo("claude")}'
+            f'<div><strong>{edition_html(zh_title, status)}</strong>'
             f'<p>{ui(suffix, note_en)}</p></div></aside>')
 
 
@@ -1765,10 +1793,10 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
                      f'<small>{ui("待揭晓", "To come")}</small></div>')
         tagline_html = ""
 
-    # Dynamic achievement foil stamps (Claude ban badge + Peak Day + Signature Habit)
+    # Dynamic achievement foil stamps (Claude ban badge only when Claude was actually used or bans reported)
     stamps: List[str] = []
     ban_ev = metrics.get("claude_bans")
-    if ban_ev is not None:
+    if ban_ev is not None and claude_was_used(metrics):
         ban_n = ban_ev["manual_override"] if ban_ev.get("manual_override") is not None else ban_ev["detected_incidents"]
         if ban_n >= 3:
             b_cls = "is-danger"
@@ -2454,7 +2482,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.10.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.10.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 

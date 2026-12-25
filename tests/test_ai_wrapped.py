@@ -526,13 +526,24 @@ class TestClaudeRadar(unittest.TestCase):
         data = cc.aggregate_year([self.session(*messages),child], "2026", self.utc, [], include_subagents=True)
         self.assertEqual(data["claude_bans"], {
             "detected_incidents": 0, "confirmed_error_logs": 0, "chat_mentions": 0,
-            "manual_override": None, "incidents": [],
+            "manual_override": None, "claude_used": False, "claude_messages": 0, "incidents": [],
         })
         radar = rw.ban_radar(data)
-        self.assertIn('data-final="0"', radar)
+        self.assertIn('data-claude-used="false"', radar)
         self.assertIn('data-brand="claude"', radar)
-        self.assertIn("仅据本机", radar)
-        self.assertIn("本地检测到 0 次 Claude 封号", rw.render_markdown(data,rw.build_default_editorial(data)))
+        self.assertIn("未检测到本地 Claude 使用记录", radar)
+        self.assertIn("未用过不计入 0 封号", radar)
+        self.assertIn("未检测到本地 Claude 使用记录", rw.render_markdown(data, rw.build_default_editorial(data)))
+        # When Claude WAS actually used (e.g. claude-code session or claude-* model) with 0 bans, show 0 bans honestly
+        used_session = self.session(cc.MessageRec(self.base, "user", "帮我重构代码", model="claude-opus-4-6"), sid="claude-code")
+        used_data = cc.aggregate_year([used_session], "2026", self.utc, [])
+        self.assertTrue(used_data["claude_bans"]["claude_used"])
+        self.assertEqual(used_data["claude_bans"]["claude_messages"], 1)
+        used_radar = rw.ban_radar(used_data)
+        self.assertIn('data-claude-used="true"', used_radar)
+        self.assertIn('data-final="0"', used_radar)
+        self.assertIn("仅据本机", used_radar)
+        self.assertIn("本地检测到 0 次 Claude 封号", rw.render_markdown(used_data, rw.build_default_editorial(used_data)))
         data.pop("claude_bans")
         self.assertEqual(rw.ban_radar(data), "")
         self.assertNotIn("封号雷达", rw.render_markdown(data, rw.build_default_editorial(data)))
@@ -1817,14 +1828,19 @@ class TestV67CollectorShareCard(unittest.TestCase):
         self.assertIn('class="collector-card"', sec)
         self.assertIn('class="pack-dial"', sec)
         self.assertIn('data-pack-video="card_pack_open"', sec)
-        self.assertIn("Claude ", sec)
-        self.assertIn("稳如老狗", sec)
+        # Never used Claude -> must NOT falsely brag "Claude 0 封号 · 稳如老狗"
+        self.assertNotIn("稳如老狗", sec)
         self.assertIn("驱动 48 场 AI 委派", sec)
         self.assertIn("gemini-4-neon-xhigh", sec)
         self.assertNotIn('data-pack-video="card_pack_open"', TestV6Story.sections(doc_novid)["share-card"])
 
-        # Dynamic Claude ban badge tiers (1-2 = warn/Survivor, >=3 = danger/Unstoppable, honors manual_override)
-        metrics["claude_bans"] = {"detected_incidents": 2, "confirmed_error_logs": 2, "chat_mentions": 0, "manual_override": None, "incidents": []}
+        # Dynamic Claude ban badge tiers (used + 0 bans = Unscathed, 1-2 = warn/Survivor, >=3 = danger/Unstoppable)
+        metrics["claude_bans"] = {"detected_incidents": 0, "confirmed_error_logs": 0, "chat_mentions": 0, "manual_override": None, "claude_used": True, "claude_messages": 12, "incidents": []}
+        c_safe = rw.share_card(metrics, ed)
+        self.assertIn("is-safe", c_safe)
+        self.assertIn("稳如老狗", c_safe)
+
+        metrics["claude_bans"] = {"detected_incidents": 2, "confirmed_error_logs": 2, "chat_mentions": 0, "manual_override": None, "claude_used": True, "claude_messages": 2, "incidents": []}
         c_warn = rw.share_card(metrics, ed)
         self.assertIn("is-warn", c_warn)
         self.assertIn("高危幸存者", c_warn)
