@@ -1055,7 +1055,6 @@ def intro(year: str, username: str, include_video: bool = True, first_active: Op
     <p class="byline">@{username}</p>
     <div class="choices">
       <button id="start">{icon("Play")} {ui(action, action_en)}</button>
-      <button id="panorama">{icon("Menu")} {ui("直接看 1–12 月", "Browse the months")}</button>
     </div>
   </div>
   {credit}

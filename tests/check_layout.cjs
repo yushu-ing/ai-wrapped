@@ -317,7 +317,9 @@ async function verify(browser) {
   await p.click('[data-theme=green]');
   assert.equal(await p.locator('#finale').getAttribute('data-swatch'),'green');
   await p.click('#replay');
-  await p.click('#panorama');
+  await p.click('#start');
+  await p.click('#scroll');
+  await p.click('.jumps [data-to="month-01"]');
   assert.equal(await p.locator('.jumps [aria-current]').getAttribute('data-to'),'month-01');
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.click('#replay');

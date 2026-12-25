@@ -2,6 +2,18 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [7.0.1] - 2026-12-25
+
+### 更新内容
+- 移除开场幕布（`#intro-theater`）上的「直接看 1–12 月」次按钮，仅保留居中主按钮「开启你的年度记忆」，开场视觉更聚焦（进入后仍可随时通过顶部导航切换全景模式与月份跳转）。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.js`：移除 `#panorama` 按钮及其点击事件绑定。
+- `tests/test_ai_wrapped.py`、`tests/check_layout.cjs`、`tests/check_motion.cjs`：新增 `#panorama` 缺失回归断言并更新 E2E 导航路径。
+
+### 验证方式
+- `node --check skills/ai-wrapped/assets/report.js`、`python3 -m unittest -q tests/test_ai_wrapped.py`（69/69 通过），并重新渲染 `demo-2026-wrapped/index.html` 且同步 4090 检查脚本。
+
 ## [7.0.0] - 2026-12-25
 
 ### 更新内容

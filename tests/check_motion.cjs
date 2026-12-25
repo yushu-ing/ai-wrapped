@@ -325,7 +325,8 @@ async function verifyMotion(browser) {
   await page.waitForSelector('#webgl-stage.live');
 
   await page.click('#replay');
-  await page.click('dialog.ready #panorama');
+  await page.click('dialog.ready #start');
+  await page.click('#scroll');
   await page.click('.jumps [data-to="'+first+'"]');
   await page.waitForFunction(id=>document.querySelector('.jumps [aria-current]')?.dataset.to===id,first);
   await page.click('#story');
@@ -440,7 +441,8 @@ async function verifyMotion(browser) {
   assert.equal(await page.evaluate(()=>document.getAnimations().length),0);
   assert.ok(await page.locator('video').evaluateAll(els=>els.every(v=>v.paused)));
   await page.goto(url+'?lang=en');
-  await page.click('#panorama');
+  await page.click('#start');
+  await page.click('#scroll');
   assert.equal(await page.locator('#webgl-stage').getAttribute('data-renderer'),null);
   assert.equal(await page.locator('video[src],.digit-tray').count(),0);
   await page.click('.jumps [data-to="'+first+'"]');
@@ -491,7 +493,8 @@ async function inspectSwimmer(page, direction) {
 async function verifyBeats(browser) {
   const page = bind(await browser.newPage({locale:'en-US',hasTouch:true,viewport:{width:390,height:844}}));
   await page.goto(url);
-  await page.click('dialog.ready #panorama');
+  await page.click('dialog.ready #start');
+  await page.click('#scroll');
   await page.click('.jumps [data-to="month-07"]');
   await page.click('#story');
   await ready(page);

@@ -217,6 +217,8 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn('id="month-01"', html_doc)
         self.assertIn('id="month-12"', html_doc)
         self.assertIn("intro-theater", html_doc)
+        self.assertNotIn('id="panorama"', html_doc)
+        self.assertNotIn("直接看 1–12 月", html_doc)
         self.assertIn("flip-card", html_doc)
         self.assertIn('class="matrix rise"', html_doc)
         self.assertIn('class="skyline"', html_doc)

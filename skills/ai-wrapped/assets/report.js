@@ -1489,7 +1489,6 @@
   theater.addEventListener('close', () => root.classList.remove('intro-pending'));
   $('#skip').onclick = () => dismiss(story,index);
   $('#start').onclick = () => dismiss(true,0);
-  $('#panorama').onclick = () => dismiss(false,slides.indexOf($('#month-01')));
   theater.oncancel = event => { event.preventDefault(); dismiss(story,index); };
   $('#replay').onclick = playIntro;
   $('#previous').onclick = () => step(-1);
