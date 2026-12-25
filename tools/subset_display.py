@@ -19,20 +19,41 @@ SKILL = Path(__file__).resolve().parents[1] / "skills" / "ai-wrapped"
 def display_characters():
     # Frequency selection retains more common simplified characters at a given
     # byte budget than a prefix of a character set sorted by pinyin.
-    weights = Counter()
-    dictionary = Path(find_spec("jieba").origin).with_name("dict.txt")
-    for entry in dictionary.read_text(encoding="utf-8").splitlines():
-        word, count, *_ = entry.split()
-        for char in word:
-            if "\u4e00" <= char <= "\u9fff":
-                weights[char] += int(count)
-    chars = {ch for ch, _ in weights.most_common(3100)}
-    for file in ("render_wrapped.py", "collect_chats.py"):
-        chars.update((SKILL / "scripts" / file).read_text(encoding="utf-8"))
-    chars.update((SKILL / "assets" / "chronicle-2026.json").read_text(encoding="utf-8"))
-    chars.update("解锁渲染剪辑昵称虾搭档闪烁口头禅启幕迭代焕新巨幕返航星舰启航轨迹折叠屏跨模创意爆发交互网页硬核齐飞登场播客")
+    chars = set()
+    spec = find_spec("jieba")
+    if spec and spec.origin:
+        weights = Counter()
+        dictionary = Path(spec.origin).with_name("dict.txt")
+        for entry in dictionary.read_text(encoding="utf-8").splitlines():
+            word, count, *_ = entry.split()
+            for char in word:
+                if "\u4e00" <= char <= "\u9fff":
+                    weights[char] += int(count)
+        chars.update(ch for ch, _ in weights.most_common(3100))
+    else:
+        # Preserve every existing glyph when rebuilding without jieba installed.
+        existing = SKILL / "assets" / "fonts" / "wrapped-display.woff2"
+        if existing.is_file():
+            old_font = TTFont(existing)
+            chars.update(chr(cp) for cp in old_font.getBestCmap())
+            old_font.close()
+    for rel in (
+        "scripts/render_wrapped.py",
+        "scripts/collect_chats.py",
+        "assets/chronicle-2026.json",
+        "assets/report.css",
+        "assets/report.js",
+        "references/editorial-guide.md",
+    ):
+        p = SKILL / rel
+        if p.is_file():
+            chars.update(p.read_text(encoding="utf-8"))
+    chars.update(
+        "解锁渲染剪辑昵称虾搭档闪烁口头禅启幕迭代焕新巨幕返航星舰启航轨迹"
+        "折叠屏跨模创意爆发交互网页硬核齐飞登场播客忒撼氚蹬鲸帧馏€™≈≠∞"
+    )
     points = set(map(ord, chars))
-    for start, end in ((32, 256), (0x2000, 0x2070), (0x3000, 0x3040), (0xFF01, 0xFF60)):
+    for start, end in ((32, 256), (0x2000, 0x2070), (0x2190, 0x219A), (0x3000, 0x3040), (0xFF01, 0xFF60)):
         points.update(range(start, end))
     return points
 

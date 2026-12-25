@@ -21,14 +21,19 @@
   let introFrame = 0;
   let exitMotion, enterMotion, curtainMotion, observer, preflight;
   const active = new Map();
+  const nearby = new Set();
   const fitted = new WeakMap();
   let geometry;
+  let lastWidth = root.clientWidth;
+  let lastLandscape = window.innerWidth > window.innerHeight;
 
   // Keep the artwork's coordinate system fixed. Only size it on entry and resize.
   function sizeArt() {
     const w = root.clientWidth;
     const h = window.innerHeight;
     if (theater.open) return;
+    lastWidth = w;
+    lastLandscape = w > h;
     const nav = $('nav').offsetHeight;
     const pager = $('.pager').offsetHeight;
     const available = h - nav - pager;
@@ -42,7 +47,7 @@
     root.style.setProperty('--h', length + 'px');
     geometry = [z, length, story, root.dataset.language].join('/');
     flight?.resize();
-    fitText([target || slides[index], ...active.keys()]);
+    fitText([target || slides[index], ...active.keys(), ...nearby]);
   }
 
   // Batch reads before writes. No geometry reads in the animation callbacks.
@@ -86,9 +91,17 @@
       });
       const zh = sourceText.get(el);
       if (el.hasAttribute('data-en')) el.textContent = english ? el.dataset.en : zh.text;
-      if (el.dataset.enLabel) el.setAttribute('aria-label', english ? el.dataset.enLabel : zh.label);
+      if (el.dataset.enLabel) {
+        const lbl = english ? el.dataset.enLabel : zh.label;
+        if (lbl != null) el.setAttribute('aria-label', lbl);
+        else el.removeAttribute('aria-label');
+      }
       const tooltip = el.dataset.enTitle || (zh.title && zh.title===zh.label && el.dataset.enLabel);
-      if (tooltip) el.setAttribute('title',english ? tooltip : zh.title);
+      if (tooltip) {
+        const tip = english ? tooltip : zh.title;
+        if (tip != null) el.setAttribute('title', tip);
+        else el.removeAttribute('title');
+      }
     }
   }
   function setLanguage(requested) {
@@ -133,17 +146,38 @@
     flip.setAttribute('aria-pressed', String(back));
     $('.side-a').setAttribute('aria-hidden', String(back));
     $('.side-b').setAttribute('aria-hidden', String(!back));
+    const backEn = flip.dataset.backEn || 'See the first favorite';
+    const backZh = flip.dataset.backZh || '看看第一个偏爱';
     $('.flip-toggle span').textContent = root.dataset.language==='en'
-      ? (back ? 'Back to the first question' : 'See the first favorite')
-      : (back ? '回到第一句提问' : '看看第一个偏爱');
+      ? (back ? 'Back to the first question' : backEn)
+      : (back ? '回到第一句提问' : backZh);
   }
   pickTheme(['red', 'green'].includes(params.get('theme')) ? params.get('theme') : 'blue');
   showSide(params.get('side') === 'B');
   let resizeFrame;
   addEventListener('resize', () => {
+    // Ignore mobile browser chrome height-only resizes in Panorama mode to prevent multi-screen jumps.
+    if (!story && !target && root.clientWidth === lastWidth && (window.innerWidth > window.innerHeight) === lastLandscape) {
+      return;
+    }
+    const anchor = !story && !target ? slides[index] : null;
     cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(sizeArt);
+    resizeFrame = requestAnimationFrame(() => {
+      sizeArt();
+      if (anchor) anchor.scrollIntoView({behavior: 'auto', block: 'start'});
+    });
   });
+  let dprMedia;
+  function watchDpr() {
+    if (dprMedia) dprMedia.removeEventListener('change', onDprChange);
+    dprMedia = matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    dprMedia.addEventListener('change', onDprChange, {once: true});
+  }
+  function onDprChange() {
+    flight?.resize();
+    watchDpr();
+  }
+  watchDpr();
   document.fonts.ready.then(() => {
     for (const s of slides) fitted.delete(s);
     sizeArt();
@@ -616,9 +650,11 @@
       const node = $('#cinema-3d');
       try { cinemaPayloads = node ? JSON.parse(node.textContent || '{}') : {}; }
       catch { cinemaPayloads = {}; }
+      node?.remove();
     }
     const b64 = cinemaPayloads[key];
     if (!b64) return '';
+    delete cinemaPayloads[key];
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -693,6 +729,10 @@
       return;
     }
     preflight = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (e.isIntersecting) nearby.add(e.target);
+        else nearby.delete(e.target);
+      }
       if (!story && !theater.open) fitText(entries.filter(e => e.isIntersecting).map(e => e.target));
     }, {rootMargin:'220px 0px'});
     observer = new IntersectionObserver(entries => {
@@ -1040,13 +1080,14 @@
     if (n < 0 || n >= slides.length) return;
     if (story) return turn(n);
     preferred = index = n;
-    slides[n].scrollIntoView({behavior: smooth && !reduced.matches ? 'smooth' : 'instant', block: 'start'});
+    slides[n].scrollIntoView({behavior: smooth && !reduced.matches ? 'smooth' : 'auto', block: 'start'});
     highlightMonth();
   }
   function mode(isStory, n = index) {
     observer?.disconnect();
     preflight?.disconnect();
     active.clear();
+    nearby.clear();
     resetMotion();
     wheelGesture = null;
     story = isStory;
@@ -1177,6 +1218,7 @@
       }
     }
   }
+  let suppressClick = false;
   function moveDrag(e) {
     if (!drag || drag.pointer !== e.pointerId) return;
     const x = e.clientX-drag.x, y = e.clientY-drag.y;
@@ -1185,6 +1227,13 @@
       resetDragAnimations();
       drag.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
       drag.size = drag.axis === 'x' ? main.clientWidth : main.clientHeight;
+      if (drag.fromInteractive) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 300);
+      }
+      if (!main.hasPointerCapture(drag.pointer)) {
+        try { main.setPointerCapture(drag.pointer); } catch {}
+      }
       main.classList.add('dragging');
     }
     const distance = drag.axis === 'x' ? x : y;
@@ -1207,14 +1256,22 @@
     document.querySelectorAll('.leaving').forEach(el=>el.classList.remove('leaving'));
     if (stage.classList.contains('print-edge')) syncStage();
   }
+  main.addEventListener('click', e => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   main.addEventListener('pointerdown',e=>{
     if (!story || theater.open || e.button !== 0) return;
     if (!e.isPrimary) { finishDrag(null,true); return; }
-    if (e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]')) return;
+    const interactive = e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]');
+    const touchPassThrough = interactive && e.pointerType === 'touch' && interactive.matches('.flip-card, .string');
+    if (interactive && !touchPassThrough) return;
     clearDrag();
     drag = {pointer:e.pointerId,x:e.clientX,y:e.clientY,lastTime:e.timeStamp,
-      slide:slides[index],distance:0,velocity:0,axis:'',offset:0,peek:null};
-    main.setPointerCapture(e.pointerId);
+      slide:slides[index],distance:0,velocity:0,axis:'',offset:0,peek:null,fromInteractive:!!touchPassThrough};
+    if (!touchPassThrough) main.setPointerCapture(e.pointerId);
   });
   main.addEventListener('pointermove',moveDrag);
   main.addEventListener('pointerup',e=>finishDrag(e));
@@ -1363,6 +1420,7 @@
     sizeArt();
     if (story) setPager();
   };
+  let lastRepeatAt = 0;
   addEventListener('keydown', event => {
     if (event.key === 'Escape' && !theater.open) {
       const issue = (story ? slides[index] : event.target.closest('.slide'));
@@ -1373,7 +1431,15 @@
     if (event.code === 'Space' && event.target.closest('button:focus-visible')) return;
     const delta = ['ArrowRight','ArrowDown',' '].includes(event.key) ? 1
       : ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 0;
-    if (delta) { event.preventDefault(); step(delta,['ArrowDown','ArrowUp'].includes(event.key)?'y':'x'); }
+    if (delta) {
+      event.preventDefault();
+      if (event.repeat) {
+        const now = performance.now();
+        if (now - lastRepeatAt < 260) return;
+        lastRepeatAt = now;
+      }
+      step(delta,['ArrowDown','ArrowUp'].includes(event.key)?'y':'x');
+    }
   });
   for (const event of ['pointerdown','touchstart','keydown']) {
     addEventListener(event, () => { preferred = -1; }, {passive:true});

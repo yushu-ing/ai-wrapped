@@ -10,6 +10,7 @@ import io
 import json
 import pathlib
 import re
+import sqlite3
 import struct
 import sys
 import tempfile
@@ -1146,6 +1147,394 @@ class TestV6Story(unittest.TestCase):
                                           "--cards", "month-07"]), 0)
             self.assertEqual(renderer.call_args.args[3].name, "01-month-07-full-en.png")
             self.assertEqual(renderer.call_args.kwargs["edition"], "full")
+
+
+class TestV65PurificationAndAuditFixes(unittest.TestCase):
+    def test_classify_before_unwrap_and_human_roleplay_preservation(self):
+        # Machine envelopes, skill injections and T3 wrappers must be rejected BEFORE <user_request> unwrapping.
+        for bad in (
+            "<skill>name: foo\nbody</skill>",
+            "<skill-loaded>some skill</skill-loaded>",
+            "<codex_internal_context>secret</codex_internal_context>",
+            "<task-notification>done</task-notification>",
+            '[T3 Code: the agent in T3 thread "t1" sent this message, not the user.]\n<user_request>sync now</user_request>',
+            "Note: the T3 server restarted while this thread was running.",
+            "Note: Stop on this thread immediately.",
+            "Update on pull request #42: checks passed.",
+            "The following is a <SYSTEM_MESSAGE>internal ping</SYSTEM_MESSAGE>",
+            "# AGENTS.md instructions\n<INSTRUCTIONS>follow rules</INSTRUCTIONS>",
+            '<system-reminder data-role="user-context"><user_info>OS Version: darwin</user_info></system-reminder>',
+            "<identity_context>The following identity files are included</identity_context>",
+            "<conversation_history_summary>Summary: 1. Primary Request...</conversation_history_summary>",
+            '# Applications mentioned by the user:\n<appshot app="Notion">huge tree</appshot>',
+        ):
+            self.assertEqual(cc.clean_user_text(bad), "", bad)
+        # Real human role-play prompt must NOT be mistakenly dropped.
+        human_roleplay = "You are Claude, please review my architecture diagram."
+        self.assertEqual(cc.clean_user_text(human_roleplay), human_roleplay)
+
+    def test_codex_subagent_collision_and_provenance_filtering(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            # Parent human session and longer subagent sharing the same logical session_id
+            parent_fp = root / ".codex" / "sessions" / "2026" / "10" / "01" / "rollout-parent.jsonl"
+            child_fp = root / ".codex" / "sessions" / "2026" / "10" / "01" / "rollout-child.jsonl"
+            parent_fp.parent.mkdir(parents=True)
+            parent_lines = [
+                {"type": "session_meta", "payload": {"id": "native-parent-1", "session_id": "shared-logical", "cwd": "/tmp/app"}},
+                {
+                    "type": "response_item",
+                    "timestamp": "2026-10-01T10:00:00Z",
+                    "payload": {
+                        "type": "message",
+                        "id": "msg-u1",
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": "Huge injected skill text " * 40},
+                            {"type": "input_text", "text": "# AGENTS.md instructions"},
+                            {"type": "input_text", "text": "帮我检查一下登录接口"},
+                        ],
+                        "internal_chat_message_metadata_passthrough": {
+                            "content_item_kinds": [
+                                "skills.selected_skill_instructions",
+                                "agents_md.instructions",
+                                "user.text",
+                            ],
+                            "content_item_metadata": [
+                                {"provenance": {"type": "skills"}},
+                                {"provenance": {"type": "agents_md"}},
+                                {"provenance": {"type": "user"}},
+                            ],
+                        },
+                    },
+                },
+                {
+                    "type": "response_item",
+                    "timestamp": "2026-10-01T10:00:10Z",
+                    "payload": {"type": "message", "id": "msg-a1", "role": "assistant", "content": [{"type": "output_text", "text": "接口已检查，一切正常。"}]},
+                },
+            ]
+            child_lines = [
+                {"type": "session_meta", "payload": {"id": "native-child-1", "session_id": "shared-logical", "source": {"subagent": "review"}, "cwd": "/tmp/app"}},
+            ] + [
+                {
+                    "type": "response_item",
+                    "timestamp": f"2026-10-01T10:01:0{i}Z",
+                    "payload": {"type": "message", "id": f"cmsg-{i}", "role": "user" if i % 2 == 0 else "assistant", "content": [{"type": "input_text" if i % 2 == 0 else "output_text", "text": f"subagent step {i}"}]},
+                }
+                for i in range(6)
+            ]
+            parent_fp.write_text("\n".join(json.dumps(x) for x in parent_lines), encoding="utf-8")
+            child_fp.write_text("\n".join(json.dumps(x) for x in child_lines), encoding="utf-8")
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                sessions, _ = cc.collect_codex(2026)
+            by_id = {s.session_id: s for s in sessions}
+            self.assertIn("native-parent-1", by_id)
+            self.assertIn("native-child-1", by_id)
+            self.assertFalse(by_id["native-parent-1"].is_subagent)
+            self.assertTrue(by_id["native-child-1"].is_subagent)
+            user_msgs = [m for m in by_id["native-parent-1"].messages if m.role == "user"]
+            self.assertEqual(len(user_msgs), 1)
+            self.assertEqual(user_msgs[0].text, "帮我检查一下登录接口")
+            self.assertGreater(by_id["native-parent-1"].excluded_input_chars, 500)
+            metrics = cc.aggregate_year(sessions, "2026", dt.timezone.utc, [], user_name="Tester")
+            self.assertEqual(metrics["totals"]["user_messages"], 1)
+            self.assertEqual(metrics["totals"]["delegated_sessions"], 1)
+            self.assertEqual(metrics["totals"]["total_chars"], metrics["totals"]["user_chars"] + metrics["totals"]["assistant_chars"])
+
+    def test_kimi_origin_kind_and_assistant_reply_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            kimi_root = root / ".kimi-code"
+            sdir = kimi_root / "sessions" / "k-sess-1" / "agents" / "main"
+            sdir.mkdir(parents=True)
+            wire = [
+                {"type": "context.append_message", "time": "2026-08-10T10:00:00Z", "message": {"role": "user", "origin": {"kind": "user"}, "content": "帮我重构缓存层"}},
+                {"type": "context.append_message", "time": "2026-08-10T10:00:01Z", "message": {"role": "user", "origin": {"kind": "skill_activation"}, "content": "HUGE SKILL " * 50}},
+                {"type": "context.append_message", "time": "2026-08-10T10:00:02Z", "message": {"role": "user", "origin": {"kind": "task"}, "content": "TASK PROMPT " * 30}},
+                {"type": "agent.message.appended", "time": "2026-08-10T10:00:05Z", "message": {"meta": {"messageId": "m-1", "model": "kimi-k2.6"}, "message": {"role": "assistant", "content": [{"type": "text", "text": "好的，先看缓存失效策略。"}]}}},
+                {"type": "agent.message.appended", "time": "2026-08-10T10:00:05Z", "message": {"meta": {"messageId": "m-1", "model": "kimi-k2.6"}, "message": {"role": "assistant", "content": [{"type": "text", "text": "好的，先看缓存失效策略。"}]}}},
+            ]
+            (sdir / "wire.jsonl").write_text("\n".join(json.dumps(x) for x in wire), encoding="utf-8")
+            (kimi_root / "session_index.jsonl").write_text(
+                json.dumps({"sessionId": "k-sess-1", "sessionDir": str(kimi_root / "sessions" / "k-sess-1"), "workDir": "/tmp/cache-app"}) + "\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                sessions, _ = cc.collect_kimi_code(2026)
+            self.assertEqual(len(sessions), 1)
+            users = [m for m in sessions[0].messages if m.role == "user"]
+            assts = [m for m in sessions[0].messages if m.role == "assistant"]
+            self.assertEqual([m.text for m in users], ["帮我重构缓存层"])
+            self.assertEqual([m.text for m in assts], ["好的，先看缓存失效策略。"])
+            self.assertGreater(sessions[0].excluded_input_chars, 400)
+
+    def test_antigravity_native_subagent_and_full_transcript_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            brain = root / ".gemini" / "antigravity" / "brain"
+            parent_logs = brain / "11111111-1111-1111-1111-111111111111" / ".system_generated" / "logs"
+            child_logs = brain / "22222222-2222-2222-2222-222222222222" / ".system_generated" / "logs"
+            parent_logs.mkdir(parents=True)
+            child_logs.mkdir(parents=True)
+            full_reply = "这是完整未截断的助手回复。" * 120
+            compact_parent = [
+                {"step_index": 0, "type": "USER_INPUT", "source": "USER_EXPLICIT", "timestamp": "2026-11-01T12:00:00Z", "content": "请总结架构"},
+                {"step_index": 1, "type": "PLANNER_RESPONSE", "timestamp": "2026-11-01T12:00:10Z", "model": "gemini-4-neon", "content": full_reply[:80], "truncated_fields": ["content"]},
+                {"step_index": 2, "type": "PLANNER_RESPONSE", "timestamp": "2026-11-01T12:00:15Z", "status": "CANCELED", "content": "已取消的废话"},
+            ]
+            full_parent = [
+                {"step_index": 0, "type": "USER_INPUT", "source": "USER_EXPLICIT", "timestamp": "2026-11-01T12:00:00Z", "content": "请总结架构"},
+                {"step_index": 1, "type": "PLANNER_RESPONSE", "timestamp": "2026-11-01T12:00:10Z", "model": "gemini-4-neon", "content": full_reply},
+            ]
+            child_lines = [
+                {"step_index": 0, "type": "SYSTEM_MESSAGE", "source": "SYSTEM", "timestamp": "2026-11-01T12:00:05Z", "content": "<SYSTEM_MESSAGE>[Message] timestamp=2026-11-01T12:00:05Z sender=11111111-1111-1111-1111-111111111111 do research</SYSTEM_MESSAGE>"},
+                {"step_index": 1, "type": "PLANNER_RESPONSE", "timestamp": "2026-11-01T12:00:09Z", "content": "Subagent findings"},
+            ]
+            (parent_logs / "transcript.jsonl").write_text("\n".join(json.dumps(x) for x in compact_parent), encoding="utf-8")
+            (parent_logs / "transcript_full.jsonl").write_text("\n".join(json.dumps(x) for x in full_parent), encoding="utf-8")
+            (child_logs / "transcript.jsonl").write_text("\n".join(json.dumps(x) for x in child_lines), encoding="utf-8")
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                sessions, _ = cc.collect_antigravity(2026)
+            by_id = {s.session_id: s for s in sessions}
+            self.assertFalse(by_id["11111111-1111-1111-1111-111111111111"].is_subagent)
+            self.assertTrue(by_id["22222222-2222-2222-2222-222222222222"].is_subagent)
+            assts = [m for m in by_id["11111111-1111-1111-1111-111111111111"].messages if m.role == "assistant"]
+            self.assertEqual(len(assts), 1)
+            self.assertEqual(assts[0].chars, len(full_reply))
+
+    def test_t3_native_thread_id_and_message_level_created_by(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            db = root / ".t3" / "userdata" / "statev2.sqlite"
+            db.parent.mkdir(parents=True)
+            conn = sqlite3.connect(str(db))
+            conn.execute("CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT, thread_id TEXT, driver TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_messages (message_id TEXT, thread_id TEXT, role TEXT, text TEXT, created_at TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE scheduled_tasks (id TEXT, thread_id TEXT, pending_outcome_thread_id TEXT)")
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_provider_threads VALUES ('t3-internal-pt-1','t3-th-1','codex',?)",
+                (json.dumps({"nativeThreadRef": {"nativeId": "native-uuid-1"}}),),
+            )
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_threads VALUES ('t3-th-1','重构年报采集器',?)",
+                (json.dumps({"createdBy": "user"}),),
+            )
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_messages VALUES ('tm1','t3-th-1','user','帮我排查 Codex 子代理覆盖 Bug','2026-10-05T10:00:00Z',?)",
+                (json.dumps({"createdBy": "user"}),),
+            )
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_messages VALUES ('tm2','t3-th-1','user','Delegated review prompt authored by agent','2026-10-05T10:02:00Z',?)",
+                (json.dumps({"createdBy": "agent"}),),
+            )
+            conn.commit()
+            conn.close()
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                ctx = cc.collect_t3_context()
+            self.assertEqual(ctx["titles"].get("native-uuid-1"), "重构年报采集器")
+            self.assertEqual(len(ctx["agent_msg_fps"].get("native-uuid-1", set())), 1)
+            self.assertEqual(len(ctx["human_msg_fps"].get("native-uuid-1", set())), 1)
+
+    def test_workbuddy_minimax_qclaw_and_meta_muse_parsers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            # 1. WorkBuddy AI JSONL
+            wb_fp = root / ".workbuddy-ai" / "projects" / "demo-proj" / "wb-1.jsonl"
+            wb_fp.parent.mkdir(parents=True)
+            wb_lines = [
+                {"type": "ai-title", "sessionId": "wb-1", "aiTitle": "WorkBuddy 测试会话", "cwd": "/tmp/demo"},
+                {"type": "message", "id": "m1", "sessionId": "wb-1", "timestamp": 1785500000000, "role": "user", "content": [{"type": "input_text", "text": "用 WorkBuddy 帮我写脚本"}]},
+                {"type": "message", "id": "m2", "sessionId": "wb-1", "timestamp": 1785500010000, "role": "assistant", "providerData": {"model": "deepseek-v4.1-flash"}, "content": [{"type": "output_text", "text": "好的，脚本已写好。"}]},
+            ]
+            wb_fp.write_text("\n".join(json.dumps(x) for x in wb_lines), encoding="utf-8")
+
+            # 2. MiniMax Code SQLite (local_runtime_message_rows)
+            mm_db = root / ".minimax" / "v2" / "sqlite" / "runtime-state.sqlite"
+            mm_db.parent.mkdir(parents=True)
+            conn = sqlite3.connect(str(mm_db))
+            conn.execute("CREATE TABLE local_runtime_sessions (session_id TEXT, title TEXT, workspace_dir TEXT, project_workspace_dir TEXT, created_at_ms INTEGER, updated_at_ms INTEGER, archived INTEGER, parent_session_id TEXT, origin_cron_id TEXT, extra_data_json TEXT)")
+            conn.execute("CREATE TABLE local_runtime_message_rows (id INTEGER, session_id TEXT, msg_id TEXT, role TEXT, turn_id TEXT, created_at_ms INTEGER, data_json TEXT)")
+            conn.execute("CREATE TABLE local_runtime_token_usage (session_id TEXT, turn_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER)")
+            conn.execute("INSERT INTO local_runtime_sessions VALUES ('mm-1','MiniMax 会话','/tmp/mm','/tmp/mm',1785600000000,1785600020000,0,NULL,NULL,?)", (json.dumps({"effectiveModel": "minimax/MiniMax-M4"}),))
+            conn.execute("INSERT INTO local_runtime_message_rows VALUES (1,'mm-1','u1','user','t1',1785600001000,?)", (json.dumps({"msg_type": 1, "msg_content": "优化这段推理代码"}),))
+            conn.execute("INSERT INTO local_runtime_message_rows VALUES (2,'mm-1','a1','assistant','t1',1785600005000,?)", (json.dumps({"msg_type": 1, "msg_content": "可以减少内存拷贝。"}),))
+            conn.execute("INSERT INTO local_runtime_message_rows VALUES (3,'mm-1','c1','assistant','t1',1785600006000,?)", (json.dumps({"kind": "compaction", "msg_content": "skip"}),))
+            conn.execute("INSERT INTO local_runtime_message_rows VALUES (4,'mm-1','s1',NULL,'t1',1785600007000,?)", (json.dumps({"msg_type": 3, "msg_content": "system continue"}),))
+            conn.execute("INSERT INTO local_runtime_token_usage VALUES ('mm-1','t1','MiniMax-M4',100,50,10)")
+            conn.commit()
+            conn.close()
+
+            # 3. QClaw Pi-style JSONL (tests operator precedence fix + modelId + modelroute filter)
+            qc_fp = root / ".qclaw" / "agents" / "main" / "sessions" / "s1.jsonl"
+            qc_fp.parent.mkdir(parents=True)
+            qc_lines = [
+                {"type": "session", "id": "qc-real-1", "cwd": "/tmp/qc", "timestamp": "2026-08-05T12:00:00Z"},
+                {"type": "model_change", "modelId": "qwen3-coder", "timestamp": "2026-08-05T12:00:01Z"},
+                {"type": "message", "timestamp": "2026-08-05T12:00:02Z", "message": {"role": "user", "content": "QClaw 测试提问"}},
+                {"type": "message", "timestamp": "2026-08-05T12:00:05Z", "message": {"role": "assistant", "model": "modelroute", "content": "已收到测试。"}},
+            ]
+            qc_fp.write_text("\n".join(json.dumps(x) for x in qc_lines), encoding="utf-8")
+
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                wb_s, _ = cc.collect_workbuddy(2026)
+                mm_s, _ = cc.collect_minimax_code(2026)
+                qc_s, _ = cc.collect_pi_style_jsonl("qclaw", "QClaw", [root / ".qclaw" / "agents"], 2026)
+            self.assertEqual(len(wb_s), 1)
+            self.assertEqual(wb_s[0].title, "WorkBuddy 测试会话")
+            self.assertEqual(len(wb_s[0].messages), 2)
+            self.assertEqual(len(mm_s), 1)
+            self.assertEqual(len(mm_s[0].messages), 2)
+            self.assertEqual(mm_s[0].messages[1].model, "MiniMax-M4")
+            self.assertEqual(len(qc_s), 1)
+            self.assertEqual(qc_s[0].session_id, "qc-real-1")
+            self.assertEqual(qc_s[0].messages[0].model, "qwen3-coder")
+            self.assertNotEqual(qc_s[0].messages[1].model, "modelroute")
+
+            # 4. Meta Muse ZIP export (manifest.json + Mojibake UTF-8 JSON)
+            muse_zip = root / "meta-muse-export.zip"
+            mojibake = "你好 Muse".encode("utf-8").decode("latin1")
+            with zipfile.ZipFile(muse_zip, "w") as zf:
+                zf.writestr("manifest.json", json.dumps({"product": "Meta Muse", "contents": {"conversations": [{"file_path": "conversations/c1.json", "format": "json"}]}}))
+                zf.writestr("conversations/c1.json", json.dumps({
+                    "thread_id": "muse-1",
+                    "title": "Muse Chat",
+                    "messages": [
+                        {"sender_name": "XiaoYu", "timestamp_ms": 1785700000000, "content": mojibake},
+                        {"sender_name": "Muse AI", "timestamp_ms": 1785700005000, "content": "Hello from Muse!"},
+                    ],
+                }))
+            muse_s = cc.collect_imported_path(muse_zip)
+            self.assertEqual(len(muse_s), 1)
+            self.assertEqual(muse_s[0].source_label, "Meta Muse")
+            self.assertEqual(muse_s[0].messages[0].text, "你好 Muse")
+
+    def test_deepseek_fragments_chatgpt_sharded_and_chinese_gemini_takeout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            # DeepSeek fragments architecture
+            ds = [{
+                "id": "ds-1",
+                "title": "DeepSeek V4",
+                "mapping": {
+                    "n1": {"message": {"inserted_at": "2026-08-15T10:00:00Z", "model": "deepseek-v4-pro", "fragments": [{"type": "REQUEST", "content": "解释一下注意力机制"}, {"type": "THINK", "content": "internal thought"}, {"type": "RESPONSE", "content": "注意力机制通过权重聚合上下文。"}]}}
+                },
+            }]
+            ds_fp = root / "deepseek-conversations.json"
+            ds_fp.write_text(json.dumps(ds), encoding="utf-8")
+            ds_s = cc.collect_imported_path(ds_fp)
+            self.assertEqual(len(ds_s), 1)
+            self.assertEqual([m.role for m in ds_s[0].messages], ["user", "assistant"])
+            self.assertEqual(ds_s[0].messages[0].text, "解释一下注意力机制")
+
+            # ChatGPT sharded ZIP with hidden & user_editable_context filtering
+            cg_zip = root / "chatgpt-export.zip"
+            cg_data = [{
+                "id": "cg-1",
+                "title": "ChatGPT Main Branch",
+                "current_node": "n3",
+                "mapping": {
+                    "n0": {"id": "n0", "parent": None, "message": {"author": {"role": "user"}, "create_time": 1786000000, "content": {"content_type": "user_editable_context", "parts": ["Custom instructions"]}}},
+                    "n1": {"id": "n1", "parent": "n0", "message": {"author": {"role": "user"}, "create_time": 1786000001, "metadata": {"is_visually_hidden_from_conversation": True}, "content": {"content_type": "text", "parts": ["Hidden msg"]}}},
+                    "n2": {"id": "n2", "parent": "n1", "message": {"author": {"role": "user"}, "create_time": 1786000005, "content": {"content_type": "text", "parts": ["真正的提问"]}}},
+                    "n3": {"id": "n3", "parent": "n2", "message": {"author": {"role": "assistant"}, "create_time": 1786000010, "metadata": {"model_slug": "gpt-6.3-astra"}, "content": {"content_type": "text", "parts": ["真正的回答"]}}},
+                    "n_abandoned": {"id": "n_abandoned", "parent": "n2", "message": {"author": {"role": "assistant"}, "create_time": 1786000008, "content": {"content_type": "text", "parts": ["废弃重试分支"]}}},
+                },
+            }]
+            with zipfile.ZipFile(cg_zip, "w") as zf:
+                zf.writestr("conversations-000.json", json.dumps(cg_data))
+            cg_s = cc.collect_imported_path(cg_zip)
+            self.assertEqual(len(cg_s), 1)
+            self.assertEqual([m.text for m in cg_s[0].messages], ["真正的提问", "真正的回答"])
+
+            # Chinese Gemini Takeout
+            tk_zip = root / "takeout-gemini.zip"
+            tk_data = [
+                {"header": "Gemini 应用", "title": "提示了 帮我写一段 Python 装饰器", "time": "2026-09-02T10:00:00Z"},
+                {"header": "Gemini 应用", "title": "已删除 1 条活动记录", "time": "2026-09-02T10:01:00Z"},
+                {"header": "Gemini 应用", "title": "Opened Gemini", "time": "2026-09-02T10:02:00Z"},
+            ]
+            with zipfile.ZipFile(tk_zip, "w") as zf:
+                zf.writestr("Takeout/我的活动记录/Gemini 应用/我的活动记录.json", json.dumps(tk_data, ensure_ascii=False))
+            tk_s = cc.collect_imported_path(tk_zip)
+            self.assertEqual(len(tk_s), 1)
+            self.assertEqual([m.text for m in tk_s[0].messages], ["帮我写一段 Python 装饰器"])
+
+    def test_claude_ban_radar_precision_and_appeal_clauses(self):
+        def make_sess(sid: str, src: str, text: str) -> cc.SessionRec:
+            return cc.SessionRec(
+                source_id=src, source_label="Claude Code" if src == "claude-code" else "Codex",
+                session_id=sid, title="t", project="p",
+                messages=[cc.MessageRec(ts=1786000000.0, role="user", text=text, chars=len(text))],
+            )
+        # False positives must stay 0
+        for fp_text, src in (
+            ("我的 Claude 账号被封了吗？", "codex"),
+            ("我的 Claude 挂了", "codex"),
+            ("我的微信账号被封禁了", "claude-code"),
+            ("我的 GitHub 账号已被禁用", "claude-code"),
+            ("我在写「我的 Claude 账号被封了」这句话", "codex"),
+        ):
+            res = cc.detect_claude_bans([make_sess("fp", src, fp_text)], 2026, dt.timezone.utc)
+            self.assertEqual(res["detected_incidents"], 0, fp_text)
+        # Real bans followed by an appeal question MUST be detected
+        for tp_text in (
+            "我的 Claude 账号被封了，帮我写一封申诉信",
+            "My Claude account was suspended, could you help me appeal?",
+        ):
+            res = cc.detect_claude_bans([make_sess("tp", "codex", tp_text)], 2026, dt.timezone.utc)
+            self.assertEqual(res["detected_incidents"], 1, tp_text)
+
+    def test_renderer_v65_starship_gating_extreme_duel_and_markdown_safety(self):
+        # 1. Starship slide is gated to 2026 only
+        non_2026 = TestV3Data.series([TestV3Data.msg("2025-07-04T12:00")], "2025")
+        doc_2025 = rw.render_html(non_2026, rw.build_default_editorial(non_2026))
+        self.assertNotIn('id="starship"', doc_2025)
+        self.assertNotIn('id="starship-log"', doc_2025)
+        self.assertNotIn('id="ada-stinger"', doc_2025)
+
+        # 2. Extreme word-duel ratios & consistent char totals
+        data = TestV3Data.series([
+            TestV3Data.msg("2026-07-01T12:00", "user", "a" * 100),
+            TestV3Data.msg("2026-07-01T12:01", "assistant", "b" * 100_000),
+        ])
+        data["totals"]["delegated_sessions"] = 42
+        data["totals"]["excluded_input_chars"] = 900_000
+        duel_hi = rw.word_duel_card(data)
+        self.assertIn('data-final="1,000"', duel_hi)
+        self.assertIn('data-final="&lt;0.1%"', duel_hi)
+        self.assertIn('data-final="&gt;99.9%"', duel_hi)
+        self.assertIn("duel-you nonzero", duel_hi)
+        self.assertIn("duel-footnote", duel_hi)
+        # Reversed ratio (< 1.0) never prints "0.0"
+        data_rev = TestV3Data.series([
+            TestV3Data.msg("2026-07-01T12:00", "user", "a" * 5000),
+            TestV3Data.msg("2026-07-01T12:01", "assistant", "b" * 100),
+        ])
+        duel_rev = rw.word_duel_card(data_rev)
+        self.assertNotIn('data-final="0.0"', duel_rev)
+        self.assertIn("AI 回 <em>1</em> 字，你写了", duel_rev)
+        # Model version numbers stay intact in counted_text
+        self.assertNotIn("counter", rw.counted_text("Gemini 3.1 Pro"))
+        self.assertNotIn("counter", rw.counted_text("iPhone 18 Pro"))
+        self.assertNotIn("counter", rw.counted_text("Opus 4.8"))
+
+        # 3. Markdown escaping, ALL-TIME footer, empty state & defensive merge_editorial
+        all_time = TestV3Data.series([], "all")
+        all_time["user_name"] = "x<img src=x>|`"
+        ed = rw.merge_editorial(rw.build_default_editorial(all_time), {"months": [], "top_topics": "single-topic"})
+        md = rw.render_markdown(all_time, ed)
+        self.assertIn("## 致历年的自己", md)
+        self.assertNotIn("<img src=x>", md)
+        self.assertNotIn("（ → ）", md)
+        self.assertEqual(ed["top_topics"], ["single-topic"])
+
+        # 4. CardIndex skips <template> when attributing data-photo
+        idx = ec.CardIndex()
+        idx.feed('<section class="slide" id="news-07"></section><section class="slide" id="finale"></section><template id="edition-news-07"><div data-photo="01"></div></template>')
+        self.assertNotIn("finale", idx.illustrated)
+        self.assertIn("news-07", idx.illustrated)
 
 
 if __name__ == "__main__":

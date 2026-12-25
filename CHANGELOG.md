@@ -2,6 +2,40 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.5.0] - 2026-12-24
+
+### 更新内容
+- **三模型并行深度审计与全链路人机归因净化（GPT-6.3 Astra + Claude Opus 5.5 + Gemini 4 Neon）**：
+  - 彻底剥离技能注入、系统上下文、代理互发提示与后台自动任务对「字海回响」和个人行为指标的污染：实测本机 2026 年数据净化后，人类真实输入字数从 `1,558,464` 字校准为 `594,242` 字（剔除 `1,234.8 万` 字技能/代理注入），同时补回被截断的 Antigravity 全文与 Kimi 回复使 AI 回复升至 `6,618,322` 字（人机回响比 `1 : 11.1`），并独立统计 `590` 场委派子代理与 `582` 次定时自动任务。
+  - **新增 4 大客户端 / 导出源完整支持**：本机自动扫描新增 **WorkBuddy / CodeBuddy**（联合读取 `workbuddy.db` 标题与过滤后台自动化）、**MiniMax Code**（只读查询新版 `local_runtime_message_rows` + `local_runtime_token_usage`）、独立 **QClaw**（`~/.qclaw/agents`），网页导入新增 **Meta Muse / Meta AI** 官方 `.zip`（支持 `manifest.json` 索引、`.txt` 回退与 Latin-1/UTF-8 乱码修复）。
+  - **显示字体子集全量重建**：基于本机 `SmileySans-Oblique.ttf` v2.0.1 重建 `wrapped-display.woff2`（403 KB，3,411 字形），补齐此前缺失的 5 个仓库展示字（`忒`、`撼`、`氚`、`蹬`、`↖`）、方向箭头区及扩展科技热词字形，零缺字。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`（`6.5.0`）：
+  - `clean_user_text()` 改为**先判源后解包**，新增属性容错 XML 剥离，彻底过滤 `<skill>`、`<skill-loaded>`、`<codex_internal_context>`、`<task-notification>`、`<system-reminder data-role="...">`、`<identity_context>`、`<conversation_history_summary>`、`<appshot>`、T3 代理消息前缀与重启/PR 通知，同时不再误杀真人角色扮演提问。
+  - `collect_codex` 改为按原生 `meta.id` 建键（修复 102 组父子共享 `session_id` 导致子代理覆盖真人主会话 Bug），利用 `internal_chat_message_metadata_passthrough` 块级 `provenance` 精准过滤注入块，并对缺失 `zstd` 给出 `skipped_zst_files` 显式告警（同时支持 Py3.14 `compression.zstd`、Windows `zstd.exe` 与 `CREATE_NO_WINDOW`）。
+  - `collect_antigravity` 确定性识别 126 个原生子代理（`step_index=0` `SYSTEM_MESSAGE` `sender=<parent_uuid>`）、从 `transcript_full.jsonl` 回读被截断的 `PLANNER_RESPONSE` 全文并跳过 `CANCELED` 回复。
+  - `collect_kimi_code` 启用原生 `origin.kind` 剔除 92% 非真人输入，从 `agent.message.appended` 按 `messageId` 去重还原助手回复，并补扫未入索引会话与 `~/.kimi/sessions`。
+  - `collect_t3_context()` 通过 `payload_json.nativeThreadRef.nativeId` 修复标题关联，读取 `orchestration_v2_projection_messages` 消息级 `createdBy` 区分混合线程内真人追问与代理代发，分离 `scheduled_tasks`。
+  - 修复 `collect_claude_code` 子代理文件覆盖与 `isSidechain` 误伤主会话、`collect_pi_style_jsonl` 运算符优先级与 `modelId`/`modelroute`、`collect_opencode` 跨平台路径与 `parent_id`、DeepSeek `fragments` 架构、ChatGPT 分片/隐藏节点与 `current_node` 主分支、中文 Gemini Takeout `我的活动记录.json`、`file_matches_year_hint` 跨年 UTC±1 天边界、`open_sqlite_ro` URI 编码、Windows UTF-8 控制台输出，以及 `detect_claude_bans` 疑问句/引号/其他平台/申诉分句误报漏报。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`assets/chronicle-2026.json`：
+  - 将 2026 第 16 飞 `#starship` 实拍限定仅在 2026 报告展示；全页统一 `char_split()` 字符总计口径与旧数据 `assistant_messages` 回退；优化 `word-duel` 极端比例（≥100× 千分位、<1× 反转文案、`<0.1%` 占比、非零条 `min-width: 6px`、去回弹过冲与净化脚注）；修复 `ALL-TIME` 与空报告 Markdown 标题及安全转义、`MODEL_LABEL` 优先防版本号被滚轮拆散、`merge_editorial` 类型防御。
+  - 修复移动端全景模式地址栏收起导致的高度跳变、故事模式触屏在 `.flip-card`/`.string` 上滑动死区、`.word-duel.compact h2` 选择器、`mixed` 飞行徽章改为琥珀金区分上线蓝、Windows DirectWrite 下热力图月标与英文新闻标题微距重叠、Base64 视频解码后释放内存、长按方向键节流与 `dpr` 监听。
+  - 校准 `chronicle-2026.json` 静态归档日期表达（「今日」→「12 月 24 日」）、统一 F12/F13 助推器失利用词与 10/11 月英文准确性。
+- `skills/ai-wrapped/scripts/export_cards.py`、`tools/subset_display.py`、`install.sh`、`install.ps1`：
+  - 修复 Windows 中文用户名 `--user-data-dir`（8.3 短路径）、绝对路径解析、`WinError 32` 清理容错、UTF-8 控制台输出、`--virtual-time-budget=3000`、Linux `--no-sandbox` 自动重试与 `<template>` 配图归属隔离。
+  - `install.sh` / `install.ps1` 排除 `__pycache__`、增加同路径防自删、参数校验、PowerShell Junction 联接与新客户端目标。
+- `tests/test_ai_wrapped.py` 与全部文档（`plugin.json`、`README.md`、`SKILL.md`、`references/*`）：新增 9 项覆盖上述所有修复与新解析器的单元测试（合计 55 项），文档与版本号全面对齐至 `6.5.0`。
+
+### 原因与踩坑
+- 实测发现 WorkBuddy AI 在每轮用户输入中注入 `<system-reminder data-role="user-context">` 与 `<identity_context>`，原正则因未兼容标签属性导致 9 月单月多计 46 万余字；改为属性容错正则并补充 `<conversation_history_summary>` 与 Codex `<appshot>` 后彻底净化。
+- 在 Windows RTX 4090 上实跑 Playwright 与 `export_cards.py` 额外暴露三处仅在 Windows 出现的真实坑：Chrome 拒收中文用户名的 `--user-data-dir`、相对 `--out` 路径导致 `--screenshot` 写入失败、以及微软雅黑/DirectWrite 字体度量使热力图顶部标签越界 2.2px 与英文新闻 H2 触碰印章 1.2px；全部当场定位修复并通过双平台验证。
+
+### 验证方式
+- 本机单元测试：`python3 -m unittest -v tests/test_ai_wrapped.py` **55 / 55 全部通过**。
+- Windows RTX 4090 全量浏览器回归：`check_layout.cjs`（5 档分辨率 90/90 静态导出、9 种双语全景宽度、6 种双语故事视口全 0 缺陷）与 `check_motion.cjs`（140 处数字滚轮、7 段实拍/3D 影片流畅播放、WebGL2/WebGL1/无 GPU 回退、鲸鱼娘手掌对齐与零外链零报错）全部通过。
+- RTX 4090 实跑 `export_cards.py` 成功导出并拉回目检 12 张 1080 × 1440 高清分享卡（含净化后 `word-duel`、`month-04/05`、`news-09/11`、`starship`、`models`、`finale`）。
+
 ## [6.4.0] - 2026-12-24
 
 ### 更新内容

@@ -19,7 +19,8 @@ usage() {
 Usage: ./install.sh [options]
 
 Options:
-  --target <all|antigravity|claude|codex|agents|cursor>   Target AI client(s) (default: all)
+  --target <all|antigravity|claude|codex|agents|cursor|workbuddy|codebuddy|openclaw|qclaw>
+                                                          Target AI client(s) (default: all)
   --project <path>                                        Install into <path>/.agents/skills/ai-wrapped
   --symlink                                               Use symlinks instead of copying (auto-syncs with git pull)
   --uninstall                                             Remove installed ai-wrapped skill
@@ -29,8 +30,12 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --target) TARGET="$2"; shift 2 ;;
-    --project) PROJECT_DIR="$2"; shift 2 ;;
+    --target)
+      [[ $# -ge 2 ]] || { echo "Error: --target requires a value" >&2; exit 1; }
+      TARGET="$2"; shift 2 ;;
+    --project)
+      [[ $# -ge 2 ]] || { echo "Error: --project requires a path" >&2; exit 1; }
+      PROJECT_DIR="$2"; shift 2 ;;
     --symlink) USE_SYMLINK=true; shift ;;
     --uninstall) UNINSTALL=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -43,9 +48,24 @@ if [[ ! -f "${SKILL_SRC}/SKILL.md" ]]; then
   exit 1
 fi
 
+resolve_dir() {
+  (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"
+}
+
+SRC_REAL="$(resolve_dir "${SKILL_SRC}")"
+
 install_one() {
   local dest_parent="$1"
   local dest="${dest_parent}/${SKILL_NAME}"
+
+  if [[ -e "${dest}" && ! -L "${dest}" ]]; then
+    local dest_real
+    dest_real="$(resolve_dir "${dest}")"
+    if [[ "${dest_real}" == "${SRC_REAL}" ]]; then
+      echo "Skipped (destination is skill source): ${dest}"
+      return 0
+    fi
+  fi
 
   if [[ "${UNINSTALL}" == true ]]; then
     if [[ -L "${dest}" || -d "${dest}" ]]; then
@@ -64,6 +84,8 @@ install_one() {
     echo "Linked:  ${dest} -> ${SKILL_SRC}"
   else
     cp -R "${SKILL_SRC}" "${dest}"
+    find "${dest}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    find "${dest}" -type f -name "*.pyc" -delete 2>/dev/null || true
     chmod +x "${dest}/scripts/"*.py 2>/dev/null || true
     echo "Copied:  ${dest}"
   fi
@@ -84,15 +106,22 @@ case "${TARGET}" in
       "${HOME}/.codex/skills"
       "${HOME}/.agents/skills"
     )
-    if [[ -d "${HOME}/.cursor" ]]; then
-      TARGET_DIRS+=("${HOME}/.cursor/skills")
-    fi
+    [[ -d "${HOME}/.cursor" ]] && TARGET_DIRS+=("${HOME}/.cursor/skills")
+    [[ -d "${HOME}/.workbuddy-ai" ]] && TARGET_DIRS+=("${HOME}/.workbuddy-ai/skills")
+    [[ -d "${HOME}/.workbuddy" ]] && TARGET_DIRS+=("${HOME}/.workbuddy/skills")
+    [[ -d "${HOME}/.codebuddy" ]] && TARGET_DIRS+=("${HOME}/.codebuddy/skills")
+    [[ -d "${HOME}/.openclaw" ]] && TARGET_DIRS+=("${HOME}/.openclaw/skills")
+    [[ -d "${HOME}/.qclaw" ]] && TARGET_DIRS+=("${HOME}/.qclaw/skills")
     ;;
   antigravity) TARGET_DIRS=("${HOME}/.gemini/config/skills") ;;
   claude)      TARGET_DIRS=("${HOME}/.claude/skills") ;;
   codex)       TARGET_DIRS=("${HOME}/.codex/skills") ;;
   agents)      TARGET_DIRS=("${HOME}/.agents/skills") ;;
   cursor)      TARGET_DIRS=("${HOME}/.cursor/skills") ;;
+  workbuddy)   TARGET_DIRS=("${HOME}/.workbuddy-ai/skills" "${HOME}/.workbuddy/skills") ;;
+  codebuddy)   TARGET_DIRS=("${HOME}/.codebuddy/skills") ;;
+  openclaw)    TARGET_DIRS=("${HOME}/.openclaw/skills") ;;
+  qclaw)       TARGET_DIRS=("${HOME}/.qclaw/skills") ;;
   *) echo "Unsupported target: ${TARGET}" >&2; exit 1 ;;
 esac
 

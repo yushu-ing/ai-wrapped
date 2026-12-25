@@ -3,13 +3,14 @@ name: ai-wrapped
 description: >-
   Build an offline, NetEase Cloud Music–inspired monthly and yearly AI
   Year-in-Review from local chat histories and optional web exports. Supports
-  Codex, Antigravity, Claude Code, Kimi Code, Cursor, OpenCode, Gemini CLI,
-  Qwen Code, Cline/Roo/Kilo, OpenClaw, Pi Agent, Goose, LM Studio, Jan, T3 Code,
-  ChatGPT, Claude.ai, DeepSeek and Google Takeout. Use for AI Wrapped,
+  Codex, Antigravity, Claude Code, Kimi Code, WorkBuddy/CodeBuddy, MiniMax Code,
+  QClaw, Cursor, OpenCode, Gemini CLI, Qwen Code, Cline/Roo/Kilo, OpenClaw,
+  Pi Agent, Goose, LM Studio, Jan, T3 Code, ChatGPT, Claude.ai, DeepSeek,
+  Meta Muse and Google Takeout. Use for AI Wrapped,
   生成我的 AI 年终总结, 每月聊天记录总结, 网易云风格年度报告, 双语 AI 月报, 年度 Agent 和模型榜, or an AI chat poster.
 ---
 
-# AI Wrapped 6.0 · 逐月写给自己的 AI 年报
+# AI Wrapped 6.5 · 逐月写给自己的 AI 年报
 
 用本地聊天记录写一份有具体时间、提问和项目细节的报告。网页默认中文，用户要英文时可以在生成时加 `--lang en`，也可以用 `?lang=en` 或顶部语言按钮切换。交付带得意黑标题、双语月报、WebGL 交互、真实星舰影像与个人榜单的独立离线网页、Markdown 归档和所需 PNG 分享卡。以下命令在本 Skill 所在目录执行，换成用户指定的年份、署名和输出目录。
 
@@ -33,7 +34,7 @@ python3 scripts/collect_chats.py --year auto --name "小林" \
   --redact-pii --out ./my-ai-wrapped
 ```
 
-按需追加一个或多个 `--import "/path/to/export.zip"`。如需读取压缩的 Codex 日志，确认 `zstd` 命令或 `zstandard` 模块可用。默认排除可识别的子代理会话，T3 Code 只补标题。不要合并重复导出的同一批对话。
+按需追加一个或多个 `--import "/path/to/export.zip"`。如需读取压缩的 Codex 日志，确认 `zstd` 命令或 `zstandard` 模块可用（缺失时 `raw-metrics.json` 会明确输出 `skipped_zst_files` 告警）。默认基于各客户端原生元数据与 T3 消息级 `createdBy` 剥离技能注入、子代理与定时任务噪音，并独立统计 `delegated_sessions` 与 `excluded_input_chars` 供「字海回响」透明展示。不要合并重复导出的同一批对话。
 
 「Claude 封号雷达」依据本地记录聚类，疑似线索以首条起算 72 小时归为一组。零次只说明本地未检出。仅在用户给出确切总数时传 `--claude-bans N` 覆盖显示，包含零。不要把证据片段写进网页或分享卡。
 
@@ -76,7 +77,7 @@ python3 scripts/collect_chats.py --year auto --name "小林" \
 - 使用开场或封面的「直达」跳到首个有记录的月份。全景中高亮标出活跃月份。卡片故事支持鼠标拖动、触屏滑动、双轴滚轮或触控板、方向键和空格。顶部地球图标切换整份报告。
 - 有记录的七至十二月，故事模式滑过个人页后展开当月第一条大事。下一次滑动在同页插入第二条，再滑才翻页。反向操作倒序收起。点「阅读全文」可展开当月全文，点「返回本月大事」或按 Esc 回到原来的位置。全景和 PNG 同时呈现两条。
 - 手机热力图按上下半年排成两组，每天一格，全年保留 365 或 366 天。最长连击在图下，久别重逢在高屏与 Markdown 中保留。深聊标题单行显示。
-- 星舰实拍是资料影像。2026 年专属 `starship-log` 将五次发射与三次助推器返航异常、一次双回收分开计数。第 14 飞助推器按计划溅落。
+- 2026 年专属 `starship` 展示 12 月 21–22 日星舰第 16 飞双回收实拍，紧接 `starship-log` 将五次发射与三次助推器返航异常、一次双回收分开计数；5/7/9/11/12 月同步带当月星舰状态条，3/4/8/9/12 月附短命项目跨月回响（QClaw、Sora、ChatGPT Atlas）。非 2026 年及历年合计自动隐藏 2026 专属星舰与彩蛋页。
 - 按消息量分别揭晓年度 Agent 和带模型标记的对话榜。关键词与口头禅来自用户提问。没有模型记录时省略模型榜。2026 版的分享海报后有 GPT-Ada 邀请预览彩蛋。导出分享卡始终指定 `finale`。
 
 ## 4. 生成与验收

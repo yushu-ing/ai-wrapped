@@ -8,17 +8,20 @@
 
 | AI 软件 / 工具 | 默认扫描路径（macOS / Windows / Linux） | 特性说明 |
 | :--- | :--- | :--- |
-| **Codex CLI / Codex Desktop** | `~/.codex/sessions/**/*.jsonl(.zst)`、`~/.codex/archived_sessions/` | 原生流式解压 `.jsonl.zst`；自动区分主会话与子代理，防止提示词污染 |
-| **Antigravity / T3 Code ACP** | `~/.gemini/antigravity/brain/**/transcript.jsonl`、`~/.t3/userdata/providers/antigravity/**/transcript.jsonl` | 自动剥离 `<t3_code_instructions>` 与系统包装，仅提取真实 `<user_request>` 与模型回复 |
-| **T3 Code（标题增强）** | `~/.t3/userdata/statev2.sqlite` | 只读查询线程标题用于补全 Antigravity / Codex / Claude 主题名，**严格不重复统计消息** |
-| **Claude Code** | `~/.claude/projects/**/*.jsonl` | 自动识别 `custom-title`、模型与项目目录，自动跳过 `isSidechain` 子代理噪音 |
-| **Kimi Code** | `~/.kimi-code/session_index.jsonl` → `agents/*/wire.jsonl` | 解析 `context.append_message` 与 `llm.request` 模型轨迹 |
+| **Codex CLI / Codex Desktop** | `~/.codex/sessions/**/*.jsonl(.zst)`、`~/.codex/archived_sessions/` | 原生流式解压 `.jsonl.zst`（支持 Py3.14 `compression.zstd` / `zstandard` / `zstd` CLI，缺失时显式告警）；按 `meta.id` 原生线程隔离防父子覆盖；按块级 `provenance` 剥离技能与环境注入 |
+| **Antigravity / T3 Code ACP** | `~/.gemini/antigravity/brain/**/transcript.jsonl`、`~/.t3/userdata/providers/antigravity/**/transcript.jsonl` | 按首步系统消息 `sender` 确定性识别原生子代理；自动从 `transcript_full.jsonl` 回读被截断的用户与助手全文；跳过 `CANCELED` 回复 |
+| **T3 Code（标题与归因增强）** | `~/.t3/userdata/statev2.sqlite` | 通过 `nativeThreadRef.nativeId` 精准关联原生会话补全标题，并读取消息级 `createdBy` 与 `scheduled_tasks` 剥离代理代发提示与定时任务，**严格不重复统计消息** |
+| **Claude Code** | `~/.claude/projects/**/*.jsonl` | 自动识别 `custom-title`、模型与项目目录；独立隔离 `subagents/agent-*.jsonl` 避免覆盖主会话，自动跳过单行 `isSidechain` 与 `isMeta` |
+| **Kimi Code** | `~/.kimi-code/session_index.jsonl`、`~/.kimi-code/sessions/`、`~/.kimi/sessions/` | 用原生 `origin.kind` 剔除 `skill_activation`/`task`/`injection` 非真人输入，从 `agent.message.appended` 按 `messageId` 去重还原完整助手回复 |
+| **WorkBuddy / CodeBuddy** | `~/.workbuddy-ai/projects/**/*.jsonl`、`~/.workbuddy/projects/**/*.jsonl`、`~/.codebuddy/projects/**/*.jsonl` | 联合读取 `workbuddy.db` 标题与过滤后台自动化任务，精准提取 `input_text`/`output_text` 与模型名 |
+| **MiniMax Code** | `~/.minimax/v2/sqlite/runtime-state.sqlite` | 只读查询 `local_runtime_sessions`、`local_runtime_message_rows` 与 `local_runtime_token_usage`（兼容旧表回退），跳过压缩/系统续跑行并分离定时与子代理 |
 | **Cursor** | `Cursor/User/globalStorage/state.vscdb`、`workspaceStorage/*/state.vscdb` | 兼容新版 `cursorDiskKV` (`composerData:*` / `bubbleId:*`) 与旧版 `ItemTable` |
-| **OpenCode** | `~/.local/share/opencode/opencode.db` 与 `storage/message/` | 同时兼容 SQLite 新版与 JSON 目录旧版 |
+| **OpenCode** | `$XDG_DATA_HOME/opencode/opencode.db` / `%LOCALAPPDATA%\opencode\opencode.db` 与 `storage/message/` | 兼容跨平台 XDG/Windows 路径，自动识别 `parent_id` 子代理与过滤 `synthetic`/`ignored` 块 |
 | **Gemini CLI** | `~/.gemini/tmp/**/chats/*.json` | 自动提取用户与 Gemini 对话及模型名 |
 | **Qwen Code** | `~/.qwen/tmp/**/chats/*.json`、`~/.qwen/projects/**/*.jsonl` | 兼容 JSON 与 JSONL 两种日志形态 |
 | **Cline / Roo Code / Kilo Code** | VS Code / Cursor / Windsurf / Trae 的 `globalStorage/*/tasks/*` | 读取 `ui_messages.json` 或 `api_conversation_history.json` |
-| **OpenClaw / QClaw** | `~/.openclaw/agents/**/sessions/*.jsonl` | 自动跳过 `.trajectory.jsonl` 避免重复 |
+| **OpenClaw** | `~/.openclaw/agents/**/sessions/*.jsonl` | 自动跳过 `.trajectory.jsonl` 避免重复，支持 `model_change` 的 `modelId` |
+| **QClaw** | `~/.qclaw/agents/**/sessions/*.jsonl` | 自动跳过 `.trajectory.jsonl`，过滤 `modelroute` 内部路由占位符 |
 | **Pi Agent** | `~/.pi/agent/sessions/**/*.jsonl` | 原生解析 JSONL 对话与工作区 |
 | **Goose (Block)** | `~/.local/share/goose/sessions/*.jsonl` | 原生解析对话日志 |
 | **Factory Droid** | `~/.factory/sessions/**/*.jsonl` | 原生解析对话日志 |
@@ -51,8 +54,8 @@ python3 scripts/collect_chats.py \
 ### 各大平台导出入口
 
 1. **ChatGPT（OpenAI）**
-   - 路径：网页端 `Settings` → `Data controls` → `Export data` → 邮件收到 `.zip`（内含 `conversations.json`）。
-   - 直接传入 `.zip` 或解压后的 `conversations.json` 即可，脚本会自动遍历 `mapping` 对话树并识别模型（GPT-4o / o3 / GPT-5 等）。
+   - 路径：网页端 `Settings` → `Data controls` → `Export data` → 邮件收到 `.zip`（内含 `conversations.json` 或大账号分片 `conversations-000.json` 等）。
+   - 自动沿 `current_node` 主分支读取、过滤隐藏消息与 `user_editable_context` 自定义指令，并识别模型（GPT-4o / o3 / GPT-6 等）。
 
 2. **Claude（Anthropic 网页端 / 桌面端云端记录）**
    - 路径：`claude.ai` → `Settings` → `Privacy` → `Export Data` → 邮件收到 `.zip`（内含 `conversations.json`）。
@@ -60,15 +63,19 @@ python3 scripts/collect_chats.py \
 
 3. **DeepSeek**
    - 路径：网页端设置 → 数据管理 → 导出数据（JSON / ZIP）。
-   - 同时兼容 `mapping` 树结构与平铺 `messages` 数组，自动归类至 `DeepSeek`。
+   - 完整兼容 DeepSeek 官方 `fragments`（`REQUEST`/`RESPONSE`，自动跳过 `THINK`/`SEARCH`）、`mapping` 树与平铺 `messages` 数组。
 
 4. **Google Gemini（网页端）**
-   - 路径：[Google Takeout](https://takeout.google.com/) → 勾选 `My Activity` → 仅选 `Gemini Apps` → 格式选 `JSON` → 下载 `MyActivity.json`。
-   - 传入 `.zip` 或 `MyActivity.json` 即可解析全年提问记录。
+   - 路径：[Google Takeout](https://takeout.google.com/) → 勾选 `My Activity` / `我的活动记录` → 仅选 `Gemini Apps` → 格式选 `JSON` → 下载 `MyActivity.json` 或 `我的活动记录.json`。
+   - 自动剥离中英文提示前缀并跳过删除/打开记录。
 
-5. **Cherry Studio / Chatbox / Kimi / 豆包 / Poe / Aider / 自定义导出**
+5. **Meta Muse / Meta AI（纯云端）**
+   - 路径：Meta Muse / Meta Accounts Center 官方数据导出 `.zip`（含 `manifest.json`、`conversations/*.json` 或 `.txt` 记录）。
+   - 自动识别 `manifest.json` 索引并修复 Meta JSON 常见的 Latin-1/UTF-8 编码乱码；`--scan-downloads` 自动检测 `*muse*.zip` 与 `*meta*ai*.zip`。
+
+6. **Cherry Studio / Chatbox / Kimi / 豆包 / Poe / Aider / 自定义导出**
    - 支持直接导入 JSON（含 `conversations` / `sessions` / `messages`）、JSONL、CSV（含 `timestamp, role, content` 列）或 Aider `.aider.chat.history.md`。
-   - 如使用 `--scan-downloads`，脚本还会自动顺手检查 `~/Downloads` 下常见的 `conversations.json`、`*chatgpt*.zip`、`*claude*.zip`、`*deepseek*.zip`、`MyActivity.json`。
+   - 如使用 `--scan-downloads`，脚本还会自动顺手检查 `~/Downloads` 下常见的 `conversations.json`、`*chatgpt*.zip`、`*claude*.zip`、`*deepseek*.zip`、`*muse*.zip`、`MyActivity.json`。
 
 ---
 

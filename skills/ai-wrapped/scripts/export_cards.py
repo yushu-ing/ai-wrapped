@@ -18,6 +18,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 from html.parser import HTMLParser
@@ -53,10 +54,15 @@ def find_browser() -> Optional[str]:
             candidates.extend([
                 os.path.join(root, "Google/Chrome/Application/chrome.exe"),
                 os.path.join(root, "Microsoft/Edge/Application/msedge.exe"),
+                os.path.join(root, "BraveSoftware/Brave-Browser/Application/brave.exe"),
                 os.path.join(root, "Chromium/Application/chrome.exe"),
             ])
+        for cmd in ("chrome", "msedge", "brave", "chromium"):
+            found = shutil.which(cmd)
+            if found:
+                candidates.append(found)
     else:
-        for cmd in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
+        for cmd in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"):
             found = shutil.which(cmd)
             if found:
                 candidates.append(found)
@@ -72,13 +78,31 @@ class CardIndex(HTMLParser):
         super().__init__()
         self.ids: List[str] = []
         self.illustrated = set()
+        self._template_depth = 0
+        self._template_id: Optional[str] = None
 
     def handle_starttag(self, tag, attrs):
         attr = dict(attrs)
+        if tag == "template":
+            self._template_depth += 1
+            tid = attr.get("id") or ""
+            if tid.startswith("edition-"):
+                self._template_id = tid[len("edition-"):]
+            return
+        if self._template_depth:
+            if tag == "div" and attr.get("data-photo") and self._template_id:
+                self.illustrated.add(self._template_id)
+            return
         if tag == "section" and "slide" in (attr.get("class") or "").split() and attr.get("id"):
             self.ids.append(attr["id"])
         if tag == "div" and attr.get("data-photo") and self.ids:
             self.illustrated.add(self.ids[-1])
+
+    def handle_endtag(self, tag):
+        if tag == "template" and self._template_depth > 0:
+            self._template_depth -= 1
+            if self._template_depth == 0:
+                self._template_id = None
 
     def illustrated_card(self, card_id: str, edition: str) -> bool:
         if edition == "full" and card_id.startswith("month-"):
@@ -156,36 +180,77 @@ def credit_news_image(path: pathlib.Path) -> None:
     path.write_bytes(png[:33] + chunk + png[33:])
 
 
+def _win_short_path(p: pathlib.Path) -> str:
+    """Return an 8.3 ASCII short path on Windows when the path has non-ASCII characters (e.g. Chinese username)."""
+    s = str(p)
+    if platform.system() == "Windows" and not s.isascii():
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(32768)
+            if ctypes.windll.kernel32.GetShortPathNameW(s, buf, len(buf)):
+                return buf.value
+        except Exception:
+            pass
+    return s
+
+
 def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pathlib.Path,
                 size: Tuple[int, int], theme: str = "blue", side: str = "A", lang: str = "zh",
                 edition: str = "auto", illustrated: bool = False) -> bool:
     w, h = size
     query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
     file_url = html_path.resolve().as_uri() + "?" + query
-    # A fresh output and profile prevent a previous capture or running Chrome from
-    # masking a failure. Only publish a PNG with the exact requested dimensions.
-    with tempfile.TemporaryDirectory(dir=out_png.parent) as tmp:
-        dest = pathlib.Path(tmp).resolve() / "frame.png"
-        cmd = [
+    # Keep the Chrome profile in an ASCII-safe temp dir (immune to WinError 32
+    # Crashpad locks and Windows Chinese-username profile issues), while atomically
+    # replacing out_png via a sibling temp file on the target filesystem.
+    profile_dir = pathlib.Path(tempfile.mkdtemp(prefix="ai-wrapped-profile-")).resolve()
+    out_png = out_png.resolve()
+    dest = out_png.parent / f".{out_png.name}.{os.getpid()}.tmp.png"
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        base_cmd = [
             browser, "--headless=new", "--hide-scrollbars", "--no-first-run",
             "--disable-background-networking", "--disable-extensions",
-            f"--user-data-dir={dest.parent / 'profile'}",
+            f"--user-data-dir={_win_short_path(profile_dir)}",
             "--force-device-scale-factor=2", "--run-all-compositor-stages-before-draw",
-            f"--window-size={w // 2},{h // 2}", f"--screenshot={dest}", file_url,
+            "--virtual-time-budget=3000",
+            f"--window-size={w // 2},{h // 2}", f"--screenshot={_win_short_path(dest)}", file_url,
         ]
-        try:
-            proc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=40)
-        except (OSError, subprocess.TimeoutExpired):
-            return False
-        if proc.returncode or png_size(dest) != size or not has_picture(dest):
+        attempts = [base_cmd]
+        if platform.system() == "Linux":
+            attempts.append(base_cmd[:-1] + ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", file_url])
+        ok = False
+        for cmd in attempts:
+            if dest.exists():
+                dest.unlink(missing_ok=True)
+            try:
+                proc = subprocess.run(
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=40, creationflags=creationflags,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if proc.returncode == 0 and png_size(dest) == size and has_picture(dest):
+                ok = True
+                break
+        if not ok:
             return False
         if illustrated:
             credit_news_image(dest)
         dest.replace(out_png)
-    return True
+        return True
+    finally:
+        dest.unlink(missing_ok=True)
+        shutil.rmtree(profile_dir, ignore_errors=True)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     parser = argparse.ArgumentParser(description="Export AI Wrapped HTML slides to crisp PNG poster cards")
     parser.add_argument("--html", required=True, help="Path to generated index.html")
     parser.add_argument("--out", default=None, help="Directory for exported PNG cards (default: <html_dir>/cards)")
@@ -208,7 +273,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps({"status": "error", "error": f"HTML not found: {html_path}"}, ensure_ascii=False))
         return 1
 
-    out_dir = pathlib.Path(args.out).expanduser() if args.out else (html_path.parent / "cards")
+    out_dir = (pathlib.Path(args.out).expanduser() if args.out else (html_path.parent / "cards")).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     index = CardIndex()
