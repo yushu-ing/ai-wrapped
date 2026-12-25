@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.10.0] - 2026-12-25
+
+### 更新内容
+- **珍藏卡新增「下载卡片」与「分享」离线原生按钮**：
+  - 在 `#share-card` 卡片下方升级为三联精简操作栏：**`下载卡片`**（香槟金主按钮）、**`分享`**（深蓝玻璃按钮）与 **`重拆`**（轻量化重播卡包按钮），静态 PNG 导出时自动隐藏。
+  - **100% 纯前端离线 `1080×1440` 高清 PNG 生成引擎**：不依赖任何外链库、严守 `CSP default-src 'none'`，直接读取当前中/英文 DOM 数据、`Wrapped Display` 字体、真实品牌矢量 Logo 与 352 字节零污染 PNG 二维码（`yushu_qr.png`）在 Canvas 2D 高清绘制完整 SSR 珍藏卡并触发下载（内置 Safari SVG-taint 自动降级兜底）。
+  - **渐进式一键分享**：点击「分享」优先唤起移动端/Safari 原生系统分享面板（Web Share Level 2 携带 PNG 实体图），桌面端自动写入系统剪贴板图片（`ClipboardItem` 直接粘贴发微信/X），受限 `file://` 环境无缝降级为自动保存 PNG + 复制分享文案。
+- **精简开场与封面视觉**：移除开场幕布（`#intro-theater`）与封面（`#cover`）上的「直达 X 月发力期 →」跳转按钮，让开场更纯粹聚焦（无记录月报页内的跳转按钮及顶部 01–12 月份直达栏继续保留）。
+
+### 修改内容
+- `skills/ai-wrapped/assets/brand/yushu_qr.png`（替换 `yushu_qr.svg`，仅 352 bytes，彻底消除 Canvas 跨浏览器污染隐患）与 `skills/ai-wrapped/assets/lucide.svg`（新增 `i-Download`、`i-Share` 图标）。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：移除 `jump-intro` / `jump-cover`，新增 `.card-actions` 按钮栏与 `renderCollectorCardCanvas()` / `exportCollectorPngBlob()` 离线出图与分享逻辑。
+- `tests/test_ai_wrapped.py`、`tests/check_motion.cjs`、`plugin.json`、`collect_chats.py`、`SKILL.md`、`README.md`、`references/spotify-design-spec.md`：更新断言并新增真实 Playwright 点击 `下载卡片` 捕获 PNG 文件的端到端验收，版本号升至 `6.10.0`。
+
+### 原因与踩坑
+- 在 `file://` 本地离线网页中直接用 `<svg><foreignObject>` 截图容易触发浏览器 Canvas 污染并丢失内嵌字体；采用纯 Canvas 2D 绘制并把默认二维码由 SVG 换为 352 字节调色板 PNG 后，所有浏览器均可稳定输出高清 1080×1440 可扫分享图。
+
+### 验证方式
+- 本机 `python3 -m unittest -q tests/test_ai_wrapped.py` **64 / 64 通过**，`node --check skills/ai-wrapped/assets/report.js` 通过。
+- Windows RTX 4090 全量 `check_layout.cjs`（5 档 92/92 + 30 视口 0 缺陷）、`check_motion.cjs`（含端到端点击 `[data-card-download]` 真实下载校验）全通过，并目检纯前端 Canvas 生成的 `1080×1440` 下载图与新按钮栏截图。
+
 ## [6.9.1] - 2026-12-25
 
 ### 更新内容

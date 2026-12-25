@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v6.8 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v6.10 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ DEFAULT_BRAND = {
     "account": "小宇Boi",
     "keyword": "AI年报",
     "url": "https://github.com/yushu-ing",
-    "qr_asset": "brand/yushu_qr.svg",
+    "qr_asset": "brand/yushu_qr.png",
 }
 NEWS_PHOTOS = {
     "01": "news/news_01.jpg",
@@ -920,7 +920,6 @@ def intro(year: str, username: str, include_video: bool = True, first_active: Op
     <p class="byline">@{username}</p>
     <div class="choices">
       <button id="start">{icon("Play")} {ui(action, action_en)}</button>
-      {jump_active(first_active, "jump-intro")}
       <button id="panorama">{icon("Menu")} {ui("直接看 1–12 月", "Browse the months")}</button>
     </div>
   </div>
@@ -936,7 +935,6 @@ def cover(metrics: Dict[str, Any], ed: Dict[str, Any], first_active: Optional[in
       {title_lockup(year)}
       <div class="byline">@{username}</div>
       <p>{counted_pair(ed["hero_subtitle"], ed["hero_subtitle_en"])}</p>
-      {jump_active(first_active, "jump-cover") if first_active and first_active > 1 else ""}
     </div>
     <div class="cover-stats rise">
       <span><b>{count(totals["active_days"])}</b>{ui("天相伴", "days")}</span>
@@ -1966,7 +1964,11 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
         + body_html
         + foot_html
         + '</div>'
-        + f'<button type="button" class="repack-btn rise">{icon("RotateCcw")} {ui("重拆卡包", "Replay pack")}</button>'
+        + '<div class="card-actions rise">'
+        + f'<button type="button" class="card-action is-primary" data-card-download data-done-zh="已保存高清图 ✓" data-done-en="Saved PNG ✓">{icon("Download")} {ui("下载卡片", "Download")}</button>'
+        + f'<button type="button" class="card-action" data-card-share data-done-zh="已复制图片 ✓" data-done-en="Copied PNG ✓" data-saved-zh="已保存并复制文案 ✓" data-saved-en="Saved & copied ✓">{icon("Share")} {ui("分享", "Share")}</button>'
+        + f'<button type="button" class="repack-btn" title="重拆卡包" data-en-title="Replay pack">{icon("RotateCcw")} {ui("重拆", "Replay")}</button>'
+        + '</div>'
     )
 
 
@@ -2420,7 +2422,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.8 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.10 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -2452,7 +2454,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.9.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.10.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 

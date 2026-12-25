@@ -609,8 +609,6 @@ html:has(dialog[open]) { overflow: hidden }
 .jumps .active-month { color: #f3f6ff; font-weight: 710 }
 .jumps button[aria-current] { color: var(--cream) }
 .jump-active { font-size: 15px; min-height: 40px; color: #deebff; font-weight: 600 }
-.jump-intro { background: #ffffff1c }
-.jump-cover { margin-top: 15px; padding-inline: 18px; background: #07184299; border-radius: 48px }
 .jump-issue { color: var(--crimson); font-size: 12px; min-height: 32px; white-space: nowrap }
 .export .jump-active { display: none }
 /* Print both stories together. The first beat opens into the same sheet in
@@ -1204,12 +1202,21 @@ html:has(dialog[open]) { overflow: hidden }
 .cc-brand-meta { min-width: 0; display: flex; flex-direction: column; gap: 3px }
 .cc-brand-title { font-size: 1.02em; letter-spacing: .12em; color: #f7dc8e; font-weight: 600 }
 .cc-brand-sub { font-size: .96em; letter-spacing: .08em; color: rgba(212,228,255,.78); line-height: 1.25 }
-.repack-btn {
-  align-self: center; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px;
-  padding: 0 16px; min-height: 36px; border-radius: 999px; font-size: .82em; color: #e8f0ff;
-  background: rgba(10,22,58,.72); border: 1px solid rgba(246,216,137,.40);
+.card-actions {
+  position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
+  gap: 8px; flex-wrap: nowrap;
 }
-.repack-btn .icon { width: 14px }
+.card-action, .repack-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 15px; min-height: 38px; border-radius: 999px; font-size: .83em; font-weight: 560;
+  color: #edf3ff; background: rgba(10,22,58,.76); border: 1px solid rgba(246,216,137,.36);
+  white-space: nowrap;
+}
+.card-action.is-primary {
+  background: linear-gradient(135deg, #f8df96, #e0ac44); color: #091436;
+  border-color: transparent; font-weight: 640; box-shadow: 0 8px 22px rgba(224,172,68,.28);
+}
+.card-action .icon, .repack-btn .icon { width: 14px; flex: none }
 
 /* In-card scannable QR & offline studio modal (minimal museum colophon) */
 .brand-qr {
@@ -1339,7 +1346,7 @@ html:has(dialog[open]) { overflow: hidden }
 .share-card[data-pack="opening"] :is(.pack-tear-trigger, .pack-dial, .pack-orbit, .pack-shadow) { opacity: 0; pointer-events: none }
 .share-card[data-pack="opening"] .pack-sealed.has-video { opacity: 0 }
 .share-card[data-pack="opening"] .pack-sealed:not(.has-video) { opacity: 0; transform: scale(1.04) }
-.export .pack-overlay, .export .repack-btn, .export .studio-trigger, .export #studio-modal { display: none !important }
+.export .pack-overlay, .export .card-actions, .export .repack-btn, .export .studio-trigger, .export #studio-modal { display: none !important }
 .compact .collector-card { gap: 9px; padding: 14px 16px 12px }
 .compact .cc-head { padding-bottom: 7px }
 .compact .cc-id h2 { font-size: 1.78em }
@@ -1351,7 +1358,7 @@ html:has(dialog[open]) { overflow: hidden }
 .compact .cc-foot.has-brand { padding-top: 8px }
 .compact .brand-qr { width: 34px; height: 34px }
 .compact .cc-brand-sub { font-size: .96em }
-.compact .repack-btn { min-height: 32px; font-size: .78em }
+.compact .card-action, .compact .repack-btn { min-height: 34px; padding: 0 12px; font-size: .78em }
 .ada-stinger .content { justify-content: center; text-align: center; position: relative; padding-bottom: 10% }
 .ada-stinger footer { display: none }
 .afterglow { display: flex; flex-direction: column; align-items: center }

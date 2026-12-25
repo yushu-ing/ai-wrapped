@@ -34,7 +34,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "6.9.1"
+SCRIPT_VERSION = "6.10.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning

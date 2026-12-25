@@ -1658,6 +1658,478 @@
     shareCardSlide.querySelector('.repack-btn')?.addEventListener('click', () => {
       resealPack(shareCardSlide);
     });
+
+    // Pure offline 1080x1440 Canvas 2D renderer for Download & Share buttons
+    // (zero external deps, CSP-safe, reads live ZH/EN DOM, handles Safari SVG-taint fallback).
+    const readVisibleText = el => {
+      if (!el) return '';
+      const lang = root.dataset.language === 'en' ? 'en' : 'zh';
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.digit-tray, [aria-hidden="true"]').forEach(n => n.remove());
+      clone.querySelectorAll('[data-edition]').forEach(n => {
+        if (n.dataset.edition !== lang) n.remove();
+      });
+      return clone.textContent.replace(/\s+/g, ' ').trim();
+    };
+    const extractBgUrl = (el, pseudo = null) => {
+      if (!el) return '';
+      const bg = getComputedStyle(el, pseudo).backgroundImage || '';
+      const m = bg.match(/url\((["']?)(data:[^"')]+)\1\)/);
+      return m ? m[2] : '';
+    };
+    const loadImg = src => new Promise(res => {
+      if (!src) return res(null);
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = src;
+    });
+    const brandIconDataUrl = (brandId, color = '#f2f7ff') => {
+      const sym = document.getElementById('brand-' + brandId);
+      if (!sym) return '';
+      const vb = sym.getAttribute('viewBox') || '0 0 24 24';
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + vb + '" fill="' + color + '">' + sym.innerHTML + '</svg>';
+      try { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); }
+      catch { return ''; }
+    };
+    const roundPath = (ctx, x, y, w, h, r) => {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    };
+    const fitFontText = (ctx, text, maxW, maxPx, minPx, family, weight = '400') => {
+      let sz = maxPx;
+      while (sz > minPx) {
+        ctx.font = weight + ' ' + sz + 'px ' + family;
+        if (ctx.measureText(text).width <= maxW) break;
+        sz -= 2;
+      }
+      return sz;
+    };
+    async function renderCollectorCardCanvas(slide, allowSvg = true) {
+      await document.fonts.ready;
+      const W = 1080, H = 1440;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const display = '"Wrapped Display","Smiley Sans","SmileySans-Oblique",sans-serif';
+      const sans = 'system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+
+      // 1. Background cosmos
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#060f2c');
+      bgGrad.addColorStop(0.55, '#0d2254');
+      bgGrad.addColorStop(1, '#040a1e');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+      const bgImg = await loadImg(extractBgUrl(slide, '::before'));
+      if (bgImg) {
+        const sc = Math.max(W / bgImg.width, H / bgImg.height);
+        const dw = bgImg.width * sc, dh = bgImg.height * sc;
+        ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      }
+      const glow = ctx.createRadialGradient(W * 0.5, H * 0.46, 40, W * 0.5, H * 0.46, W * 0.62);
+      glow.addColorStop(0, 'rgba(46,112,240,.22)');
+      glow.addColorStop(1, 'rgba(4,9,26,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. Collector Card obsidian-sapphire glass body
+      const cx = 74, cy = 142, cw = W - 148, ch = 1110, cr = 46;
+      ctx.save();
+      ctx.shadowColor = 'rgba(2,6,22,.72)';
+      ctx.shadowBlur = 64;
+      ctx.shadowOffsetY = 24;
+      roundPath(ctx, cx, cy, cw, ch, cr);
+      const cardGrad = ctx.createLinearGradient(cx, cy, cx + cw * 0.7, cy + ch);
+      cardGrad.addColorStop(0, 'rgba(16,38,94,.95)');
+      cardGrad.addColorStop(0.52, 'rgba(9,20,56,.98)');
+      cardGrad.addColorStop(1, 'rgba(6,13,38,.99)');
+      ctx.fillStyle = cardGrad;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      roundPath(ctx, cx, cy, cw, ch, cr);
+      ctx.clip();
+      const g1 = ctx.createRadialGradient(cx + cw * 0.86, cy + ch * 0.08, 10, cx + cw * 0.86, cy + ch * 0.08, cw * 0.5);
+      g1.addColorStop(0, 'rgba(248,218,132,.18)');
+      g1.addColorStop(1, 'rgba(248,218,132,0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(cx, cy, cw, ch);
+      const g2 = ctx.createRadialGradient(cx + cw * 0.12, cy + ch * 0.92, 10, cx + cw * 0.12, cy + ch * 0.92, cw * 0.5);
+      g2.addColorStop(0, 'rgba(96,176,255,.16)');
+      g2.addColorStop(1, 'rgba(96,176,255,0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.restore();
+
+      roundPath(ctx, cx, cy, cw, ch, cr);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(246,216,137,.64)';
+      ctx.stroke();
+
+      const card = slide.querySelector('.collector-card');
+      const px = cx + 48, rx = cx + cw - 48, innerW = rx - px;
+      let y = cy + 54;
+
+      // 3. Header: Kicker, @username, Serial + Right SSR Soul Crest
+      const kicker = readVisibleText(card.querySelector('.cc-kicker'));
+      const uname = readVisibleText(card.querySelector('.cc-id h2'));
+      const serial = readVisibleText(card.querySelector('.cc-serial'));
+      const rarity = readVisibleText(card.querySelector('.cc-rarity'));
+      const soulCode = readVisibleText(card.querySelector('.cc-soul strong'));
+      const soulSub = readVisibleText(card.querySelector('.cc-soul small'));
+
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f7dc8e';
+      ctx.font = '600 26px ' + sans;
+      ctx.fillText(kicker, px, y);
+      fitFontText(ctx, uname, innerW * 0.54, 78, 42, display);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(uname, px, y + 36);
+      ctx.fillStyle = '#b9d2f8';
+      ctx.font = '500 26px ' + sans;
+      ctx.fillText(serial, px, y + 124);
+
+      // Right SSR badge + Soul Code
+      ctx.textAlign = 'right';
+      const rW = 104, rH = 42;
+      roundPath(ctx, rx - rW, y - 4, rW, rH, 10);
+      const rGrad = ctx.createLinearGradient(rx - rW, y - 4, rx, y + rH);
+      rGrad.addColorStop(0, '#fff1be');
+      rGrad.addColorStop(1, '#e5b550');
+      ctx.fillStyle = rGrad;
+      ctx.fill();
+      ctx.fillStyle = '#0a1536';
+      ctx.font = '700 24px ' + sans;
+      ctx.textAlign = 'center';
+      ctx.fillText(rarity || 'SSR', rx - rW / 2, y + 4);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffebb0';
+      fitFontText(ctx, soulCode, innerW * 0.42, 82, 48, display);
+      ctx.fillText(soulCode, rx, y + 48);
+      ctx.fillStyle = '#cfe2ff';
+      ctx.font = '500 26px ' + sans;
+      ctx.fillText(soulSub, rx, y + 132);
+
+      y += 180;
+      ctx.strokeStyle = 'rgba(246,216,137,.22)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
+
+      // 4. Tagline
+      const tagline = readVisibleText(card.querySelector('.cc-tagline'));
+      if (tagline) {
+        y += 22;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f6dc8e';
+        ctx.font = '500 28px ' + sans;
+        ctx.fillText(tagline, px, y);
+        y += 42;
+      } else {
+        y += 24;
+      }
+
+      // 5. Dual Hero Stats or Empty Copy
+      const stats = Array.from(card.querySelectorAll('.cc-stat'));
+      if (stats.length >= 2) {
+        const colW = (innerW - 44) / 2;
+        const midX = px + colW + 22;
+        stats.slice(0, 2).forEach((st, i) => {
+          const sx = i === 0 ? px : midX + 22;
+          const lbl = readVisibleText(st.querySelector(':scope > span'));
+          const val = readVisibleText(st.querySelector(':scope > b'));
+          const sub = readVisibleText(st.querySelector(':scope > small'));
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#b8d3fa';
+          ctx.font = '500 26px ' + sans;
+          ctx.fillText(lbl, sx, y);
+          // Highlight trailing CJK unit (字/条) in gold like DOM
+          const unitMatch = val.match(/^(.*?)([字条])$/);
+          const mainPart = unitMatch ? unitMatch[1] : val;
+          const unitPart = unitMatch ? unitMatch[2] : '';
+          const sz = fitFontText(ctx, mainPart + (unitPart ? ' ' : ''), colW - (unitPart ? 44 : 0), 94, 52, display);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '400 ' + sz + 'px ' + display;
+          ctx.fillText(mainPart, sx, y + 36);
+          if (unitPart) {
+            const mw = ctx.measureText(mainPart).width;
+            ctx.fillStyle = '#f6dc8e';
+            ctx.font = '500 ' + Math.round(sz * 0.46) + 'px ' + sans;
+            ctx.fillText(unitPart, sx + mw + 6, y + 36 + sz * 0.35);
+          }
+          ctx.fillStyle = '#d8e7ff';
+          ctx.font = '500 25px ' + sans;
+          ctx.fillText(sub, sx, y + 144);
+        });
+        ctx.strokeStyle = 'rgba(255,255,255,.15)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(midX, y + 6); ctx.lineTo(midX, y + 174); ctx.stroke();
+
+        // Ratio bar
+        y += 196;
+        const barYou = parseFloat(card.querySelector('.cc-bar-you')?.style.flex || '1') || 1;
+        const barAi = parseFloat(card.querySelector('.cc-bar-ai')?.style.flex || '9') || 9;
+        const shareYou = Math.max(0.04, Math.min(0.96, barYou / (barYou + barAi)));
+        const yw = Math.max(24, Math.round(innerW * shareYou) - 4);
+        roundPath(ctx, px, y, yw, 10, 5);
+        const yGrad = ctx.createLinearGradient(px, y, px + yw, y);
+        yGrad.addColorStop(0, '#ffd778'); yGrad.addColorStop(1, '#fff1ba');
+        ctx.fillStyle = yGrad; ctx.fill();
+        roundPath(ctx, px + yw + 8, y, innerW - yw - 8, 10, 5);
+        const aGrad = ctx.createLinearGradient(px + yw + 8, y, rx, y);
+        aGrad.addColorStop(0, '#4b9aff'); aGrad.addColorStop(1, '#98e6ff');
+        ctx.fillStyle = aGrad; ctx.fill();
+        y += 38;
+      } else {
+        const emptyTxt = readVisibleText(card.querySelector('.cc-empty'));
+        if (emptyTxt) {
+          ctx.fillStyle = '#dbe9ff';
+          ctx.font = '500 32px ' + sans;
+          ctx.fillText(emptyTxt.slice(0, 26), px, y + 20);
+          if (emptyTxt.length > 26) ctx.fillText(emptyTxt.slice(26), px, y + 68);
+          y += 150;
+        }
+      }
+
+      // 6. 2x2 Personal Trophy Grid
+      const cells = Array.from(card.querySelectorAll('.cc-cell'));
+      if (cells.length) {
+        ctx.strokeStyle = 'rgba(255,255,255,.13)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
+        y += 32;
+        const colW = (innerW - 36) / 2;
+        for (let i = 0; i < cells.length; i++) {
+          const cell = cells[i];
+          const col = cells.length === 1 ? 0 : (i % 2);
+          const row = Math.floor(i / 2);
+          const bx = px + col * (colW + 36);
+          const by = y + row * 124;
+          const iconSize = 72;
+          const brandEl = cell.querySelector('.brand[data-brand]');
+          const markEl = cell.querySelector('.cc-mark');
+          let drawnLogo = false;
+          if (brandEl && allowSvg) {
+            const bImg = await loadImg(brandIconDataUrl(brandEl.dataset.brand, '#f2f7ff'));
+            if (bImg) { ctx.drawImage(bImg, bx, by + 12, iconSize, iconSize); drawnLogo = true; }
+          }
+          if (!drawnLogo) {
+            const isHash = !!markEl?.classList.contains('cc-hash');
+            roundPath(ctx, bx, by + 14, iconSize, iconSize, 20);
+            ctx.fillStyle = isHash ? 'rgba(126,214,250,.10)' : 'rgba(246,216,137,.10)';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = isHash ? 'rgba(126,214,250,.36)' : 'rgba(246,216,137,.32)';
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isHash ? '#9ce6ff' : '#ffebb0';
+            if (markEl?.classList.contains('cc-quote')) {
+              ctx.font = '700 66px Georgia,serif';
+              ctx.fillText('“', bx + iconSize / 2, by + 26);
+            } else {
+              const glyph = markEl ? markEl.textContent.trim() : (readVisibleText(cell.querySelector('.cc-val')).slice(0, 1).toUpperCase() || '★');
+              ctx.font = '400 48px ' + display;
+              ctx.fillText(glyph, bx + iconSize / 2, by + 25);
+            }
+          }
+          const tx = bx + iconSize + 22;
+          const maxTW = colW - iconSize - 24;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#a9c6ee';
+          ctx.font = '500 24px ' + sans;
+          ctx.fillText(readVisibleText(cell.querySelector(':scope > div > span')), tx, by);
+          const vTxt = readVisibleText(cell.querySelector('.cc-val'));
+          const vSz = fitFontText(ctx, vTxt, maxTW, 48, 28, display);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '400 ' + vSz + 'px ' + display;
+          ctx.fillText(vTxt, tx, by + 32);
+          ctx.fillStyle = '#d3e4ff';
+          ctx.font = '500 24px ' + sans;
+          ctx.fillText(readVisibleText(cell.querySelector(':scope > div > small')), tx, by + 36 + vSz + 4);
+        }
+        const rows = Math.ceil(cells.length / 2);
+        y += rows * 124 + 12;
+        ctx.strokeStyle = 'rgba(255,255,255,.13)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
+        y += 28;
+      }
+
+      // 7. Dynamic Foil Achievement Stamps
+      const stamps = Array.from(card.querySelectorAll('.cc-stamp'));
+      const stampThemes = {
+        'is-danger': ['rgba(186,28,54,.36)', 'rgba(255,122,122,.62)', '#ffd4d8', '#ff9c82'],
+        'is-warn': ['rgba(168,94,16,.34)', 'rgba(255,204,108,.62)', '#ffebbd', '#ffba7a'],
+        'is-safe': ['rgba(12,108,84,.34)', 'rgba(126,238,196,.55)', '#c8ffea', '#ff9978'],
+        'is-gold': ['rgba(188,136,36,.22)', 'rgba(246,216,137,.50)', '#fff0bf', '#ffebb0'],
+        'is-ice': ['rgba(34,104,196,.26)', 'rgba(136,208,255,.48)', '#d8f0ff', '#9ce6ff'],
+      };
+      let sx = px, sy = y;
+      ctx.font = '600 25px ' + sans;
+      for (const st of stamps) {
+        const txt = readVisibleText(st);
+        const brandEl = st.querySelector('.brand[data-brand]');
+        const hasLogo = !!brandEl && allowSvg;
+        const toneKey = Object.keys(stampThemes).find(k => st.classList.contains(k)) || 'is-ice';
+        const [bg, bd, fg, iconCol] = stampThemes[toneKey];
+        const tw = ctx.measureText(txt).width;
+        const pw = Math.min(innerW, Math.round(tw + 44 + (hasLogo ? 36 : 0)));
+        const ph = 52;
+        if (sx > px && sx + pw > rx) { sx = px; sy += ph + 16; }
+        roundPath(ctx, sx, sy, pw, ph, ph / 2);
+        ctx.fillStyle = bg; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = bd; ctx.stroke();
+        let tx = sx + 22;
+        if (hasLogo) {
+          const bImg = await loadImg(brandIconDataUrl(brandEl.dataset.brand, iconCol));
+          if (bImg) { ctx.drawImage(bImg, sx + 18, sy + 11, 30, 30); tx += 36; }
+        }
+        ctx.textAlign = 'left';
+        ctx.fillStyle = fg;
+        ctx.fillText(txt, tx, sy + 13);
+        sx += pw + 16;
+      }
+
+      // 8. In-card Colophon / Footer with Scannable PNG QR
+      const foot = card.querySelector('.cc-foot');
+      const fy = cy + ch - 134;
+      if (foot?.classList.contains('has-brand')) {
+        ctx.strokeStyle = 'rgba(246,216,137,.24)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(px, fy); ctx.lineTo(rx, fy); ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f7dc8e';
+        ctx.font = '600 25px ' + sans;
+        ctx.fillText(readVisibleText(foot.querySelector('.cc-brand-title')), px, fy + 24);
+        ctx.fillStyle = 'rgba(212,228,255,.82)';
+        ctx.font = '500 24px ' + sans;
+        ctx.fillText(readVisibleText(foot.querySelector('.cc-brand-sub')), px, fy + 62);
+        const qrEl = foot.querySelector('.brand-qr');
+        const qrImg = await loadImg(extractBgUrl(qrEl));
+        if (qrImg) {
+          const qs = 86, qx = rx - qs, qy = fy + 16;
+          roundPath(ctx, qx, qy, qs, qs, 13);
+          ctx.fillStyle = '#f8faff'; ctx.fill();
+          ctx.save();
+          roundPath(ctx, qx, qy, qs, qs, 13);
+          ctx.clip();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(qrImg, qx, qy, qs, qs);
+          ctx.restore();
+          roundPath(ctx, qx, qy, qs, qs, 13);
+          ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(246,216,137,.55)'; ctx.stroke();
+        }
+      } else if (foot) {
+        const spans = foot.querySelectorAll('span');
+        ctx.fillStyle = 'rgba(212,228,255,.76)';
+        ctx.font = '500 24px ' + sans;
+        ctx.textAlign = 'left';
+        ctx.fillText(readVisibleText(spans[0]), px, fy + 52);
+        ctx.textAlign = 'right';
+        ctx.fillText(readVisibleText(spans[1]), rx, fy + 52);
+      }
+
+      // 9. Outer report signature footer
+      const outerB = readVisibleText(slide.querySelector('footer > b'));
+      const outerS = readVisibleText(slide.querySelector('footer > span'));
+      ctx.fillStyle = 'rgba(216,228,252,.78)';
+      ctx.font = '500 28px ' + sans;
+      ctx.textAlign = 'left';
+      ctx.fillText(outerB, cx, H - 78);
+      ctx.textAlign = 'right';
+      ctx.fillText(outerS, cx + cw, H - 78);
+      return canvas;
+    }
+
+    async function exportCollectorPngBlob(slide) {
+      for (const allowSvg of [true, false]) {
+        try {
+          const canvas = await renderCollectorCardCanvas(slide, allowSvg);
+          const blob = await new Promise((resolve, reject) => {
+            try {
+              canvas.toBlob(b => (b ? resolve(b) : reject(new Error('empty blob'))), 'image/png');
+            } catch (err) { reject(err); }
+          });
+          if (blob) return blob;
+        } catch {}
+      }
+      return null;
+    }
+    const triggerBlobDownload = (blob, filename) => {
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+    };
+    const flashBtn = (btn, zhText, enText) => {
+      const span = btn.querySelector('[data-en]') || btn;
+      const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
+      if (!btn.dataset[langKey]) btn.dataset[langKey] = span.textContent;
+      span.textContent = root.dataset.language === 'en' ? enText : zhText;
+      clearTimeout(btn._flashTimer);
+      btn._flashTimer = setTimeout(() => {
+        const rk = root.dataset.language === 'en' ? 'origEn' : 'origZh';
+        if (btn.dataset[rk]) span.textContent = btn.dataset[rk];
+        else localize(btn);
+      }, 1900);
+    };
+    const cardFilename = () => {
+      const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2')).replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
+      const yr = (document.title.match(/\b(20\d{2})\b/) || [])[1] || 'ai';
+      return 'ai-wrapped-' + yr + '-' + uname + '.png';
+    };
+    const dlBtn = shareCardSlide.querySelector('[data-card-download]');
+    dlBtn?.addEventListener('click', async () => {
+      const blob = await exportCollectorPngBlob(shareCardSlide);
+      if (!blob) return;
+      triggerBlobDownload(blob, cardFilename());
+      flashBtn(dlBtn, dlBtn.dataset.doneZh || '已保存高清图 ✓', dlBtn.dataset.doneEn || 'Saved PNG ✓');
+    });
+    const shareBtn = shareCardSlide.querySelector('[data-card-share]');
+    shareBtn?.addEventListener('click', async () => {
+      const blob = await exportCollectorPngBlob(shareCardSlide);
+      if (!blob) return;
+      const fname = cardFilename();
+      const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2'));
+      const soul = readVisibleText(shareCardSlide.querySelector('.cc-soul strong'));
+      const shareText = root.dataset.language === 'en'
+        ? ('My AI Wrapped collector card (' + uname + ' · ' + soul + ')')
+        : ('我的年度 AI 珍藏卡（' + uname + ' · ' + soul + '）');
+      try {
+        const file = new File([blob], fname, {type: 'image/png'});
+        if (navigator.canShare && navigator.canShare({files: [file]})) {
+          await navigator.share({files: [file], title: document.title, text: shareText});
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+      if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+          flashBtn(shareBtn, shareBtn.dataset.doneZh || '已复制图片 ✓', shareBtn.dataset.doneEn || 'Copied PNG ✓');
+          return;
+        } catch {}
+      }
+      triggerBlobDownload(blob, fname);
+      if (navigator.clipboard?.writeText) {
+        try { await navigator.clipboard.writeText(shareText); } catch {}
+      }
+      flashBtn(shareBtn, shareBtn.dataset.savedZh || '已保存并复制文案 ✓', shareBtn.dataset.savedEn || 'Saved & copied ✓');
+    });
   }
 
   // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy).

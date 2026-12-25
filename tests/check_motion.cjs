@@ -240,7 +240,7 @@ async function verifyMotion(browser) {
   await page.waitForFunction(()=>+getComputedStyle(document.querySelector('.recording')).opacity===0);
   const source = await playing(page,'dialog .sky','hero_horizon');
   const first = await page.locator('.active-month').first().getAttribute('data-to');
-  assert.equal(await page.locator('dialog .jump-active').getAttribute('data-to'),first);
+  assert.equal(await page.locator('dialog .jump-active, #cover .jump-active').count(),0);
   await page.click('#start');
   assert.equal(await playing(page,'#cover','hero_horizon'),source);
   assert.equal((await inspectGPU(page,'webgl2')).mood,'cover');
@@ -325,9 +325,8 @@ async function verifyMotion(browser) {
   await page.waitForSelector('#webgl-stage.live');
 
   await page.click('#replay');
-  await page.click('dialog.ready .jump-active');
-  assert.equal(await current(page),first);
-  await page.click('#scroll');
+  await page.click('dialog.ready #panorama');
+  await page.click('.jumps [data-to="'+first+'"]');
   await page.waitForFunction(id=>document.querySelector('.jumps [aria-current]')?.dataset.to===id,first);
   await page.click('#story');
   assert.equal(await current(page),first);
@@ -412,6 +411,11 @@ async function verifyMotion(browser) {
   assert.ok((await reelLabels(page)).every(s=>s.rolling>0),'re-entry did not roll');
   await page.waitForFunction(()=>!document.querySelector('.digit-tray'));
   assert.ok(await page.locator('.counter').evaluateAll(nodes=>nodes.every(c=>c.textContent===c.dataset.final)));
+  const [dl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#share-card [data-card-download]')
+  ]);
+  assert.match(dl.suggestedFilename(), /^ai-wrapped-.*\.png$/);
   await page.click('#share-card .repack-btn');
   assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'sealed');
   await page.click('#share-card .pack-tear-trigger');
@@ -426,10 +430,11 @@ async function verifyMotion(browser) {
   assert.equal(await page.evaluate(()=>document.getAnimations().length),0);
   assert.ok(await page.locator('video').evaluateAll(els=>els.every(v=>v.paused)));
   await page.goto(url+'?lang=en');
-  await page.click('#start');
+  await page.click('#panorama');
   assert.equal(await page.locator('#webgl-stage').getAttribute('data-renderer'),null);
   assert.equal(await page.locator('video[src],.digit-tray').count(),0);
-  await page.click('#cover .jump-active');
+  await page.click('.jumps [data-to="'+first+'"]');
+  await page.click('#story');
   assert.equal(await current(page),first);
   assert.equal(await page.locator('html').getAttribute('data-language'),'en');
   await next(page,news);
@@ -476,7 +481,9 @@ async function inspectSwimmer(page, direction) {
 async function verifyBeats(browser) {
   const page = bind(await browser.newPage({locale:'en-US',hasTouch:true,viewport:{width:390,height:844}}));
   await page.goto(url);
-  await page.click('dialog.ready .jump-active');
+  await page.click('dialog.ready #panorama');
+  await page.click('.jumps [data-to="month-07"]');
+  await page.click('#story');
   await ready(page);
   const wheel = async (dy,id,beat) => {
     await page.mouse.wheel(0,dy);

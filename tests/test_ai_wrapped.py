@@ -723,12 +723,11 @@ class TestV6Story(unittest.TestCase):
     def test_first_active_shortcuts_and_navigation_across_gaps(self):
         doc = self.report((4, 8))
         cards = self.sections(doc)
-        self.assertIn('jump-intro" data-to="month-04"', doc)
-        self.assertIn('jump-cover" data-to="month-04"', cards["cover"])
+        self.assertNotIn('jump-intro', doc)
+        self.assertNotIn('jump-cover', cards["cover"])
         self.assertIn('jump-issue" data-to="month-04"', cards["month-03"])
         self.assertIn('jump-issue" data-to="month-08"', cards["month-05"])
         self.assertNotIn('jump-issue', cards["month-09"])
-        self.assertNotIn('jump-cover', self.sections(self.report((1,)))["cover"])
         self.assertEqual(doc.count('class="active-month"'), 2)
         self.assertEqual(doc.count('class="quiet-month"'), 10)
         self.assertTrue(set(re.findall(r'data-to="([^"]+)"', doc)) <= cards.keys())
@@ -1853,26 +1852,30 @@ class TestV67CollectorShareCard(unittest.TestCase):
         metrics = TestV3Data.series(msgs, "2026", name="小宇")
         ed = rw.build_default_editorial(metrics)
 
-        # Default brand_mode="yushu": intro credit + in-card colophon & QR + epilogue modal
+        # Default brand_mode="yushu": intro credit + minimal in-card colophon & PNG QR + download/share + epilogue modal
         doc_on = rw.render_html(metrics, ed, include_video=False)
         self.assertIn("宇数工作室 出品", doc_on)
+        self.assertIn("同款扫码获得", doc_on)
         self.assertIn('class="cc-foot has-brand rise"', doc_on)
         self.assertNotIn('class="brand-strip', doc_on)
         self.assertNotIn("回复「AI年报」", TestV6Story.sections(doc_on)["share-card"])
+        self.assertIn('data-card-download', TestV6Story.sections(doc_on)["share-card"])
+        self.assertIn('data-card-share', TestV6Story.sections(doc_on)["share-card"])
         self.assertIn('class="brand-qr"', doc_on)
-        self.assertIn('data:image/svg+xml;base64,', doc_on)
+        self.assertIn('.brand-qr{background-image:url("data:image/png;base64,', doc_on)
         self.assertIn('id="studio-modal"', doc_on)
         self.assertIn('data-open-studio', doc_on)
         self.assertIn("小宇Boi", doc_on)
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', doc_on))
 
-        # Opt-out brand_mode="off": completely clean white-label output
+        # Opt-out brand_mode="off": completely clean white-label output (download/share buttons still work)
         doc_off = rw.render_html(metrics, ed, include_video=False, brand_mode="off")
         self.assertNotIn("宇数工作室", doc_off)
         self.assertNotIn('class="cc-foot has-brand', doc_off)
         self.assertNotIn('id="studio-modal"', doc_off)
         self.assertNotIn('class="studio-trigger', doc_off)
-        self.assertNotIn('data:image/svg+xml;base64,', doc_off)
+        self.assertNotIn('.brand-qr{background-image:', doc_off)
+        self.assertIn('data-card-download', TestV6Story.sections(doc_off)["share-card"])
 
         # Custom --brand-qr override embeds provided PNG once
         with tempfile.TemporaryDirectory() as tmp:
