@@ -1714,7 +1714,7 @@ def pack_dial_svg() -> str:
 
 
 def pack_overlay(include_video: bool) -> str:
-    """Interactive 100bcards-style astrolabe stage × 4090 Blender foil pack reveal."""
+    """Interactive 100bcards-style astrolabe stage × 4090 Blender 1:1 foil pack reveal."""
     video = (f'<video class="pack-video" data-pack-video="{PACK_VIDEO}" muted '
              f'playsinline preload="none" aria-hidden="true"></video>') if include_video else ""
     return (
@@ -1726,6 +1726,7 @@ def pack_overlay(include_video: bool) -> str:
         + '<div class="pack-stage">'
         + '<div class="pack-sealed" aria-hidden="true"></div>'
         + video
+        + '<div class="pack-flash" aria-hidden="true"></div>'
         + '<div class="pack-mouth" aria-hidden="true"><i></i></div>'
         + '<button type="button" class="pack-tear-trigger" '
         + 'aria-label="向右撕开或点击拆开年度珍藏卡" data-en-label="Swipe right or tap to unseal your collector card">'
@@ -1936,19 +1937,24 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
         foot_right = ui(f"SSR · {apps_used} 款 AI 同行", f"SSR · {apps_used} AI TOOLS")
     else:
         foot_right = ui("SSR · 年度珍藏", "SSR · EDITION")
-    brand_strip = ""
     if brand:
         studio_zh = esc(brand["studio_zh"])
         studio_en = esc(brand["studio_en"])
         account = esc(brand["account"])
         keyword = esc(brand["keyword"])
-        brand_strip = (
-            '<div class="brand-strip rise">'
-            '<div class="brand-copy">'
-            f'<span class="brand-eyebrow">✦ {ui(studio_zh + " 出品", studio_en.upper() + " EDITION")}</span>'
-            f'<p class="brand-hook">{ui(f"搜公众号「{account}」回复「{keyword}」领同款", f"Scan or search \"{account}\" · Free Skill")}</p>'
+        foot_html = (
+            '<div class="cc-foot has-brand rise">'
+            '<div class="cc-brand-meta">'
+            f'<span class="cc-brand-title">✦ {ui(studio_zh + " 出品", studio_en.upper())} · AI WRAPPED {year_str}</span>'
+            f'<small class="cc-brand-sub">{ui(f"公众号「{account}」回复「{keyword}」领同款 · ", f"Search \"{account}\" · ")}{foot_right}</small>'
             '</div>'
             '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></span>'
+            '</div>'
+        )
+    else:
+        foot_html = (
+            '<div class="cc-foot rise">'
+            f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
             '</div>'
         )
     return (
@@ -1960,11 +1966,8 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
         '</header>'
         + tagline_html
         + body_html
-        + '<div class="cc-foot rise">'
-        f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
-        '</div>'
-        '</div>'
-        + brand_strip
+        + foot_html
+        + '</div>'
         + f'<button type="button" class="repack-btn rise">{icon("RotateCcw")} {ui("重拆卡包", "Replay pack")}</button>'
     )
 
@@ -2453,7 +2456,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.8.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.9.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 

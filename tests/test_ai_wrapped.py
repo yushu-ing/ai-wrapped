@@ -1853,10 +1853,11 @@ class TestV67CollectorShareCard(unittest.TestCase):
         metrics = TestV3Data.series(msgs, "2026", name="小宇")
         ed = rw.build_default_editorial(metrics)
 
-        # Default brand_mode="yushu": intro credit + share-card colophon & QR + epilogue modal
+        # Default brand_mode="yushu": intro credit + in-card colophon & QR + epilogue modal
         doc_on = rw.render_html(metrics, ed, include_video=False)
         self.assertIn("宇数工作室 出品", doc_on)
-        self.assertIn('class="brand-strip rise"', doc_on)
+        self.assertIn('class="cc-foot has-brand rise"', doc_on)
+        self.assertNotIn('class="brand-strip', doc_on)
         self.assertIn('class="brand-qr"', doc_on)
         self.assertIn('data:image/svg+xml;base64,', doc_on)
         self.assertIn('id="studio-modal"', doc_on)
@@ -1867,7 +1868,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
         # Opt-out brand_mode="off": completely clean white-label output
         doc_off = rw.render_html(metrics, ed, include_video=False, brand_mode="off")
         self.assertNotIn("宇数工作室", doc_off)
-        self.assertNotIn('class="brand-strip', doc_off)
+        self.assertNotIn('class="cc-foot has-brand', doc_off)
         self.assertNotIn('id="studio-modal"', doc_off)
         self.assertNotIn('class="studio-trigger', doc_off)
         self.assertNotIn('data:image/svg+xml;base64,', doc_off)

@@ -1111,7 +1111,7 @@ html:has(dialog[open]) { overflow: hidden }
   background: radial-gradient(ellipse 74% 58% at 50% 48%, rgba(44,104,230,.18), transparent 72%),
               linear-gradient(180deg, rgba(4,9,26,.34) 0%, transparent 18%, transparent 82%, rgba(4,9,26,.54) 100%) }
 .share-card .paper { z-index: 1; overflow: hidden }
-.share-card .content { justify-content: center; gap: 10px; position: relative }
+.share-card .content { justify-content: center; gap: 12px; position: relative }
 .ssr-rays {
   position: absolute; left: 50%; top: 50%; width: min(640px, 140vw); aspect-ratio: 1;
   margin-left: calc(min(640px, 140vw) / -2); margin-top: calc(min(640px, 140vw) / -2);
@@ -1123,8 +1123,8 @@ html:has(dialog[open]) { overflow: hidden }
   mask-image: radial-gradient(circle, rgba(0,0,0,.9) 18%, transparent 69%);
 }
 .collector-card {
-  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 11px;
-  padding: 16px 18px 13px; border-radius: 20px; overflow: hidden;
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 13px;
+  padding: 18px 19px 15px; border-radius: 22px; overflow: hidden;
   background: linear-gradient(156deg, rgba(16,38,94,.92) 0%, rgba(9,20,56,.96) 52%, rgba(6,13,38,.98) 100%);
   border: 1.5px solid rgba(246,216,137,.58);
   box-shadow: inset 0 0 0 1px rgba(154,205,255,.20), 0 24px 62px rgba(2,6,22,.70), 0 0 42px rgba(64,132,255,.22);
@@ -1195,8 +1195,15 @@ html:has(dialog[open]) { overflow: hidden }
 .cc-stamp.is-gold { border-color: rgba(246,216,137,.44); background: rgba(188,136,36,.18); color: #fff0bf }
 .cc-stamp.is-ice { border-color: rgba(136,208,255,.42); background: rgba(34,104,196,.22); color: #d8f0ff }
 .cc-empty { font-size: 1em; line-height: 1.7; color: #dbe9ff; padding-block: 18px; position: relative; z-index: 1 }
-.cc-foot { display: flex; justify-content: space-between; align-items: center; font-size: .72em;
-  letter-spacing: .12em; color: rgba(212,228,255,.72); padding-top: 2px; position: relative; z-index: 1 }
+.cc-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .72em;
+  letter-spacing: .12em; color: rgba(212,228,255,.72); padding-top: 4px; position: relative; z-index: 1 }
+.cc-foot.has-brand {
+  border-top: 1px solid rgba(246,216,137,.22); padding-top: 10px; margin-top: 2px;
+  letter-spacing: normal;
+}
+.cc-brand-meta { min-width: 0; display: flex; flex-direction: column; gap: 3px }
+.cc-brand-title { font-size: 1em; letter-spacing: .12em; color: #f7dc8e; font-weight: 600 }
+.cc-brand-sub { font-size: 1.03em; color: #dceaff; line-height: 1.32 }
 .repack-btn {
   align-self: center; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px;
   padding: 0 16px; min-height: 36px; border-radius: 999px; font-size: .82em; color: #e8f0ff;
@@ -1204,19 +1211,9 @@ html:has(dialog[open]) { overflow: hidden }
 }
 .repack-btn .icon { width: 14px }
 
-/* NetEase-style collector colophon bar & offline studio modal (Scheme 1) */
-.brand-strip {
-  position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 12px; border-radius: 14px;
-  background: linear-gradient(135deg, rgba(9,20,54,.84), rgba(5,12,34,.92));
-  border: 1px solid rgba(246,216,137,.28);
-  box-shadow: 0 10px 28px rgba(2,6,22,.42);
-}
-.brand-copy { min-width: 0 }
-.brand-eyebrow { display: block; font-size: .7em; letter-spacing: .14em; color: #f7dc8e; font-weight: 600 }
-.brand-hook { font-size: .77em; color: #e4efff; margin-top: 2px; line-height: 1.32 }
+/* In-card scannable QR & offline studio modal (Scheme 1 integrated colophon) */
 .brand-qr {
-  flex: none; width: 42px; height: 42px; border-radius: 7px;
+  flex: none; width: 40px; height: 40px; border-radius: 7px;
   background: #f8faff center / cover no-repeat;
   border: 1px solid rgba(246,216,137,.52);
   box-shadow: 0 4px 12px rgba(2,6,22,.45);
@@ -1271,23 +1268,41 @@ html:has(dialog[open]) { overflow: hidden }
   border-radius: 50%; background: rgba(2,6,20,.78); filter: blur(14px); pointer-events: none; z-index: 0;
   transition: opacity .3s ease;
 }
-.pack-stage { position: relative; width: 100%; height: 100%; overflow: hidden; z-index: 1; --tear: 0; display: grid; place-items: center }
+.pack-stage {
+  position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 100%; overflow: hidden; z-index: 1;
+  --tear: 0; --pack-l: 20.3%; --pack-r: 20.1%; --pack-seam-y: 24.5%;
+  display: grid; place-items: center;
+}
 .pack-sealed {
-  position: relative; width: 58%; height: 61%; margin-top: -18px;
-  transition: opacity .22s ease, transform .35s var(--ease);
-  filter: drop-shadow(0 24px 36px rgba(2,7,26,.68)) drop-shadow(0 0 28px rgba(82,148,255,.22));
+  position: absolute; inset: 0;
+  transition: opacity .2s ease, transform .18s cubic-bezier(.22,1,.36,1);
+  filter: drop-shadow(0 22px 34px rgba(2,7,26,.64)) drop-shadow(0 0 26px rgba(82,148,255,.20));
 }
 .pack-sealed::before { content: ""; position: absolute; inset: 0; background: center / contain no-repeat }
+.pack-stage.gripped .pack-sealed {
+  animation: none !important;
+  transform: translate3d(calc(var(--tear, 0) * 3px), 0, 0) rotateZ(calc(var(--tear, 0) * 1.4deg));
+}
 .pack-video {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-  opacity: 0; pointer-events: none; transition: opacity .18s ease;
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
-  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  opacity: 0; pointer-events: none; transition: opacity .14s ease;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 13%, black 87%, transparent),
+                      linear-gradient(180deg, transparent, black 6%, black 94%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, black 13%, black 87%, transparent),
+              linear-gradient(180deg, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
 }
 .pack-video.is-playing { opacity: 1 }
+.pack-flash {
+  position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 68% 64% at 50% 50%, rgba(255,244,200,.82), rgba(142,208,255,.32) 48%, transparent 74%);
+  transition: opacity .26s ease;
+}
+.share-card.unsealing .pack-flash { opacity: .72 }
 .pack-mouth {
-  position: absolute; left: 22%; right: 22%; top: 25.8%; height: 22px; pointer-events: none; z-index: 3;
-  display: flex; align-items: center;
+  position: absolute; left: var(--pack-l); right: var(--pack-r); top: calc(var(--pack-seam-y) - 10px);
+  height: 22px; pointer-events: none; z-index: 3; display: flex; align-items: center;
 }
 .pack-mouth i {
   width: 100%; height: 100%; border-radius: 99px; transform-origin: left center;
@@ -1296,14 +1311,14 @@ html:has(dialog[open]) { overflow: hidden }
   opacity: .95;
 }
 .pack-tear-trigger {
-  position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; padding: 0 0 28px;
+  position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; padding: 0 0 22px;
   background: transparent; border: 0; border-radius: 0; cursor: grab;
   display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-  transition: opacity .24s ease;
+  transition: opacity .22s ease;
 }
 .pack-tear-trigger:active { cursor: grabbing }
 .pack-seam {
-  position: absolute; top: 27.3%; left: 22%; width: 56%; height: 2px; border-radius: 99px;
+  position: absolute; top: var(--pack-seam-y); left: var(--pack-l); right: var(--pack-r); height: 2px; border-radius: 99px;
   background: rgba(255,232,168,.32); pointer-events: none;
 }
 .pack-seam-fill {
@@ -1323,19 +1338,19 @@ html:has(dialog[open]) { overflow: hidden }
 }
 .share-card[data-pack="opening"] :is(.pack-tear-trigger, .pack-dial, .pack-orbit, .pack-shadow) { opacity: 0; pointer-events: none }
 .share-card[data-pack="opening"] .pack-sealed.has-video { opacity: 0 }
-.share-card[data-pack="opening"] .pack-sealed:not(.has-video) { opacity: 0; transform: scale(1.06) }
+.share-card[data-pack="opening"] .pack-sealed:not(.has-video) { opacity: 0; transform: scale(1.04) }
 .export .pack-overlay, .export .repack-btn, .export .studio-trigger, .export #studio-modal { display: none !important }
-.compact .collector-card { gap: 8px; padding: 13px 15px 11px }
+.compact .collector-card { gap: 9px; padding: 14px 16px 12px }
 .compact .cc-head { padding-bottom: 7px }
-.compact .cc-id h2 { font-size: 1.76em }
-.compact .cc-stat > b { font-size: 2.08em }
+.compact .cc-id h2 { font-size: 1.78em }
+.compact .cc-stat > b { font-size: 2.12em }
 .compact .cc-grid { gap: 8px 11px; padding-block: 8px }
-.compact .cc-val { font-size: 1.2em }
-.compact .cc-val.cc-long { font-size: .92em }
+.compact .cc-val { font-size: 1.22em }
+.compact .cc-val.cc-long { font-size: .93em }
 .compact .cc-stamp { padding: 3.5px 8px; font-size: .72em }
-.compact .brand-strip { padding: 6px 10px }
-.compact .brand-qr { width: 36px; height: 36px }
-.compact .brand-hook { font-size: .72em }
+.compact .cc-foot.has-brand { padding-top: 8px }
+.compact .brand-qr { width: 34px; height: 34px }
+.compact .cc-brand-sub { font-size: .96em }
 .compact .repack-btn { min-height: 32px; font-size: .78em }
 .ada-stinger .content { justify-content: center; text-align: center; position: relative; padding-bottom: 10% }
 .ada-stinger footer { display: none }
@@ -1451,8 +1466,8 @@ html.story-mode, html.export { overflow: hidden }
   100% { transform: translate3d(60%,0,0); opacity: 0 }
 }
 @keyframes packFloat {
-  0% { transform: perspective(900px) translate3d(0,-7px,0) rotateY(-8deg) rotateZ(-.6deg) }
-  100% { transform: perspective(900px) translate3d(0,7px,0) rotateY(8deg) rotateZ(.6deg) }
+  0% { transform: perspective(900px) translate3d(0,-5px,0) rotateY(-4.5deg) rotateZ(-.35deg) }
+  100% { transform: perspective(900px) translate3d(0,5px,0) rotateY(4.5deg) rotateZ(.35deg) }
 }
 @keyframes packShadow {
   0% { transform: scaleX(.92); opacity: .52 }
@@ -1461,8 +1476,8 @@ html.story-mode, html.export { overflow: hidden }
 @keyframes tearGlide {
   0% { transform: translate3d(0,0,0) scale(.65); opacity: 0 }
   16%,74% { opacity: 1 }
-  90% { transform: translate3d(254px,0,0) scale(1); opacity: 1 }
-  100% { transform: translate3d(268px,0,0) scale(.65); opacity: 0 }
+  90% { transform: translate3d(262px,0,0) scale(1); opacity: 1 }
+  100% { transform: translate3d(274px,0,0) scale(.65); opacity: 0 }
 }
 @keyframes cardBloom { from { opacity: 0; transform: perspective(1050px) translate3d(0,18px,0) scale(.92) rotateX(7deg) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion:no-preference) {

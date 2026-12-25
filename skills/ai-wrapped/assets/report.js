@@ -1510,7 +1510,7 @@
       slide.classList.remove('unsealing');
     }
   }
-  function openPack(slide) {
+  function openPack(slide, fromDrag = false) {
     if (!slide || slide.dataset.pack === 'opening') return;
     if (reduced.matches) return finishUnseal(slide, true);
     clearTimeout(packTimer);
@@ -1519,18 +1519,24 @@
     settleNumbers(slide);
     slide.dataset.pack = 'opening';
     const st = slide.querySelector('.pack-stage');
-    if (st) st.style.setProperty('--tear', '1');
+    if (st) {
+      st.classList.remove('gripped');
+      st.style.setProperty('--tear', '1');
+    }
     const vid = slide.querySelector('video.pack-video');
     const sealed = slide.querySelector('.pack-sealed');
     if (!vid) {
-      packTimer = setTimeout(() => finishUnseal(slide), 360);
+      packTimer = setTimeout(() => finishUnseal(slide), 340);
       return;
     }
     const url = vid.src || getLoopUrl(vid.dataset.packVideo);
     if (!url) {
-      packTimer = setTimeout(() => finishUnseal(slide), 360);
+      packTimer = setTimeout(() => finishUnseal(slide), 340);
       return;
     }
+    // When the user dragged the seal manually, jump past the initial laser-zip (0.24s)
+    // right into the foil strip tearing open so there is zero double-tear stutter!
+    const startAt = fromDrag ? 0.24 : 0;
     vid.muted = true;
     vid.loop = false;
     vid.playsInline = true;
@@ -1542,7 +1548,7 @@
         sealed?.classList.add('has-video');
       });
       vid.addEventListener('timeupdate', () => {
-        if (slide.dataset.pack === 'opening' && vid.duration && vid.currentTime >= vid.duration - 0.16) {
+        if (slide.dataset.pack === 'opening' && vid.duration && vid.currentTime >= vid.duration - 0.14) {
           finishUnseal(slide);
         }
       });
@@ -1553,20 +1559,31 @@
         if (slide.dataset.pack === 'opening') finishUnseal(slide);
       });
     }
+    const seekAndPlay = () => {
+      try { vid.currentTime = startAt; } catch {}
+      const p = vid.play();
+      if (p && p.catch) {
+        p.catch(() => {
+          if (slide.dataset.pack === 'opening') finishUnseal(slide);
+        });
+      }
+    };
     if (!vid.src) {
       vid.preload = 'auto';
       vid.src = url;
-    }
-    try { vid.currentTime = 0; } catch {}
-    const playingPromise = vid.play();
-    if (playingPromise && playingPromise.catch) {
-      playingPromise.catch(() => {
-        if (slide.dataset.pack === 'opening') finishUnseal(slide);
-      });
+      if (startAt > 0) {
+        vid.addEventListener('loadedmetadata', () => {
+          if (slide.dataset.pack === 'opening') seekAndPlay();
+        }, {once: true});
+      } else {
+        seekAndPlay();
+      }
+    } else {
+      seekAndPlay();
     }
     packTimer = setTimeout(() => {
       if (slide.dataset.pack === 'opening') finishUnseal(slide);
-    }, 2600);
+    }, 2400);
   }
   function resealPack(slide) {
     if (!slide || reduced.matches) return;
@@ -1583,7 +1600,10 @@
     packOpened = false;
     slide.dataset.pack = 'sealed';
     const st = slide.querySelector('.pack-stage');
-    if (st) st.style.setProperty('--tear', '0');
+    if (st) {
+      st.classList.remove('gripped');
+      st.style.setProperty('--tear', '0');
+    }
   }
   if (shareCardSlide) {
     const trigger = shareCardSlide.querySelector('.pack-tear-trigger');
@@ -1592,6 +1612,7 @@
     trigger?.addEventListener('pointerdown', e => {
       if (e.button !== 0 || shareCardSlide.dataset.pack !== 'sealed') return;
       e.stopPropagation();
+      stageEl?.classList.add('gripped');
       tearDrag = {id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, ratio: 0};
       try { trigger.setPointerCapture(e.pointerId); } catch {}
     });
@@ -1600,24 +1621,27 @@
       const dx = e.clientX - tearDrag.x0;
       const dy = Math.abs(e.clientY - tearDrag.y0);
       if (Math.abs(dx) > 6 || dy > 6) tearDrag.moved = true;
-      const w = Math.max(120, (stageEl?.clientWidth || 320) * 0.58);
+      const w = Math.max(120, (stageEl?.clientWidth || 320) * 0.52);
       const ratio = Math.max(0, Math.min(1, dx / w));
       tearDrag.ratio = ratio;
       stageEl?.style.setProperty('--tear', ratio.toFixed(3));
-      if (ratio >= 0.56) {
+      if (ratio >= 0.58) {
         const pid = tearDrag.id;
         tearDrag = null;
         try { trigger.releasePointerCapture(pid); } catch {}
-        openPack(shareCardSlide);
+        openPack(shareCardSlide, true);
       }
     });
     const endTear = (e, cancelled = false) => {
       if (!tearDrag || e.pointerId !== tearDrag.id) return;
       const {ratio, moved, x0, y0} = tearDrag;
       tearDrag = null;
+      stageEl?.classList.remove('gripped');
       const dx = e.clientX - x0, dy = e.clientY - y0;
-      if (!cancelled && (ratio >= 0.36 || !moved)) {
-        openPack(shareCardSlide);
+      if (!cancelled && ratio >= 0.34) {
+        openPack(shareCardSlide, true);
+      } else if (!cancelled && !moved) {
+        openPack(shareCardSlide, false);
       } else {
         stageEl?.style.setProperty('--tear', '0');
         if (!cancelled && story && Math.hypot(dx, dy) >= 48) {

@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.9.0] - 2026-12-25
+
+### 更新内容
+- **开包动效全面重构（消除“划一下变大”跳变与二次重撕顿挫）**：
+  - **1:1 镜头像素级锁定**：使用 RTX 4090 Blender 4.3.2 将主摄像机统一锁定至 `z=12.6 / 85mm`，同步输出**未裁剪 3:4 透明底卡包**（`card_pack_sealed.webp`，56 KB）与 **1.90s 60fps 撕包翻转动画**（`card_pack_open.mp4`，336 KB），二者共享完全一致的 `.pack-stage` 3:4 坐标系与 Frame 0 机位姿态，点击或划开时 **0.0px 尺寸跳变**。
+  - **真物理拖拽接力 + 360° SSR 翻转辉光**：手指按下卡包时平滑稳住悬浮摇曳并随向右拉动产生真实箔片张力微倾；拖拽过阈触发开包时直接接力跳播至视频 `0.24s`（紧接撕口完成、银箔上卷掀开瞬间，彻底消灭“拉完又从左重撕一遍”的顿挫），点击则完整播放熔金激光撕口；卡片出袋后执行丝滑 360° 3D 鎏金翻转并在金色圣光渐亮瞬间无缝融为可交互 HTML 珍藏卡。
+- **宇数工作室署名与二维码彻底融入 SSR 珍藏卡内部**：移除原本漂浮在卡片外部的 `.brand-strip` 独立条，将「`✦ 宇数工作室 出品 · AI WRAPPED 2026` + 公众号「小宇Boi」同款提示 + `40×40px` 离线可扫二维码」通过 1px 香槟金细线直接嵌合进 `.collector-card` 底部落款区（`--brand off` 仍无缝回落为单行极简落款），整页回归一张完整无瑕的收藏级实体卡。
+
+### 修改内容
+- `skills/ai-wrapped/assets/art/card_pack_sealed.webp`、`assets/cinema3d/card_pack_open.mp4`：RTX 4090 Blender Cycles v4 1:1 锁定透明卡包与 360° 翻转开包动画。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：将出品微码融合进 `.cc-foot.has-brand`、实测对齐撕口坐标（`left=20.3% / right=20.1% / top=24.5%`）、新增 `.pack-stage.gripped` 张力物理、`.pack-flash` 圣光交接层与拖拽接力起播逻辑。
+- `tests/test_ai_wrapped.py`、`plugin.json`、`collect_chats.py`、`SKILL.md`、`README.md`、`references/spotify-design-spec.md`：更新断言检查卡内落款融合及版本号至 `6.9.0`。
+
+### 原因与踩坑
+- 此前 `card_pack_sealed.webp` 做了紧裁剪并在 CSS 中按 `58% × 61%` 居中，而 `card_pack_open.mp4` 按 `100% object-fit: cover` 铺满，导致从静态图切入视频瞬间卡包猛放大约 1.45 倍；改为同机位未裁剪 3:4 透明 WebP + 统一 3:4 `.pack-stage` 容器后，静动切换完全严丝合缝。
+- 外部独立的 `.brand-strip` 破坏了珍藏卡单一完整的实体卡廓形；内嵌到 `.collector-card` 内部底栏后视觉更高级、整体感更强，且 `index.html` 总体积反而再降 124 KB。
+
+### 验证方式
+- 本机 `python3 -m unittest -q tests/test_ai_wrapped.py` **64 / 64 通过**。
+- Windows RTX 4090 全量 `check_layout.cjs`（5 档 92/92 + 30 组双语视口 0 缺陷）、`check_motion.cjs`（137 处数字滚轮、8 段影片、拆包与重拆全通过），并逐帧目检未开包态、开包瞬间帧（验证 0 放大跳变）与融合落款的中英文 1080×1440 珍藏卡 PNG。
+
 ## [6.8.1] - 2026-12-25
 
 ### 更新内容
