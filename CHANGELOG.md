@@ -2,6 +2,22 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.8.1] - 2026-12-25
+
+### 更新内容
+- **星光热力图升级为 7 档极光→超新星色阶（`HEATMAP_PALETTE`）**：由原本 4 档青金色扩展为 **7 档高区分度宝石色谱**（深星蓝 `#204d78` → 海蔚蓝 `#267ba8` → 冰川青 `#2fb0bd` → 极光翡翠 `#4ce0be` → 荧光青柠 `#a7f2a8` → 香槟星金 `#ffe195` → 超新星珊瑚橙 `#ff8364`），结合活跃日排名分位中点算法（相同消息量严格同色、抗 20× 极值脉冲），并同步更新图例色阶条为 7 段清晰色块。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`：新增 `HEATMAP_PALETTE`、`HEATMAP_CUTOFFS` 与 `_heatmap_tone()` 7 档分位着色逻辑。
+- `skills/ai-wrapped/assets/report.css`：将 `.calendar-year i` 图例更新为 7 段阶梯色阶条。
+- `tests/test_ai_wrapped.py`：更新热力图回归断言验证 7 档色阶在极值脉冲与 `n=8` 边界下全部生效。
+
+### 原因与踩坑
+- 此前 4 档青金色阶在 122 个活跃日上约 85% 日期集中在相近的 2 档青绿色里，视觉层次偏平；扩充至 7 档蓝→青→绿→青柠→金→珊瑚渐变后，日常活跃、高强度日与冲刺爆肝日的冷暖层次一眼分明。
+
+### 验证方式
+- 本机 `python3 -m unittest -q tests/test_ai_wrapped.py` 64/64 通过，并在 Windows RTX 4090 导出目检 `heatmap` 1080×1440 高清图及复核布局零溢出。
+
 ## [6.8.0] - 2026-12-25
 
 ### 更新内容

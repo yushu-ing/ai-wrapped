@@ -1538,14 +1538,14 @@ class TestV65PurificationAndAuditFixes(unittest.TestCase):
         self.assertNotIn("finale", idx.illustrated)
         self.assertIn("news-07", idx.illustrated)
 
-        # 5. Quantile heatmap resists single-month extreme outliers so all 4 active tiers appear
+        # 5. Quantile heatmap resists single-month extreme outliers so all 7 active tiers appear
         hm = TestV3Data.series([TestV3Data.msg("2026-07-01T12:00")])
         hm["daily_heatmap"] = {
             f"2026-07-{d:02d}": d * 5 for d in range(1, 21)
         }
         hm["daily_heatmap"]["2026-12-18"] = 2000  # 20x outlier spike
         svg = rw.render_heatmap_svg(hm)
-        for tone in ("#366f83", "#4bafbb", "#83e5d8", "#ffe195"):
+        for tone in rw.HEATMAP_PALETTE:
             self.assertIn(f'fill="{tone}"', svg)
 
 
@@ -1753,10 +1753,10 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
         self.assertIn("你写 0.7 套 · AI 回 7.5 套", card)
         self.assertNotIn("· 占 ", card)
 
-        # 2. Heatmap n=8 always colors max day gold #ffe195
+        # 2. Heatmap n=8 always colors max day with top supernova peak tier
         hm = TestV3Data.series([TestV3Data.msg("2026-07-01T12:00")])
         hm["daily_heatmap"] = {f"2026-07-{d:02d}": d * 10 for d in range(1, 9)}
-        self.assertIn('fill="#ffe195"', rw.render_heatmap_svg(hm))
+        self.assertIn(f'fill="{rw.HEATMAP_PALETTE[-1]}"', rw.render_heatmap_svg(hm))
 
         # 3. Exporter rejects symlink destination and validates Sub-filtered gradient PNG & missing IEND
         def chunk(name, content):

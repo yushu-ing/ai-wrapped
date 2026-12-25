@@ -488,7 +488,12 @@ html:has(dialog[open]) { overflow: hidden }
 .calendar-year { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: .68em }
 .calendar-year > div,.streak { display: flex; align-items: center; justify-content: space-between; gap: .5em; font-weight: 500 }
 .calendar-year span, .streak > span { color: var(--silver); font-size: .9em }
-.calendar-year i { display: inline-block; width: 3.4em; height: .65em; border-radius: 6px; background: linear-gradient(90deg,#356982,#70dacc,#ffde8e) }
+.calendar-year i {
+  display: inline-block; width: 5.2em; height: .68em; border-radius: 6px; vertical-align: -.08em;
+  background: linear-gradient(90deg,
+    #204d78 0 14.3%, #267ba8 14.3% 28.6%, #2fb0bd 28.6% 42.9%,
+    #4ce0be 42.9% 57.1%, #a7f2a8 57.1% 71.4%, #ffe195 71.4% 85.7%, #ff8364 85.7% 100%);
+}
 .heatmap-svg { display: block; width: 100%; height: auto; min-width: 0 }
 .heatmap article { padding: 24px 26px 14px; --gap: 12px }
 .heatmap .content { gap: 8px }

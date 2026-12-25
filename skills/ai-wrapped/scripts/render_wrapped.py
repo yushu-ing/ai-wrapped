@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import bisect
 import calendar
 import collections
 import datetime as dt
@@ -53,6 +54,16 @@ MONTH_THEMES = [
     ("#1c0a1e", "#6c1d42", "#ffc4d2"),  # 12 Dec: Gala Ruby-Plum
 ]
 APP_COLORS = ["#f7d97e", "#7ed6fa", "#c4b5ff", "#ff8fa3", "#7ee3be", "#b4c2de"]
+HEATMAP_PALETTE = (
+    "#204d78",  # 1: Deep Starlight Indigo-Blue
+    "#267ba8",  # 2: Luminous Ocean Cerulean
+    "#2fb0bd",  # 3: Glacier Turquoise
+    "#4ce0be",  # 4: Aurora Mint-Emerald
+    "#a7f2a8",  # 5: Starlight Seafoam-Lime
+    "#ffe195",  # 6: Champagne Star-Gold
+    "#ff8364",  # 7: Supernova Coral-Amber Peak
+)
+HEATMAP_CUTOFFS = (0.16, 0.32, 0.50, 0.68, 0.83, 0.93)
 CINEMA_LOOPS = ("hero_horizon", "crystal_vinyl", "night_moon_sky", "prism_aurora",
                 "starship_catch", "starship_orbit_3d", "crown_monolith")
 PACK_VIDEO = "card_pack_open"
@@ -555,18 +566,32 @@ def calendar_counts(metrics: Dict[str, Any]) -> Dict[str, int]:
     return counts
 
 
+def _heatmap_tone(value: int, mx: int, nonzero: Sequence[int]) -> str:
+    """Map an active day's message count to a 7-tier Aurora-to-Supernova spectrum."""
+    if value <= 0:
+        return "#ffffff1a"
+    if value >= mx:
+        return HEATMAP_PALETTE[-1]
+    n = len(nonzero)
+    if n >= 8 and nonzero[-1] > nonzero[0]:
+        lo = bisect.bisect_left(nonzero, value)
+        hi = bisect.bisect_right(nonzero, value)
+        rank = (lo + hi - 1) / (2.0 * (n - 1))
+        for idx, cut in enumerate(HEATMAP_CUTOFFS):
+            if rank < cut:
+                return HEATMAP_PALETTE[idx]
+        return HEATMAP_PALETTE[-1]
+    tone = math.sqrt(value / max(1, mx))
+    idx = min(len(HEATMAP_PALETTE) - 1, int(tone * len(HEATMAP_PALETTE)))
+    return HEATMAP_PALETTE[idx]
+
+
 def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
     """Start a fresh Monday-aligned grid in July, doubling the space per week."""
     year = calendar_year(metrics)
     daily = calendar_counts(metrics)
     mx = max(daily.values(), default=1) or 1
     nonzero = sorted(v for v in daily.values() if v > 0)
-    if len(nonzero) >= 8:
-        q1 = nonzero[int(len(nonzero) * 0.25)]
-        q2 = nonzero[int(len(nonzero) * 0.60)]
-        q3 = nonzero[min(len(nonzero) - 2, int(len(nonzero) * 0.88))]
-    else:
-        q1 = q2 = q3 = 0
     cells, labels = [], []
     step, cell, gap_y = 17, 14, 166
     halves = (
@@ -587,17 +612,7 @@ def render_heatmap_svg(metrics: Dict[str, Any]) -> str:
                 labels.append(
                     f'<text x="{x+7}" y="{y0+18}" data-en="{MONTH_NAMES_SHORT[date.month-1]}">{date.month}月</text>')
             value = daily.get(date.strftime("%m-%d"), 0)
-            if not value:
-                fill = "#ffffff1c"
-            elif value >= mx:
-                fill = "#ffe195"
-            elif q3 > q1:
-                fill = ("#366f83" if value <= q1 else "#4bafbb" if value <= q2
-                        else "#83e5d8" if value <= q3 else "#ffe195")
-            else:
-                tone = math.sqrt(value / mx)
-                fill = ("#366f83" if tone < .19 else "#4bafbb"
-                        if tone < .44 else "#83e5d8" if tone < .72 else "#ffe195")
+            fill = _heatmap_tone(value, mx, nonzero)
             when = date.isoformat() if metrics.get("target_year_int") else date.strftime("%m-%d")
             wave = (band_idx * 27 + week) * 14 + row * 24
             cells.append(f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="3.5" fill="{fill}" '
@@ -2438,7 +2453,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                      brand_mode=args.brand, brand_qr=args.brand_qr), encoding="utf-8")
     md_path.write_text(render_markdown(metrics, editorial), encoding="utf-8")
 
-    print(json.dumps({"status": "ok", "version": "6.8.0", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
+    print(json.dumps({"status": "ok", "version": "6.8.1", "html_path": str(html_path.resolve()), "markdown_path": str(md_path.resolve()), "year": metrics["year"], "video_loops": not args.no_video, "brand": args.brand}, ensure_ascii=False, indent=2))
     return 0
 
 
