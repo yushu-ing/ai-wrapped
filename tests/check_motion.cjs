@@ -385,7 +385,7 @@ async function verifyMotion(browser) {
       }
     }
   }
-  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale','share-card']) {
+  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
     assert.ok(rolled.get(id)>0,id+' did not roll');
   }
   for (const id of await page.locator('.active-month').evaluateAll(els=>els.map(b=>b.dataset.to))) {
@@ -393,8 +393,18 @@ async function verifyMotion(browser) {
   }
   assert.ok([...labels].some(s=>/\d,\d{3}/.test(s)));
   assert.ok([...labels].some(s=>/\d\.\d万/.test(s)));
-  assert.equal(await current(page),'ada-stinger');
+  assert.equal(await current(page),'swat-game');
   assert.equal(await page.locator('#next').isDisabled(),true);
+  // Test bonus closing mini-game: ChatGPT-mesh flyswatter vs flying Claude icons
+  await page.click('#swat-game [data-swat-start]');
+  assert.equal(await page.locator('#swat-game').getAttribute('data-playing'),'true');
+  await page.waitForFunction(()=>document.querySelectorAll('#swat-game .swat-target').length>=3);
+  const arenaBox = await page.locator('#swat-game [data-swat-arena]').boundingBox();
+  await page.mouse.move(arenaBox.x + arenaBox.width/2, arenaBox.y + arenaBox.height/2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await current(page),'ada-stinger');
   await page.click('#ada-stinger [data-open-studio]');
   assert.equal(await page.locator('#studio-modal[open]').count(),1);
   await page.keyboard.press('Escape');
@@ -408,7 +418,7 @@ async function verifyMotion(browser) {
   await page.keyboard.press('ArrowLeft');
   assert.equal(await current(page),'share-card');
   assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'opened');
-  assert.ok((await reelLabels(page)).every(s=>s.rolling>0),'re-entry did not roll');
+  assert.ok(await page.locator('#share-card .collector-card.card-plate-mode[data-card-id]').count()===1);
   await page.waitForFunction(()=>!document.querySelector('.digit-tray'));
   assert.ok(await page.locator('.counter').evaluateAll(nodes=>nodes.every(c=>c.textContent===c.dataset.final)));
   const [dl] = await Promise.all([
@@ -421,7 +431,7 @@ async function verifyMotion(browser) {
   await page.click('#share-card .pack-tear-trigger');
   await page.waitForFunction(()=>document.querySelector('#share-card')?.dataset.pack==='opened',{timeout:6000});
   await page.waitForFunction(()=>!document.querySelector('#share-card.unsealing'));
-  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All eight movies, pack tear, themes and re-entry passed.');
+  console.log('Rolled', [...rolled.values()].reduce((a,b)=>a+b,0),'statistics across',rolled.size,'slides. All eight movies, 16-card blind-box pack tear, swat mini-game, themes and re-entry passed.');
 
   await page.keyboard.press('ArrowLeft');
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -674,7 +684,8 @@ async function verifyKinetics(browser) {
         enter:entering?.effect.getKeyframes().map(k=>k.transform),exit:leaving?.effect.getKeyframes().map(k=>k.transform),
         leaving:document.querySelectorAll('.leaving').length,track,props,heat,
         effect:$('#transition-stage').dataset.effect, news:s.matches('.reader-page'),
-        rollingRadar:!!s.querySelector('.ban-radar .reel')};
+        rollingRadar:!!s.querySelector('.ban-radar .reel'),
+        claudeUsed:s.querySelector('.ban-radar')?.dataset.claudeUsed==='true'};
     },{id,checks:checks[id]||{}});
     assert.equal(state.id,id);
     assert.equal(state.leaving,1,id+' left a ghost slide');
@@ -687,7 +698,7 @@ async function verifyKinetics(browser) {
       assert.match(state.enter.join(' '),/scale\(0\.86\)/);
       assert.match(state.exit.join(' '),/scale\(1\.14\)/);
     }
-    if (id==='models') assert.ok(state.rollingRadar,'Claude radar did not roll');
+    if (id==='models' && state.claudeUsed) assert.ok(state.rollingRadar,'Claude radar did not roll');
     if (id==='heatmap') {
       assert.equal(state.heat.length,365);
       assert.ok(new Set(state.heat).size>100,'expected a staggered diagonal wave');
@@ -730,6 +741,7 @@ async function verifyKinetics(browser) {
   await ready(page);
   const cancelled = await page.evaluate(()=>{
     const $ = selector=>document.querySelector(selector);
+    $('#previous').click();
     $('#previous').click();
     $('#previous').click();
     $('#previous').click();

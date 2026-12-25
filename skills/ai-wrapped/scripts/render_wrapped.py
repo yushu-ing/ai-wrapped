@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v6.11 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v7.0 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ ASSETS = pathlib.Path(__file__).resolve().parent.parent / "assets"
 
 # Public editorial copy, separate from the chat metrics and author overrides.
 ISSUES = json.loads((ASSETS / "chronicle-2026.json").read_text(encoding="utf-8"))
+CARD_CATALOG: List[Dict[str, Any]] = json.loads((ASSETS / "cards" / "catalog.json").read_text(encoding="utf-8"))
 
 _DISPLAY_CHARS_PATH = ASSETS / "fonts" / "wrapped-display.chars.txt"
 _DISPLAY_GLYPHS = frozenset(_DISPLAY_CHARS_PATH.read_text(encoding="utf-8")) if _DISPLAY_CHARS_PATH.is_file() else frozenset()
@@ -1909,240 +1910,363 @@ def pack_overlay(include_video: bool) -> str:
     )
 
 
+def draw_collector_card(metrics: Dict[str, Any], card_choice: str = "auto",
+                        seed: Optional[str] = None, include_mascot: bool = True) -> Dict[str, Any]:
+    """Draw one locked collector card edition (Scheme B: one draw per generated report)."""
+    choice = (card_choice or "auto").strip().lower()
+    if choice != "auto":
+        for card in CARD_CATALOG:
+            if card["id"].lower() == choice:
+                return card
+        matches = [c for c in CARD_CATALOG if choice in c["id"].lower() or choice in c["name_zh"].lower() or choice in c["name_en"].lower()]
+        if matches:
+            return matches[0]
+        valid = ", ".join(c["id"] for c in CARD_CATALOG)
+        raise ValueError(f"Unknown --card '{card_choice}'. Choose 'auto' or one of: {valid}")
+
+    is_2026 = metrics.get("target_year_int") == 2026
+    pool = [c for c in CARD_CATALOG if (is_2026 or c.get("timeless"))]
+    if not include_mascot:
+        pool = [c for c in pool if c["id"] != "10-blue-whale-girl"]
+    if not pool:
+        pool = CARD_CATALOG
+    total_w = sum(float(c.get("prob", 1.0)) for c in pool)
+    rng = random.Random(seed) if seed is not None else random.SystemRandom()
+    pick = rng.uniform(0.0, total_w)
+    acc = 0.0
+    for card in pool:
+        acc += float(card.get("prob", 1.0))
+        if pick <= acc:
+            return card
+    return pool[-1]
+
+
+def _fmt_card_prob(prob: float) -> str:
+    return f"{int(prob)}%" if float(prob).is_integer() else f"{prob:.1f}%"
+
+
+def _slot_font_var(ff: str) -> str:
+    return {
+        "display": "var(--display)",
+        "serif": "var(--serif)",
+        "mono": "var(--mono)",
+    }.get(ff, "var(--sans)")
+
+
+def _slot_style(x: float, y: float, max_w: float, align: str = "left",
+                fs: float = 18.0, fw: int = 500, ff: str = "sans",
+                color: str = "#ffffff", rot: float = 0.0) -> str:
+    lh = "1.06"
+    parts = [
+        f"left:{x / 540 * 100:.4f}%",
+        f"top:{y / 720 * 100:.4f}%",
+        f"--mw:{max_w / 540 * 100:.4f}%",
+        f"--fs:{fs:.2f}",
+        f"line-height:{lh}",
+        f"font-weight:{int(fw)}",
+        f"font-family:{_slot_font_var(ff)}",
+        f"color:{color}",
+    ]
+    tx = "-50%" if align == "center" else ("-100%" if align == "right" else "0")
+    if rot and abs(rot) > 0.2:
+        parts.append(f"transform:translateX({tx}) rotate({rot:.1f}deg)")
+    elif tx != "0":
+        parts.append(f"transform:translateX({tx})")
+    if align != "left":
+        parts.append(f"text-align:{align}")
+    return ";".join(parts)
+
+
 def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
-               brand: Optional[Dict[str, str]] = None) -> str:
-    """SSR Collector's Share Card — second-to-last slide built for screenshots & social sharing."""
+               brand: Optional[Dict[str, str]] = None,
+               edition: Optional[Dict[str, Any]] = None) -> str:
+    """16-Edition Collectible Blind-Box Share Card (Scheme B: one drawn edition locked per report)."""
+    card = edition or draw_collector_card(metrics)
     t = metrics["totals"]
     p = metrics["personality"]
-    year_str = esc(metrics["year"])
-    username = esc(metrics["user_name"])
-    is_year = bool(metrics.get("target_year_int"))
-    kicker = ui(f"{year_str} 年度 AI 档案" if is_year else "历年 AI 档案",
-                f"{year_str} AI COLLECTOR CARD" if is_year else "ALL-TIME COLLECTOR CARD")
-    serial = (f'NO. {year_str} · {t["active_days"]}D'
-              if t["total_messages"] else f'NO. {year_str} · SEALED')
+    year_str = str(metrics["year"])
+    user_raw = str(metrics["user_name"])
+    user_handle = f"@{user_raw}"
+    soul_code = str(p["code"]) if t["user_messages"] else (year_str if metrics.get("target_year_int") else "AI")
 
-    if t["user_messages"]:
-        soul_html = (f'<div class="cc-soul"><span class="cc-rarity">SSR</span>'
-                     f'<strong>{esc(p["code"])}</strong>'
-                     f'<small>{ui(p["title_cn"], p["title_en"].title())}</small></div>')
-        axes = p.get("axes") or []
-        ax_zh = " · ".join(a["label"] for a in axes[:3]) if axes else p["title_cn"]
-        traits_en = {"N": "Night Owl", "D": "Daytime", "B": "Long-Form", "S": "Concise",
-                     "L": "Loyal", "P": "Multi-Tool", "M": "Sprint-Driven", "R": "Steady"}
-        ax_en = " · ".join(traits_en.get(a["code"], a["code"]) for a in axes[:3]) if axes else p["title_en"].title()
-        tagline_html = f'<p class="cc-tagline rise">{ui(ax_zh, ax_en)}</p>'
+    # Core 5 user metrics (airy poster diet — zero dense prose or AI-slop pill chips)
+    if t["total_messages"]:
+        _, _, tot_chars = char_split(t)
+        if tot_chars >= 10_000:
+            words_num_zh = f"{tot_chars / 10_000:.1f}"
+            words_unit_zh = "万字"
+        else:
+            words_num_zh = f"{tot_chars:,}"
+            words_unit_zh = "字"
+        words_num_en = compact_english(tot_chars)
+        words_unit_en = "chars"
     else:
-        soul_html = (f'<div class="cc-soul"><span class="cc-rarity">SSR</span>'
-                     f'<strong>{year_str if is_year else "AI"}</strong>'
-                     f'<small>{ui("待揭晓", "To come")}</small></div>')
-        tagline_html = ""
+        words_num_zh, words_unit_zh = "0", "字"
+        words_num_en, words_unit_en = "0", "chars"
 
-    # Dynamic achievement foil stamps (Claude ban badge only when Claude was actually used or bans reported)
-    stamps: List[str] = []
+    if metrics.get("top_catchphrases"):
+        c0 = metrics["top_catchphrases"][0]
+        phrase_val = str(c0["phrase"])
+        phrase_cnt = f'×{int(c0["count"]):,}'
+    else:
+        phrase_val = "待揭晓" if not t["total_messages"] else "—"
+        phrase_cnt = ""
+
+    if metrics.get("top_keywords"):
+        k0 = metrics["top_keywords"][0]
+        word_val = str(k0["word"])
+        word_cnt = f'×{int(k0["count"]):,}'
+    else:
+        word_val = "待记录" if not t["total_messages"] else "—"
+        word_cnt = ""
+
+    if metrics.get("top_apps"):
+        a0 = metrics["top_apps"][0]
+        agent_id = str(a0["id"])
+        agent_val = str(a0["label"])
+    else:
+        agent_id, agent_val = "", "—"
+
+    if metrics.get("top_models"):
+        m0 = metrics["top_models"][0]
+        model_id = str(m0["model"])
+        model_val = str(m0["model"])
+    else:
+        model_id, model_val = "", "—"
+
+    agent_brand_key = brand_key(agent_id) if agent_id else ""
+    model_brand_key = brand_key(model_id) if model_id else ""
+
+    # Claude ban status: ONLY surface when Claude was actually used AND banned (or manually overridden)
+    ban_note_zh = ban_note_en = ""
     ban_ev = metrics.get("claude_bans")
     if ban_ev is not None and claude_was_used(metrics):
         ban_n = ban_ev["manual_override"] if ban_ev.get("manual_override") is not None else ban_ev["detected_incidents"]
         if ban_n >= 3:
-            b_cls = "is-danger"
-            b_zh = f'Claude 封号 ×{count(ban_n)} · 越封越勇'
-            b_en = f'Claude Bans ×{count(ban_n)} · Unstoppable'
+            ban_note_zh, ban_note_en = f"Claude 封号 ×{ban_n} · 越封越勇", f"Claude Bans ×{ban_n} · Unstoppable"
         elif ban_n >= 1:
-            b_cls = "is-warn"
-            b_zh = f'Claude 封号 ×{count(ban_n)} · 高危幸存者'
-            b_en = f'Claude Bans ×{count(ban_n)} · Survivor'
-        else:
-            b_cls = "is-safe"
-            b_zh = f'Claude {count(0)} 封号 · 稳如老狗'
-            b_en = f'{count(0)} Claude Bans · Unscathed'
-        stamps.append(f'<span class="cc-stamp {b_cls}">{logo("claude")}<span>{edition_html(b_zh, b_en)}</span></span>')
+            ban_note_zh, ban_note_en = f"Claude 封号 ×{ban_n} · 幸存者", f"Claude Bans ×{ban_n} · Survivor"
+        elif ban_ev.get("manual_override") == 0 or ban_ev.get("claude_messages", 0) > 0:
+            ban_note_zh, ban_note_en = "Claude 0 封号 · 稳如老狗", "0 Claude Bans · Unscathed"
 
-    if not t["total_messages"]:
-        stamp_row = f'<div class="cc-stamps rise">{"".join(stamps)}</div>' if stamps else ""
-        body_html = (
-            f'<p class="cc-empty rise">{ui("这里封存着你的年度 AI 印记。等第一句提问落下，再拆开这张专属珍藏卡。", "Your collector card awaits your first conversation.")}</p>'
-            + stamp_row
-        )
-    else:
-        u_chars, a_chars, tot_chars = char_split(t)
-        zh_chars = fmt_chars_cn(tot_chars)[:-1]
-        en_chars = compact_english(tot_chars)
-        chars_fig = (edition_html(f'{count(zh_chars)}<small>字</small>', count(en_chars))
-                     if zh_chars != en_chars else f'{count(zh_chars)}<small data-edition="zh">字</small>')
-        if u_chars and a_chars:
-            if a_chars >= u_chars:
-                rv = a_chars / u_chars
-                r_txt = f"{rv:,.0f}" if rv >= 100 else f"{rv:.1f}"
-                ratio_zh, ratio_en = f"1 : {r_txt}", f"1 : {r_txt}"
+    credit_title_zh = f'{brand["studio_zh"]} 出品' if brand else ""
+    credit_title_en = str(brand["studio_en"]).upper() if brand else ""
+    credit_sub_zh = "同款扫码获得" if brand else ""
+    credit_sub_en = "Scan for yours" if brand else ""
+
+    # Resolve every declarative slot in the drawn edition for BOTH live DOM & 1080x1440 Canvas export
+    text_map: Dict[str, tuple[str, str]] = {
+        "user": (user_handle, user_handle),
+        "year": (year_str, year_str),
+        "user_year": (f"{user_handle} · {year_str}", f"{user_handle} · {year_str}"),
+        "soul_code": (soul_code, soul_code),
+        "words_label": ("年度字数", "TOTAL WORDS"),
+        "words_num": (words_num_zh, words_num_en),
+        "words_unit": (words_unit_zh, words_unit_en),
+        "phrase_label": ("年度口头禅", "CATCHPHRASE"),
+        "phrase_val": (phrase_val, phrase_val if t["total_messages"] else "To come"),
+        "phrase_cnt": (phrase_cnt, phrase_cnt),
+        "word_label": ("最常说的词", "TOP WORD"),
+        "agent_label": ("年度 Agent", "TOP AGENT"),
+        "agent_val": (agent_val, agent_val),
+        "model_label": ("年度模型", "TOP MODEL"),
+        "model_val": (model_val, model_val),
+        "credit_title": (credit_title_zh, credit_title_en),
+        "credit_sub": (credit_sub_zh, credit_sub_en),
+    }
+    pair_map: Dict[str, tuple[str, str, str, str]] = {
+        "user_year_pair": (user_handle, year_str, user_handle, year_str),
+        "words": (words_num_zh, words_unit_zh, words_num_en, words_unit_en),
+        "phrase": (phrase_val, phrase_cnt, phrase_val if t["total_messages"] else "To come", phrase_cnt),
+        "word": (word_val, word_cnt, word_val if t["total_messages"] else "To come", word_cnt),
+    }
+
+    slot_nodes: List[str] = []
+    export_slots: List[Dict[str, Any]] = []
+
+    for sl in card["slots"]:
+        kind = sl["kind"]
+        key = sl.get("key", "")
+        if kind == "qr":
+            if not brand:
+                continue
+            q_style = (f'left:{sl["x"] / 540 * 100:.4f}%;top:{sl["y"] / 720 * 100:.4f}%;'
+                       f'width:{sl["size"] / 540 * 100:.4f}%;height:{sl["size"] / 720 * 100:.4f}%')
+            slot_nodes.append(
+                f'<span class="cc-slot cc-qr-slot brand-qr" style="{q_style}" role="img" '
+                f'aria-label="扫码获取同款 AI 年报" data-en-label="Scan for yours"></span>'
+            )
+            export_slots.append({"kind": "qr", "x": sl["x"], "y": sl["y"], "size": sl["size"]})
+            continue
+
+        if kind == "text":
+            if key in ("credit_title", "credit_sub") and not brand:
+                continue
+            if key == "stamp":
+                zh_txt = str(sl.get("staticZh", "")).replace("{year}", year_str)
+                en_txt = str(sl.get("staticEn", "")).replace("{year}", year_str)
             else:
-                iv = u_chars / a_chars
-                r_txt = f"{iv:,.0f}" if iv >= 100 else f"{iv:.1f}"
-                ratio_zh, ratio_en = f"{r_txt} : 1", f"{r_txt} : 1"
-        else:
-            ratio_zh, ratio_en = "", ""
-        if tot_chars >= 880_000:
-            books = f"{tot_chars / 880_000:.1f}"
-            scale_zh, scale_en = f"{books} 套《三体》", f"{books} Three-Body"
-        elif tot_chars >= 100_000:
-            novels = f"{tot_chars / 100_000:.1f}"
-            scale_zh, scale_en = f"{novels} 部小说", f"{novels} novels"
-        else:
-            pages = max(1, round(tot_chars / 1_000))
-            scale_zh, scale_en = f"{pages} 页 A4", f"{pages} A4 pages"
-        chars_sub_zh = f"{ratio_zh} · {scale_zh}" if ratio_zh else scale_zh
-        chars_sub_en = f"{ratio_en} · {scale_en}" if ratio_en else scale_en
+                zh_txt, en_txt = text_map.get(key, ("", ""))
+            if not zh_txt and not en_txt:
+                continue
+            ff = sl["ff"]
+            fb_cls = " sans-fallback" if needs_sans_fallback(zh_txt) else ""
+            if ff == "display" and fb_cls:
+                ff = "sans"
+            st = _slot_style(sl["x"], sl["y"], sl["maxW"], sl.get("align", "left"),
+                             sl["fs"], sl["fw"], ff, sl["color"], sl.get("rot", 0.0))
+            inner = ui(zh_txt, en_txt) if zh_txt != en_txt else esc(zh_txt)
+            slot_nodes.append(f'<span class="cc-slot cc-slot-text{fb_cls}" data-key="{esc(key)}" style="{st}">{inner}</span>')
+            export_slots.append({
+                "kind": "text", "key": key, "x": sl["x"], "y": sl["y"], "maxW": sl["maxW"],
+                "align": sl.get("align", "left"), "fs": sl["fs"], "fw": sl["fw"], "ff": ff,
+                "color": sl["color"], "rot": sl.get("rot", 0.0), "zh": zh_txt, "en": en_txt,
+            })
+            continue
 
-        msgs_fig = (edition_html(f'{count(t["total_messages"])}<small>条</small>', count(t["total_messages"]))
-                    if t["total_messages"] < 100_000 else
-                    edition_html(f'{count(fmt_num(t["total_messages"]))}<small>条</small>', count(compact_english(t["total_messages"]))))
-        streak_d = int(metrics.get("streak", {}).get("days") or 0)
-        if streak_d >= 2:
-            msgs_sub_zh = f'{t["active_days"]} 天 · 连肝 {streak_d} 天'
-            msgs_sub_en = f'{t["active_days"]}d · {streak_d}d streak'
-        else:
-            msgs_sub_zh = f'{t["active_days"]} 天 · {t["sessions"]:,} 段'
-            msgs_sub_en = f'{t["active_days"]}d · {t["sessions"]:,} chats'
+        if kind == "pair":
+            az, bz, ae, be = pair_map.get(key, ("", "", "", ""))
+            if not az and not bz:
+                continue
+            sep = sl.get("sep", "")
+            a_st, b_st = sl["a"], sl["b"]
+            fb_a = " sans-fallback" if needs_sans_fallback(az) else ""
+            ff_a = "sans" if (a_st["ff"] == "display" and fb_a) else a_st["ff"]
+            ff_b = "sans" if (b_st["ff"] == "display" and needs_sans_fallback(bz)) else b_st["ff"]
+            box_st = _slot_style(sl["x"], sl["y"], sl["maxW"], sl.get("align", "left"),
+                                 a_st["fs"], a_st["fw"], ff_a, a_st["color"], a_st.get("rot", 0.0))
+            gap_cqw = sl.get("gap", 8) / 540 * 100
+            a_css = f'--fs:{a_st["fs"]:.2f};font-weight:{int(a_st["fw"])};font-family:{_slot_font_var(ff_a)};color:{a_st["color"]}'
+            b_css = f'--fs:{b_st["fs"]:.2f};font-weight:{int(b_st["fw"])};font-family:{_slot_font_var(ff_b)};color:{b_st["color"]}'
+            a_html = ui(az, ae) if az != ae else esc(az)
+            b_str_zh = f"{sep}{bz}" if (sep and bz) else bz
+            b_str_en = f"{sep}{be}" if (sep and be) else be
+            b_html = (f'<span class="cc-pair-b" style="{b_css}">{ui(b_str_zh, b_str_en) if b_str_zh != b_str_en else esc(b_str_zh)}</span>'
+                      if (b_str_zh or b_str_en) else "")
+            slot_nodes.append(
+                f'<span class="cc-slot cc-slot-pair" data-key="{esc(key)}" style="{box_st};gap:{gap_cqw:.3f}cqw">'
+                f'<span class="cc-pair-a{fb_a}" style="{a_css}">{a_html}</span>{b_html}</span>'
+            )
+            export_slots.append({
+                "kind": "pair", "key": key, "x": sl["x"], "y": sl["y"], "maxW": sl["maxW"],
+                "align": sl.get("align", "left"), "gap": sl.get("gap", 8),
+                "a": {"fs": a_st["fs"], "fw": a_st["fw"], "ff": ff_a, "color": a_st["color"], "zh": az, "en": ae},
+                "b": {"fs": b_st["fs"], "fw": b_st["fw"], "ff": ff_b, "color": b_st["color"], "zh": b_str_zh, "en": b_str_en},
+            })
+            continue
 
-        u_flex = max(1, u_chars) if tot_chars else 1
-        a_flex = max(1, a_chars) if tot_chars else 1
-        ratio_bar = (
-            '<div class="cc-ratio-bar rise" aria-hidden="true">'
-            f'<i class="cc-bar-you" style="flex:{u_flex}"></i>'
-            f'<i class="cc-bar-ai" style="flex:{a_flex}"></i>'
-            '</div>'
-        )
+        if kind == "brand_row":
+            if key == "agent_row":
+                b_key, zh_txt, en_txt = agent_brand_key, agent_val, agent_val
+            elif key == "model_row":
+                b_key, zh_txt, en_txt = model_brand_key, model_val, model_val
+            elif key == "agent_label_row":
+                b_key, zh_txt, en_txt = agent_brand_key, "年度 Agent", "TOP AGENT"
+            elif key == "model_label_row":
+                b_key, zh_txt, en_txt = model_brand_key, "年度模型", "TOP MODEL"
+            else:
+                b_key, zh_txt, en_txt = "", "", ""
+            if not zh_txt:
+                continue
+            ff = "sans" if (sl["ff"] == "display" and needs_sans_fallback(zh_txt)) else sl["ff"]
+            box_st = _slot_style(sl["x"], sl["y"], sl["maxW"], sl.get("align", "left"),
+                                 sl["fs"], sl["fw"], ff, sl["color"], 0.0)
+            l_cqw = sl["logoSize"] / 540 * 100
+            gap_cqw = sl.get("gap", 8) / 540 * 100
+            l_color = sl.get("logoColor", sl["color"])
+            l_html = (f'<span class="cc-bicon" style="width:{l_cqw:.3f}cqw;height:{l_cqw:.3f}cqw;color:{l_color}">'
+                      f'{logo(b_key)}</span>') if b_key else ""
+            inner = ui(zh_txt, en_txt) if zh_txt != en_txt else esc(zh_txt)
+            slot_nodes.append(
+                f'<span class="cc-slot cc-slot-brand" data-key="{esc(key)}" style="{box_st};gap:{gap_cqw:.3f}cqw">'
+                f'{l_html}<span class="cc-btext">{inner}</span></span>'
+            )
+            export_slots.append({
+                "kind": "brand_row", "key": key, "x": sl["x"], "y": sl["y"], "maxW": sl["maxW"],
+                "align": sl.get("align", "left"), "logoSize": sl["logoSize"], "gap": sl.get("gap", 8),
+                "brand": b_key, "logoColor": l_color,
+                "fs": sl["fs"], "fw": sl["fw"], "ff": ff, "color": sl["color"], "zh": zh_txt, "en": en_txt,
+            })
 
-        # 2x2 Personal Trophy Matrix with real logos
-        trophies: List[str] = []
-        if metrics["top_apps"]:
-            a0 = metrics["top_apps"][0]
-            val = a0["label"]
-            cls = " cc-long" if len(val) > 13 else ""
-            sub_zh = f'{round(a0["share"] * 100)}% · {fmt_num(a0["messages"])} 条'
-            sub_en = f'{round(a0["share"] * 100)}% · {compact_english(a0["messages"])}'
-            trophies.append(
-                f'<div class="cc-cell rise">{logo(a0["id"])}'
-                f'<div><span>{ui("年度智能体", "Top agent")}</span>'
-                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
-                f'<small>{ui(sub_zh, sub_en)}</small></div></div>'
-            )
-        if metrics["top_models"]:
-            m0 = metrics["top_models"][0]
-            val = m0["model"]
-            cls = " cc-long" if len(val) > 13 else ""
-            sub_zh = f'{round(m0["share"] * 100)}% · {fmt_num(m0["count"])} 条'
-            sub_en = f'{round(m0["share"] * 100)}% · {compact_english(m0["count"])}'
-            trophies.append(
-                f'<div class="cc-cell rise">{logo(val)}'
-                f'<div><span>{ui("年度 AI 模型", "Top model")}</span>'
-                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
-                f'<small>{ui(sub_zh, sub_en)}</small></div></div>'
-            )
-        if metrics["top_catchphrases"]:
-            c0 = metrics["top_catchphrases"][0]
-            val = c0["phrase"]
-            cn = int(c0["count"])
-            cls = (" cc-long" if len(val) > 10 else "") + (" sans-fallback" if needs_sans_fallback(val) else "")
-            trophies.append(
-                '<div class="cc-cell rise"><span class="cc-mark cc-quote" aria-hidden="true">“</span>'
-                f'<div><span>{ui("年度口头禅", "Catchphrase")}</span>'
-                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
-                f'<small>{ui(f"×{cn:,} 次", f"×{cn:,}")}</small></div></div>'
-            )
-        if metrics["top_keywords"]:
-            k0 = metrics["top_keywords"][0]
-            val = k0["word"]
-            kn = int(k0["count"])
-            cls = (" cc-long" if len(val) > 10 else "") + (" sans-fallback" if needs_sans_fallback(val) else "")
-            trophies.append(
-                '<div class="cc-cell rise"><span class="cc-mark cc-hash" aria-hidden="true">#</span>'
-                f'<div><span>{ui("年度常用词", "Top word")}</span>'
-                f'<strong class="cc-val{cls}">{esc(val)}</strong>'
-                f'<small>{ui(f"×{kn:,} 次", f"×{kn:,}")}</small></div></div>'
-            )
+    export_payload = {
+        "id": card["id"],
+        "rarity": card["rarity"],
+        "prob": _fmt_card_prob(card["prob"]),
+        "name_zh": card["name_zh"],
+        "name_en": card["name_en"],
+        "user": user_handle,
+        "year": year_str,
+        "dark": bool(card.get("dark")),
+        "slots": export_slots,
+    }
+    safe_spec_json = json.dumps(export_payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    prob_txt = _fmt_card_prob(card["prob"])
+    ban_meta_html = (
+        f'<p class="cc-ban-note rise">{logo("claude")}<span>{ui(ban_note_zh, ban_note_en)}</span></p>'
+        if ban_note_zh else ""
+    )
 
-        bday = metrics.get("busiest_day") or {}
-        if bday.get("date") and bday.get("messages"):
-            d_zh = bday["date"][5:].replace("-", ".") if is_year else bday["date"]
-            d_en = bday["date"][5:].replace("-", "/") if is_year else bday["date"]
-            bm = int(bday["messages"])
-            stamps.append(
-                f'<span class="cc-stamp is-gold"><span>{ui(f"{d_zh} 爆肝 {bm:,} 条", f"Peak {d_en} · {bm:,}")}</span></span>'
-            )
-        delegated_n = int(t.get("delegated_sessions") or 0)
-        late_n = int(metrics.get("clock", {}).get("late_night_total") or 0)
-        peak_h = int(metrics.get("clock", {}).get("peak_hour") or 0)
-        if delegated_n >= 20:
-            stamps.append(
-                f'<span class="cc-stamp is-ice"><span>{ui(f"驱动 {delegated_n:,} 场 AI 委派", f"{delegated_n:,} AI delegations")}</span></span>'
-            )
-        elif late_n >= 15:
-            stamps.append(
-                f'<span class="cc-stamp is-ice"><span>{ui(f"凌晨追问 {late_n:,} 次", f"{late_n:,} late-night prompts")}</span></span>'
-            )
-        else:
-            stamps.append(
-                f'<span class="cc-stamp is-ice"><span>{ui(f"{peak_h:02d}:00 巅峰活跃", f"Peak {peak_h:02d}:00")}</span></span>'
-            )
-
-        grid_cls = f"cc-grid cc-count-{len(trophies)}"
-        grid_html = f'<div class="{grid_cls}">{"".join(trophies)}</div>' if trophies else ""
-        stamp_row = f'<div class="cc-stamps rise">{"".join(stamps)}</div>' if stamps else ""
-        body_html = (
-            '<div class="cc-hero rise">'
-            f'<div class="cc-stat"><span>{ui("人机字海", "Words traded")}</span><b>{chars_fig}</b>'
-            f'<small>{ui(chars_sub_zh, chars_sub_en)}</small></div>'
-            f'<div class="cc-stat"><span>{ui("全年对话", "Messages")}</span><b>{msgs_fig}</b>'
-            f'<small>{ui(msgs_sub_zh, msgs_sub_en)}</small></div>'
-            '</div>'
-            + ratio_bar
-            + grid_html
-            + stamp_row
-        )
-
-    models_used = int(t.get("models_used") or len(metrics.get("top_models") or []))
-    apps_used = int(t.get("ai_apps_used") or len(metrics.get("top_apps") or []))
-    if apps_used and models_used:
-        foot_right = ui(f"{apps_used} 款 AI · {models_used} 款模型", f"{apps_used} TOOLS · {models_used} MODELS")
-    elif apps_used:
-        foot_right = ui(f"SSR · {apps_used} 款 AI 同行", f"SSR · {apps_used} AI TOOLS")
-    else:
-        foot_right = ui("SSR · 年度珍藏", "SSR · EDITION")
-    if brand:
-        studio_zh_raw = str(brand["studio_zh"])
-        studio_en_raw = str(brand["studio_en"])
-        foot_html = (
-            '<div class="cc-foot has-brand rise">'
-            '<div class="cc-brand-meta">'
-            f'<span class="cc-brand-title">✦ {ui(studio_zh_raw + " 出品", studio_en_raw.upper())}</span>'
-            f'<small class="cc-brand-sub">{ui("同款扫码获得", "Scan for yours")}</small>'
-            '</div>'
-            '<span class="brand-qr" role="img" aria-label="扫码获取同款 AI 年报" data-en-label="Scan for yours"></span>'
-            '</div>'
-        )
-    else:
-        foot_html = (
-            '<div class="cc-foot rise">'
-            f'<span>AI WRAPPED {year_str}</span><span>{foot_right}</span>'
-            '</div>'
-        )
-    name_cls = ' class="sans-fallback"' if needs_sans_fallback(str(metrics.get("user_name") or "")) else ""
     return (
-        '<div class="collector-card">'
-        '<header class="cc-head rise">'
-        f'<div class="cc-id"><span class="cc-kicker">{kicker}</span>'
-        f'<h2{name_cls}>@{username}</h2><span class="cc-serial">{serial}</span></div>'
-        f'{soul_html}'
-        '</header>'
-        + tagline_html
-        + body_html
-        + foot_html
+        '<div class="cc-stage">'
+        f'<div class="collector-card card-plate-mode" data-card-id="{esc(card["id"])}" '
+        f'data-rarity="{esc(card["rarity"])}" data-prob="{esc(prob_txt)}" '
+        f'data-dark="{"true" if card.get("dark") else "false"}" '
+        f'data-user="{esc(user_handle)}" data-edition-zh="{esc(card["name_zh"])}" '
+        f'data-edition-en="{esc(card["name_en"])}" style="--card-accent:{esc(card["accent"])}">'
+        '<svg class="cc-ratio" viewBox="0 0 540 720" aria-hidden="true"></svg>'
+        '<div class="cc-canvas">'
+        '<div class="cc-plate" aria-hidden="true"></div>'
+        + "".join(slot_nodes)
         + '</div>'
+        + '</div>'
+        + '</div>'
+        + ban_meta_html
         + '<div class="card-actions rise">'
         + f'<button type="button" class="card-action is-primary" data-card-download data-done-zh="已保存高清图 ✓" data-done-en="Saved PNG ✓">{icon("Download")} {ui("下载卡片", "Download")}</button>'
         + f'<button type="button" class="card-action" data-card-share data-done-zh="已复制图片 ✓" data-done-en="Copied PNG ✓" data-saved-zh="已保存并复制文案 ✓" data-saved-en="Saved & copied ✓">{icon("Share")} {ui("分享", "Share")}</button>'
-        + f'<button type="button" class="repack-btn" title="重拆卡包" data-en-title="Replay pack">{icon("RotateCcw")} {ui("重拆", "Replay")}</button>'
+        + f'<button type="button" class="repack-btn" title="重播开包动画" data-en-title="Replay pack">{icon("RotateCcw")} {ui("重播", "Replay")}</button>'
         + '</div>'
+        + f'<script type="application/json" class="cc-export-spec">{safe_spec_json}</script>'
+    )
+
+
+def swat_game_card() -> str:
+    """Closing bonus arcade mini-game: ChatGPT-mesh flyswatter vs flying Claude icons."""
+    swatter_svg = (
+        '<svg class="swat-paddle-svg" viewBox="0 0 120 176" fill="none" aria-hidden="true">'
+        '<defs><linearGradient id="swatHandle" x1="60" y1="106" x2="60" y2="174" gradientUnits="userSpaceOnUse">'
+        '<stop stop-color="#304878"/><stop offset="1" stop-color="#132245"/></linearGradient></defs>'
+        '<rect x="52" y="102" width="16" height="68" rx="8" fill="url(#swatHandle)" stroke="#92c2ff" stroke-opacity=".55" stroke-width="2"/>'
+        '<circle cx="60" cy="158" r="3.4" fill="#081228" stroke="#92c2ff" stroke-opacity=".45"/>'
+        '<rect x="14" y="8" width="92" height="98" rx="36" fill="rgba(16,38,84,.82)" stroke="#8ef2d8" stroke-width="4.5"/>'
+        '<rect x="20" y="14" width="80" height="86" rx="30" stroke="#ffffff" stroke-opacity=".22" stroke-width="1.2" stroke-dasharray="4 4"/>'
+        '<use href="#brand-openai" x="26" y="23" width="68" height="68" style="color:#b8fff0"/>'
+        '</svg>'
+    )
+    return (
+        '<header class="swat-head rise">'
+        f'<p class="swat-kicker">{ui("彩蛋解压小游戏 · 20 秒限时", "BONUS ARCADE · 20S SPRINT")}</p>'
+        f'<h2 class="sans-fallback">{ui("ChatGPT 苍蝇拍 · 拍飞 403", "Swat the Flying 403s")}</h2>'
+        '</header>'
+        '<div class="swat-hud rise">'
+        f'<span><small>{ui("命中", "HITS")}</small><b data-swat-score>0</b></span>'
+        f'<span><small>{ui("连击", "COMBO")}</small><b data-swat-combo>×0</b></span>'
+        f'<span><small>{ui("倒计时", "TIME")}</small><b data-swat-time>20.0s</b></span>'
+        '<button type="button" class="swat-mute" data-swat-mute aria-pressed="false" '
+        'title="开关音效" data-en-title="Toggle sound">🔊</button>'
+        '</div>'
+        '<div class="swat-arena rise" data-swat-arena>'
+        '<div class="swat-court" aria-hidden="true"></div>'
+        '<div class="swat-layer" data-swat-layer></div>'
+        '<div class="swat-fx" data-swat-fx aria-hidden="true"></div>'
+        f'<div class="swat-paddle" data-swat-paddle aria-hidden="true">{swatter_svg}</div>'
+        '<div class="swat-cover" data-swat-cover>'
+        f'<div class="swat-preview" aria-hidden="true">{logo("openai")}<span class="swat-vs">×</span>{logo("claude")}</div>'
+        f'<p class="swat-tip" data-swat-msg>{ui("用 ChatGPT 网格苍蝇拍，拍飞乱窜的 Claude 图标！金色 Opus +3 分。", "Wield the ChatGPT-mesh flyswatter to swat darting Claude icons! Gold Opus = +3 pts.")}</p>'
+        f'<p class="swat-result" data-swat-result hidden></p>'
+        f'<button type="button" class="swat-start" data-swat-start>{ui("开始 20 秒解压局", "Start 20s Round")}</button>'
+        '</div>'
+        '</div>'
     )
 
 
@@ -2167,6 +2291,13 @@ def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None)
     if 'id="share-card"' in markup:
         paths[".share-card::before"] = "art/card_pack_bg.jpg"
         paths[".pack-sealed::before"] = "art/card_pack_sealed.webp"
+        m_card = re.search(r'data-card-id="([^"]+)"', markup)
+        if m_card:
+            cid = m_card.group(1)
+            for item in CARD_CATALOG:
+                if item["id"] == cid:
+                    paths[".cc-plate"] = item["plate"]
+                    break
     if 'data-transition="whale-push-left"' in markup:
         paths[".whale-swimmer::before"] = "art/deepseek_whale_girl.webp"
     for key, name in NEWS_PHOTOS.items():
@@ -2234,15 +2365,19 @@ def embedded_font() -> str:
 
 def embedded_credits(markup: str) -> str:
     """Keep attribution in the file without creating external links or requests."""
-    notices = []
+    parts: List[str] = []
     if 'data-photo="' in markup:
-        notices.append("news/NOTICE.txt")
-    if 'data-transition="whale-push-left"' in markup:
-        notices.append("art/whale-NOTICE.txt")
-    if not notices:
+        parts.append((ASSETS / "news/NOTICE.txt").read_text(encoding="utf-8"))
+    if 'data-transition="whale-push-left"' in markup or 'data-card-id="10-blue-whale-girl"' in markup:
+        parts.append((ASSETS / "art/whale-NOTICE.txt").read_text(encoding="utf-8"))
+    if 'data-card-id="09-naiwa-wanderer"' in markup:
+        parts.append(
+            "09-naiwa-wanderer.webp: Nailong-Studio/NaiWa-Wallpaper (MIT License, Copyright (c) 2026 Morningstar202604), "
+            "after Caspar David Friedrich (1818, Public Domain)."
+        )
+    if not parts:
         return ""
-    text = "\n".join((ASSETS / path).read_text(encoding="utf-8") for path in notices)
-    return f'<pre id="asset-credits" hidden>{html.escape(text, quote=False)}</pre>'
+    return f'<pre id="asset-credits" hidden>{html.escape("\n".join(parts), quote=False)}</pre>'
 
 
 def transition_for(key: str, include_mascot: bool = True) -> str:
@@ -2252,7 +2387,7 @@ def transition_for(key: str, include_mascot: bool = True) -> str:
     if key == "month-08":
         enabled = include_mascot and (ASSETS / "art/deepseek_whale_girl.webp").is_file()
         return "whale-push-left" if enabled else "push-left"
-    if key in {"numbers", "starship", "starship-log", "ada-stinger"}:
+    if key in {"numbers", "starship", "starship-log", "ada-stinger", "swat-game"}:
         return "warp-zoom"
     if key in {"apps", "finale"}:
         return "iris-bloom"
@@ -2265,10 +2400,13 @@ def transition_for(key: str, include_mascot: bool = True) -> str:
 
 def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_video: bool = True,
                 include_mascot: bool = True, lang: str = "zh",
-                brand_mode: str = "yushu", brand_qr: Optional[str] = None) -> str:
+                brand_mode: str = "yushu", brand_qr: Optional[str] = None,
+                card_choice: str = "auto", card_seed: Optional[str] = None,
+                include_game: bool = True) -> str:
     year, username = esc(metrics["year"]), esc(metrics["user_name"])
     brand = dict(DEFAULT_BRAND) if brand_mode != "off" else None
     qr_path = pathlib.Path(brand_qr).expanduser() if brand_qr else None
+    drawn_card = draw_collector_card(metrics, card_choice=card_choice, seed=card_seed, include_mascot=include_mascot)
     has_loops = include_video and any((ASSETS / "cinema3d" / f"{k}_loop.mp4").exists() for k in CINEMA_LOOPS)
     active_months = [m["month"] for m in metrics["months"] if m["active"]]
     first_active = min(active_months, default=None)
@@ -2315,9 +2453,11 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     if any(metrics[k] for k in ("top_apps", "top_models", "top_keywords", "top_catchphrases")):
         page("crowns", "年度之最", crowns_card(metrics))
     page("finale", "年度分享海报", finale_card(metrics, editorial))
-    page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand))
+    page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand, edition=drawn_card))
     if show_dec21_2026:
         page("ada-stinger", "尾声", ada_stinger(brand=brand))
+    if include_game:
+        page("swat-game", "彩蛋解压局", swat_game_card())
 
     en_titles = {
         "cover": "Cover", "opening": "First meeting", "numbers": "By the numbers",
@@ -2326,7 +2466,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         "heatmap": "Calendar", "words": "Favorite phrase", "starship": "Starship",
         "starship-log": "Flight log", "mixtape": "Longest chats", "persona": "Personality",
         "models": "Top models", "crowns": "Winners", "finale": "Your poster",
-        "share-card": "Collector card", "ada-stinger": "Epilogue",
+        "share-card": "Collector card", "ada-stinger": "Epilogue", "swat-game": "Bonus arcade",
     }
     sections, editions = [], []
     for num, (key, label, content, month, reader) in enumerate(pages, 1):
@@ -2337,7 +2477,11 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
             classes = "reader-page quiet" if quiet else "reader-page"
         elif staged:
             classes = "news-stage"
-        style = ' data-beat="2"' if staged else (' data-pack="opened"' if key == "share-card" else "")
+        style = ' data-beat="2"' if staged else (
+            f' data-pack="opened" style="--pack-accent:{esc(drawn_card["accent"])}"' if key == "share-card" else (
+                ' data-playing="false"' if key == "swat-game" else ""
+            )
+        )
         if month and not staged:
             top, bottom, accent = MONTH_THEMES[month-1]
             style = f' style="--night:{top};--base:{bottom};--accent:{accent}"'
@@ -2360,7 +2504,16 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
             paper_overlay = pack_overlay(has_loops)
         elif key == "clock" and has_loops:
             paper_bg = cinema_video("night_moon_sky")
-        signature = f'@{username}' if key not in ("cover", "finale", "share-card") else ui("年度 AI 报告", "AI Wrapped")
+        if key == "share-card":
+            p_str = _fmt_card_prob(drawn_card["prob"])
+            signature = ui(f'{drawn_card["rarity"]} {p_str} · {drawn_card["name_zh"]}',
+                           f'{drawn_card["rarity"]} {p_str} · {drawn_card["name_en"]}')
+        elif key == "swat-game":
+            signature = ui("年度解压彩蛋", "Bonus Mini-Game")
+        elif key in ("cover", "finale"):
+            signature = ui("年度 AI 报告", "AI Wrapped")
+        else:
+            signature = f'@{username}'
         shortcut = ""
         if quiet:
             signature = ui("本月暂无本机记录", "No local chats this month")
@@ -2599,15 +2752,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v6.11 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v7.0 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
     parser.add_argument("--no-video", action="store_true", help="Omit all movies and retain high-resolution stills")
     parser.add_argument("--no-mascot", action="store_true", help="Use a plain August push without the fan-art sprite")
+    parser.add_argument("--no-game", action="store_true", help="Omit the closing bonus arcade mini-game slide")
     parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Initial webpage language")
     parser.add_argument("--brand", choices=("yushu", "off"), default="yushu", help="Studio attribution preset (default: yushu; use off for white-label)")
     parser.add_argument("--brand-qr", default=None, help="Optional local QR image (PNG/JPG/WebP/SVG) overriding the default studio QR")
+    parser.add_argument("--card", default="auto", help="Collector card edition: 'auto' (weighted blind-box draw) or specific card ID/keyword")
+    parser.add_argument("--card-seed", default=None, help="Optional deterministic seed for blind-box card draw")
     args = parser.parse_args(argv)
 
     m_path = pathlib.Path(args.metrics).expanduser()
@@ -2652,9 +2808,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     md_path = out_dir / "wrapped-summary.md"
 
     try:
+        drawn_card = draw_collector_card(metrics, card_choice=args.card, seed=args.card_seed, include_mascot=not args.no_mascot)
+    except ValueError as exc:
+        print(json.dumps({"status": "error", "error": str(exc)}, ensure_ascii=False))
+        return 1
+
+    try:
         _atomic_write_text(html_path, render_html(metrics, editorial, include_video=not args.no_video,
                                                   include_mascot=not args.no_mascot, lang=args.lang,
-                                                  brand_mode=args.brand, brand_qr=args.brand_qr))
+                                                  brand_mode=args.brand, brand_qr=args.brand_qr,
+                                                  card_choice=drawn_card["id"], include_game=not args.no_game))
         _atomic_write_text(md_path, render_markdown(metrics, editorial))
     except OSError as exc:
         print(json.dumps({"status": "error", "error": f"Failed to write output files: {exc}"}, ensure_ascii=False))
@@ -2662,12 +2825,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "6.11.0",
+        "version": "7.0.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],
         "video_loops": not args.no_video,
         "brand": args.brand,
+        "drawn_card": {
+            "id": drawn_card["id"],
+            "name_zh": drawn_card["name_zh"],
+            "rarity": drawn_card["rarity"],
+            "prob": _fmt_card_prob(drawn_card["prob"]),
+        },
+        "bonus_game": not args.no_game,
     }
     if args.editorial:
         payload["editorial_applied_months"] = diag.get("applied_months", [])

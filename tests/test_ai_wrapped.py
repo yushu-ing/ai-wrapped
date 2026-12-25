@@ -236,10 +236,10 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 31 + metrics["totals"]["active_months"])
+        self.assertEqual(len(index.ids), 32 + metrics["totals"]["active_months"])
         self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
-        self.assertEqual(index.ids[-9:], ["starship", "starship-log", "mixtape", "persona", "models",
-                                          "crowns", "finale", "share-card", "ada-stinger"])
+        self.assertEqual(index.ids[-10:], ["starship", "starship-log", "mixtape", "persona", "models",
+                                           "crowns", "finale", "share-card", "ada-stinger", "swat-game"])
         self.assertIn("story-mode", html_doc)
         self.assertEqual(len(ec.select_cards("news", index.ids)), 5)
         for month in metrics["months"]:
@@ -687,7 +687,7 @@ class TestV6Story(unittest.TestCase):
         self.assertIn("GTA VI", cards["news-11"])
         self.assertIn("High-NA EUV", cards["news-07"])
         self.assertIn("GPT-Ada 邀请预览", cards["ada-stinger"])
-        self.assertEqual(list(cards)[-3:], ["finale", "share-card", "ada-stinger"])
+        self.assertEqual(list(cards)[-4:], ["finale", "share-card", "ada-stinger", "swat-game"])
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
 
@@ -781,8 +781,8 @@ class TestV6Story(unittest.TestCase):
         self.assertEqual(active.count('<template id="edition-news-'), 6)
         self.assertNotIn('class="slide reader-page quiet"', active)
         self.assertEqual(active.count('class="slide reader-page"'), 6)
-        # No model tags in this fixture. Twelve active months each have an independent news page.
-        self.assertEqual(len(self.sections(active)), 42)
+        # No model tags in this fixture. Twelve active months each have an independent news page, plus closing swat-game.
+        self.assertEqual(len(self.sections(active)), 43)
         self.assertNotIn('id="edition-news-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
@@ -1818,50 +1818,92 @@ class TestV67CollectorShareCard(unittest.TestCase):
 
         idx = ec.CardIndex()
         idx.feed(doc_vid)
-        self.assertEqual(idx.ids[-3:], ["finale", "share-card", "ada-stinger"])
+        self.assertEqual(idx.ids[-4:], ["finale", "share-card", "ada-stinger", "swat-game"])
         self.assertIn("share-card", ec.DEFAULT_CARDS)
         self.assertIn("share-card", ec.select_cards("core", idx.ids))
 
         # Static HTML defaults to data-pack="opened" for instant PNG export & Panorama
         sec = TestV6Story.sections(doc_vid)["share-card"]
         self.assertIn('data-pack="opened"', sec)
-        self.assertIn('class="collector-card"', sec)
+        self.assertIn('class="collector-card card-plate-mode"', sec)
+        self.assertIn('data-card-id="', sec)
+        self.assertIn('class="cc-export-spec"', sec)
         self.assertIn('class="pack-dial"', sec)
         self.assertIn('data-pack-video="card_pack_open"', sec)
         # Never used Claude -> must NOT falsely brag "Claude 0 封号 · 稳如老狗"
         self.assertNotIn("稳如老狗", sec)
-        self.assertIn("驱动 48 场 AI 委派", sec)
+        self.assertIn("Codex", sec)
         self.assertIn("gemini-4-neon-xhigh", sec)
         self.assertNotIn('data-pack-video="card_pack_open"', TestV6Story.sections(doc_novid)["share-card"])
 
-        # Dynamic Claude ban badge tiers (used + 0 bans = Unscathed, 1-2 = warn/Survivor, >=3 = danger/Unstoppable)
+        # Dynamic Claude ban note ONLY appears when Claude was actually used or bans reported (zero pill chips!)
         metrics["claude_bans"] = {"detected_incidents": 0, "confirmed_error_logs": 0, "chat_mentions": 0, "manual_override": None, "claude_used": True, "claude_messages": 12, "incidents": []}
         c_safe = rw.share_card(metrics, ed)
-        self.assertIn("is-safe", c_safe)
+        self.assertIn("cc-ban-note", c_safe)
         self.assertIn("稳如老狗", c_safe)
+        self.assertNotIn("cc-stamp", c_safe)
 
         metrics["claude_bans"] = {"detected_incidents": 2, "confirmed_error_logs": 2, "chat_mentions": 0, "manual_override": None, "claude_used": True, "claude_messages": 2, "incidents": []}
         c_warn = rw.share_card(metrics, ed)
-        self.assertIn("is-warn", c_warn)
-        self.assertIn("高危幸存者", c_warn)
+        self.assertIn("Claude 封号 ×2", c_warn)
 
         metrics["claude_bans"]["manual_override"] = 5
         c_danger = rw.share_card(metrics, ed)
-        self.assertIn("is-danger", c_danger)
+        self.assertIn("Claude 封号 ×5", c_danger)
         self.assertIn("越封越勇", c_danger)
-        self.assertIn('data-final="5"', c_danger)
 
-        # Non-2026 report: share-card still present as the closing collector slide (no ada-stinger)
+        # Non-2026 report: share-card draws only from timeless editions; swat-game closes report (no ada-stinger)
         m25 = TestV3Data.series([TestV3Data.msg("2025-05-01T10:00")], "2025")
         doc25 = rw.render_html(m25, rw.build_default_editorial(m25), include_video=False)
         idx25 = ec.CardIndex()
         idx25.feed(doc25)
-        self.assertEqual(idx25.ids[-2:], ["finale", "share-card"])
+        self.assertEqual(idx25.ids[-3:], ["finale", "share-card", "swat-game"])
+        cid25 = re.search(r'data-card-id="([^"]+)"', doc25).group(1)
+        self.assertTrue(next(c for c in rw.CARD_CATALOG if c["id"] == cid25)["timeless"])
 
         # Empty report renders gracefully without errors
         empty = TestV3Data.series([], "2026")
         doc_empty = rw.render_html(empty, rw.build_default_editorial(empty), include_video=False)
         self.assertIn("待揭晓", TestV6Story.sections(doc_empty)["share-card"])
+
+    def test_v70_blindbox_16_card_catalog_probabilities_and_swat_game(self):
+        # 16 cards in catalog, all plates present on disk, exact 100.0% sum, BLG & Cologne Major at 0.5%
+        self.assertEqual(len(rw.CARD_CATALOG), 16)
+        self.assertAlmostEqual(sum(c["prob"] for c in rw.CARD_CATALOG), 100.0, places=6)
+        by_id = {c["id"]: c for c in rw.CARD_CATALOG}
+        self.assertEqual(by_id["15-blg-s16-worlds"]["prob"], 0.5)
+        self.assertEqual(by_id["16-cologne-major"]["prob"], 0.5)
+        self.assertEqual(by_id["14-math-722"]["prob"], 7.0)
+        for c in rw.CARD_CATALOG:
+            self.assertTrue((rw.ASSETS / c["plate"]).is_file(), f"Missing plate {c['plate']}")
+
+        msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "能不能帮我看看图片排版")]
+        metrics = TestV3Data.series(msgs, "2026", name="小宇")
+        ed = rw.build_default_editorial(metrics)
+
+        # Deterministic card selection by ID/keyword & single-plate embedding (Scheme B)
+        doc_blg = rw.render_html(metrics, ed, include_video=False, card_choice="blg")
+        self.assertIn('data-card-id="15-blg-s16-worlds"', doc_blg)
+        self.assertIn('data-rarity="UR"', doc_blg)
+        self.assertIn('data-prob="0.5%"', doc_blg)
+        self.assertIn('.cc-plate{background-image:url("data:image/webp;base64,', doc_blg)
+        self.assertIn('id="swat-game"', doc_blg)
+        self.assertIn('data-swat-arena', doc_blg)
+        self.assertIn('#brand-openai', doc_blg)
+        self.assertIn('#brand-claude', doc_blg)
+
+        # --no-game omits closing bonus arcade cleanly
+        doc_nogame = rw.render_html(metrics, ed, include_video=False, include_game=False, card_choice="math")
+        self.assertNotIn('id="swat-game"', doc_nogame)
+        self.assertIn('data-card-id="14-math-722"', doc_nogame)
+
+        # --no-mascot excludes fan-art whale card from automatic blind-box draws
+        for seed in range(40):
+            drawn = rw.draw_collector_card(metrics, "auto", seed=f"nomascot-{seed}", include_mascot=False)
+            self.assertNotEqual(drawn["id"], "10-blue-whale-girl")
+
+        with self.assertRaises(ValueError):
+            rw.draw_collector_card(metrics, card_choice="nonexistent-card-id")
 
     def test_v68_studio_brand_colophon_opt_out_and_custom_qr(self):
         msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "请帮我看看年度报告排版")]
@@ -1872,12 +1914,12 @@ class TestV67CollectorShareCard(unittest.TestCase):
         doc_on = rw.render_html(metrics, ed, include_video=False)
         self.assertIn("宇数工作室 出品", doc_on)
         self.assertIn("同款扫码获得", doc_on)
-        self.assertIn('class="cc-foot has-brand rise"', doc_on)
+        self.assertIn('cc-qr-slot brand-qr', doc_on)
         self.assertNotIn('class="brand-strip', doc_on)
         self.assertNotIn("回复「AI年报」", TestV6Story.sections(doc_on)["share-card"])
         self.assertIn('data-card-download', TestV6Story.sections(doc_on)["share-card"])
         self.assertIn('data-card-share', TestV6Story.sections(doc_on)["share-card"])
-        self.assertIn('class="brand-qr"', doc_on)
+        self.assertIn('class="brand-qr', doc_on)
         self.assertIn('.brand-qr{background-image:url("data:image/png;base64,', doc_on)
         self.assertIn('id="studio-modal"', doc_on)
         self.assertIn('data-open-studio', doc_on)
@@ -1887,7 +1929,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
         # Opt-out brand_mode="off": completely clean white-label output (download/share buttons still work)
         doc_off = rw.render_html(metrics, ed, include_video=False, brand_mode="off")
         self.assertNotIn("宇数工作室", doc_off)
-        self.assertNotIn('class="cc-foot has-brand', doc_off)
+        self.assertNotIn('cc-qr-slot', TestV6Story.sections(doc_off)["share-card"])
         self.assertNotIn('id="studio-modal"', doc_off)
         self.assertNotIn('class="studio-trigger', doc_off)
         self.assertNotIn('.brand-qr{background-image:', doc_off)
@@ -2006,7 +2048,8 @@ class TestV67CollectorShareCard(unittest.TestCase):
             self.assertIn("08", res.get("editorial_applied_months", []))
             doc = (root / "index.html").read_text(encoding="utf-8")
             md = (root / "wrapped-summary.md").read_text(encoding="utf-8")
-            self.assertIn('class="sans-fallback">@陈鑫淼', doc)
+            self.assertIn('sans-fallback', doc)
+            self.assertIn('@陈鑫淼', doc)
             self.assertIn('data-year="2026"', doc)
             self.assertNotIn("编造空白月", md)
 

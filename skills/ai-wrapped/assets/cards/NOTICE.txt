@@ -1,0 +1,21 @@
+Collector Card Series Artwork Notices
+=====================================
+
+All 16 collector card backdrop plates in this directory are original compositions
+created for ai-wrapped-skill except for the two attributed community works below:
+
+1. 09-naiwa-wanderer.webp
+   Source illustration: Nailong-Studio/NaiWa-Wallpaper (classic/奶蛙-雾海上的旅人.jpg)
+   License: MIT License (Copyright (c) 2026 Morningstar202604)
+   Based on the 1818 public-domain painting "Wanderer above the Sea of Fog"
+   (Caspar David Friedrich) with the 2026 community meme motif.
+
+2. 10-blue-whale-girl.webp
+   Character sprite: Blue Whale Girl (蓝色大肥鱼 · 鲸鱼娘)
+   Original character concept: 上善无形; Maid whale-girl fan sprite: ZipZipPipe
+   License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+   Source: https://fisharchive.cc/ and EDMOK/fishrunning.
+   Independent community fan work, not affiliated with DeepSeek.
+
+All brand marks rendered dynamically onto cards (OpenAI, Gemini, Claude, etc.)
+are loaded from skills/ai-wrapped/assets/logos/ (MIT / CC0, see logos/LICENSE).

@@ -2,6 +2,33 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [7.0.0] - 2026-12-25
+
+### 更新内容
+- **16 款 2026 主题盲盒珍藏卡全图鉴系统（方案 B · 一发入魂锁死 + 梯度掉率）**：
+  - 彻底移除旧版 AI 味圆角胶囊标签与拥挤文字，由 GPT-6.3 Astra 打造 **16 款大留白、零胶囊、全原创/合规授权的高质感 3:4 海报卡面**，聚焦五项核心个人数据（年度字数、年度口头禅、最常说的词、年度 Agent、年度模型 + 真实品牌 Logo + 极简宇数工作室出品/扫码落款）。
+  - **精确 100.0% 盲盒梯度掉率**：
+    - 常规/2026 爆梗 `R`（9 款，7%–8%）：能不能黑猫版画、白昼来信海上日出、年度原声带金属黑胶、凌晨终端 `>_`、开年养龙虾、内存荒 `RAMageddon`、美加墨世界杯 `106' 绝杀`、全员震惊瘫坐、雾海上的奶蛙旅人（MIT 馆藏原图）。
+    - 史诗 `SR`（4 款，5%–6%）：蓝色大肥鱼（CC BY-NC-SA 4.0 原版鲸鱼娘）、十三年落日迈阿密海滨、星舰 F16 双回收、重返月球（时隔 54 年）。
+    - 高概率隐藏 `HIDDEN`（1 款，**7%**）：722 篇数学证明（Mathocalypse 钴蓝铜版雕花 + `Q.E.D. ■`）。
+    - 传说绝版 `UR`（2 款，各 **0.5%**）：**BLG 2026 S16 夺冠**、**CS2 2026 科隆 Major（NiKo 圆梦科隆）**。
+  - **方案 B 单文件极轻设计**：每次生成报告时按真实概率抽定 1 张锁死（仅嵌入抽中那 1 张 ~50–240 KB WebP 图板，支持 `--card <id>` 与 `--card-seed` 预览测试；非 2026 年报自动从 4 款无年份常青卡池抽取，`--no-mascot` 自动避开同人鲸鱼娘卡）；保留 4090 撕包动效并按稀有度匹配破包光晕色，离线 Canvas 2D 一键下载/分享 100% 像素级导出当前抽中的满版 `1080×1440` 高清珍藏卡。
+- **尾声新增解压彩蛋小游戏（`#swat-game` · ChatGPT 苍蝇拍 × 拍飞 Claude）**：
+  - 100% 离线、严守 `CSP default-src 'none'`：定制 ChatGPT 螺旋网格苍蝇拍 SVG，鼠标实时跟随/触屏点击即拍，拍飞乱窜的真实 Claude 图标（普通 `+1` / 403 急速 `+2` / 金色 Opus `+3`），内置连击计分、搞笑命中浮字、可选 Web Audio 合成音效与 20 秒段位称号；支持 `--no-game` 隐藏。
+
+### 修改内容
+- 新增 `skills/ai-wrapped/assets/cards/`：16 张无字 `1080×1440` WebP 图板、`catalog.json`（声明式坐标与掉率配置）与 `NOTICE.txt`（MIT & CC BY-NC-SA 4.0 署名说明）。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：重构 `share_card()` 为 16 卡图板 + `cqw` 声明式排版 + 离线 Canvas 2D 通用渲染引擎，新增 `draw_collector_card()`、`swat_game_card()` 与 `#swat-game` 交互引擎，新增 `--card`、`--card-seed`、`--no-game` CLI 选项。
+- `tests/test_ai_wrapped.py`、`tests/check_motion.cjs`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`skills/ai-wrapped/scripts/collect_chats.py`：同步版本号至 `7.0.0`，新增 16 卡池完整性/概率守恒/非 2026 常青过滤/小游戏端到端自动化验证。
+
+### 原因与踩坑
+- 用 Playwright 从 16 款定制卡片分离提取无字 `1080×1440` WebP 图板 + 实测像素坐标 `catalog.json`，使页面 DOM 与离线 Canvas 2D 共用同一份布局描述，避免为 16 种完全不同的美术风格手写 16 份易漂移的 CSS 与 Canvas 绘制代码；小游戏命中特效全程用 GPU `--fx-x/--fx-y` 变换避免触发 `style.left` 布局重排检测。
+- 实机截图验收中捕获并顺手修复两处样式级联细节：`.cc-qr-slot` 显式输出百分比高度并将 `.cc-qr-slot.brand-qr` 后置以防被 `.brand-qr { height: 36px }` 压扁；`.swat-head h2.sans-fallback` 锁定单行字号避免「苍蝇拍」跨行且解决缺字斜/正混排。
+
+### 验证方式
+- macOS 本机：`python3 -m unittest -q tests/test_ai_wrapped.py` **69 / 69 通过**，`node --check skills/ai-wrapped/assets/report.js` 通过。
+- Windows RTX 4090：Playwright 全量 `check_layout.cjs`（5 档零缺陷）、`check_motion.cjs`（含 16 卡拆包 + Canvas 真下载 + `#swat-game` 实机开局拍飞验证）全通过，并目检线上抽卡实拍、Canvas 下载原图与小游戏界面。
+
 ## [6.11.0] - 2026-12-25
 
 ### 更新内容

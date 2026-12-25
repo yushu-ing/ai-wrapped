@@ -554,7 +554,8 @@
           persona:['#0a9b78','#76e9ad'], words:['#ba1760','#ff90b5'], crowns:['#523597','#ffd36d'],
           'share-card':['#2668f6','#ffd672'],
           'starship-log':['#2885ff','#76d4ff'],
-          starship:['#ff682c','#ffd08c'], 'ada-stinger':['#3682ff','#acdfff']
+          starship:['#ff682c','#ffd08c'], 'ada-stinger':['#3682ff','#acdfff'],
+          'swat-game':['#3ec5ff','#8ef2d8']
         };
         const tones = moods[swatch || slide.id] || (slide.classList.contains('month') ?
           [slide.style.getPropertyValue('--base'),slide.style.getPropertyValue('--accent')] : moods.blue);
@@ -976,7 +977,9 @@
     }
     return true;
   }
+  let stopSwatGame = () => {};
   function step(direction, axis, offset = 0) {
+    stopSwatGame();
     const current = slides[index];
     if (story && canStepWithin(current,direction)) return changeBeat(current,direction,offset);
     return turn(index+direction,axis,offset);
@@ -1146,6 +1149,7 @@
     highlightMonth();
   }
   function mode(isStory, n = index) {
+    stopSwatGame();
     cancelAnimationFrame(resizeFrame);
     observer?.disconnect();
     preflight?.disconnect();
@@ -1708,6 +1712,26 @@
     shareCardSlide.querySelector('.repack-btn')?.addEventListener('click', () => {
       resealPack(shareCardSlide);
     });
+    const fitCardSlots = () => {
+      const card = shareCardSlide.querySelector('.collector-card.card-plate-mode');
+      if (!card) return;
+      for (const el of card.querySelectorAll('.cc-slot')) {
+        if (el.classList.contains('cc-qr-slot')) continue;
+        const base = parseFloat(el.dataset.baseFs || el.style.getPropertyValue('--fs'));
+        if (!base) continue;
+        if (!el.dataset.baseFs) el.dataset.baseFs = String(base);
+        el.style.setProperty('--fs', String(base));
+        const target = el.querySelector('.cc-btext') || el;
+        let cur = base;
+        for (let i = 0; i < 12 && target.clientWidth && target.scrollWidth > target.clientWidth + 1; i++) {
+          cur = Math.max(10, cur * (target.clientWidth / target.scrollWidth) * 0.96);
+          el.style.setProperty('--fs', cur.toFixed(2));
+        }
+      }
+    };
+    fitCardSlots();
+    addEventListener('resize', fitCardSlots);
+    document.fonts?.ready?.then(fitCardSlots);
 
     // Pure offline 1080x1440 Canvas 2D renderer for Download & Share buttons
     // (zero external deps, CSP-safe, reads live ZH/EN DOM, handles Safari SVG-taint fallback).
@@ -1777,328 +1801,127 @@
     }
     async function renderCollectorCardCanvas(slide, allowSvg = true) {
       await document.fonts.ready;
-      const W = 1080, H = 1440;
+      const W = 1080, H = 1440, S = 2;
       const canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = H;
       const ctx = canvas.getContext('2d');
       const fonts = getComputedStyle(root);
-      const display = fonts.getPropertyValue('--display').trim();
-      const sans = fonts.getPropertyValue('--sans').trim();
-
-      // 1. Background cosmos
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, '#060f2c');
-      bgGrad.addColorStop(0.55, '#0d2254');
-      bgGrad.addColorStop(1, '#040a1e');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
-      const bgImg = await loadImg(extractBgUrl(slide, '::before'));
-      if (bgImg) {
-        const sc = Math.max(W / bgImg.width, H / bgImg.height);
-        const dw = bgImg.width * sc, dh = bgImg.height * sc;
-        ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-      }
-      const glow = ctx.createRadialGradient(W * 0.5, H * 0.46, 40, W * 0.5, H * 0.46, W * 0.62);
-      glow.addColorStop(0, 'rgba(46,112,240,.22)');
-      glow.addColorStop(1, 'rgba(4,9,26,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, W, H);
-
-      // 2. Collector Card obsidian-sapphire glass body
-      const cx = 74, cy = 142, cw = W - 148, ch = 1110, cr = 46;
-      ctx.save();
-      ctx.shadowColor = 'rgba(2,6,22,.72)';
-      ctx.shadowBlur = 64;
-      ctx.shadowOffsetY = 24;
-      roundPath(ctx, cx, cy, cw, ch, cr);
-      const cardGrad = ctx.createLinearGradient(cx, cy, cx + cw * 0.7, cy + ch);
-      cardGrad.addColorStop(0, 'rgba(16,38,94,.95)');
-      cardGrad.addColorStop(0.52, 'rgba(9,20,56,.98)');
-      cardGrad.addColorStop(1, 'rgba(6,13,38,.99)');
-      ctx.fillStyle = cardGrad;
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      roundPath(ctx, cx, cy, cw, ch, cr);
-      ctx.clip();
-      const g1 = ctx.createRadialGradient(cx + cw * 0.86, cy + ch * 0.08, 10, cx + cw * 0.86, cy + ch * 0.08, cw * 0.5);
-      g1.addColorStop(0, 'rgba(248,218,132,.18)');
-      g1.addColorStop(1, 'rgba(248,218,132,0)');
-      ctx.fillStyle = g1;
-      ctx.fillRect(cx, cy, cw, ch);
-      const g2 = ctx.createRadialGradient(cx + cw * 0.12, cy + ch * 0.92, 10, cx + cw * 0.12, cy + ch * 0.92, cw * 0.5);
-      g2.addColorStop(0, 'rgba(96,176,255,.16)');
-      g2.addColorStop(1, 'rgba(96,176,255,0)');
-      ctx.fillStyle = g2;
-      ctx.fillRect(cx, cy, cw, ch);
-      ctx.restore();
-
-      roundPath(ctx, cx, cy, cw, ch, cr);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(246,216,137,.64)';
-      ctx.stroke();
-
-      const card = slide.querySelector('.collector-card');
-      const px = cx + 48, rx = cx + cw - 48, innerW = rx - px;
-      let y = cy + 54;
-
-      // 3. Header: Kicker, @username, Serial + Right SSR Soul Crest
-      const kicker = readVisibleText(card.querySelector('.cc-kicker'));
-      const uname = readVisibleText(card.querySelector('.cc-id h2'));
-      const serial = readVisibleText(card.querySelector('.cc-serial'));
-      const rarity = readVisibleText(card.querySelector('.cc-rarity'));
-      const soulCode = readVisibleText(card.querySelector('.cc-soul strong'));
-      const soulSub = readVisibleText(card.querySelector('.cc-soul small'));
-
-      ctx.textBaseline = 'top';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#f7dc8e';
-      const leftW = innerW * 0.54, rightW = innerW * 0.42;
-      drawClampedText(ctx, kicker, px, y, leftW, 26, 18, sans, 600);
-      ctx.fillStyle = '#ffffff';
-      const nameFont = card.querySelector('.cc-id h2.sans-fallback') ? sans : display;
-      drawClampedText(ctx, uname, px, y + 36, leftW, 78, 36, nameFont);
-      ctx.fillStyle = '#b9d2f8';
-      drawClampedText(ctx, serial, px, y + 124, leftW, 26, 18, sans, 500);
-
-      // Right SSR badge + Soul Code
-      ctx.textAlign = 'right';
-      const rW = 104, rH = 42;
-      roundPath(ctx, rx - rW, y - 4, rW, rH, 10);
-      const rGrad = ctx.createLinearGradient(rx - rW, y - 4, rx, y + rH);
-      rGrad.addColorStop(0, '#fff1be');
-      rGrad.addColorStop(1, '#e5b550');
-      ctx.fillStyle = rGrad;
-      ctx.fill();
-      ctx.fillStyle = '#0a1536';
-      ctx.textAlign = 'center';
-      drawClampedText(ctx, rarity || 'SSR', rx - rW / 2, y + 4, rW - 16, 24, 17, sans, 700);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#ffebb0';
-      drawClampedText(ctx, soulCode, rx, y + 48, rightW, 82, 48, display);
-      ctx.fillStyle = '#cfe2ff';
-      drawClampedText(ctx, soulSub, rx, y + 132, rightW, 26, 18, sans, 500);
-
-      y += 180;
-      ctx.strokeStyle = 'rgba(246,216,137,.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
-
-      // 4. Tagline
-      const tagline = readVisibleText(card.querySelector('.cc-tagline'));
-      if (tagline) {
-        y += 22;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#f6dc8e';
-        drawClampedText(ctx, tagline, px, y, innerW, 28, 19, sans, 500);
-        y += 42;
-      } else {
-        y += 24;
-      }
-
-      // 5. Dual Hero Stats or Empty Copy
-      const stats = Array.from(card.querySelectorAll('.cc-stat'));
-      if (stats.length >= 2) {
-        const colW = (innerW - 44) / 2;
-        const midX = px + colW + 22;
-        stats.slice(0, 2).forEach((st, i) => {
-          const sx = i === 0 ? px : midX + 22;
-          const lbl = readVisibleText(st.querySelector(':scope > span'));
-          const val = readVisibleText(st.querySelector(':scope > b'));
-          const sub = readVisibleText(st.querySelector(':scope > small'));
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#b8d3fa';
-          drawClampedText(ctx, lbl, sx, y, colW, 26, 18, sans, 500);
-          // Highlight trailing CJK unit (字/条) in gold like DOM
-          const unitMatch = val.match(/^(.*?)([字条])$/);
-          const mainPart = unitMatch ? unitMatch[1] : val;
-          const unitPart = unitMatch ? unitMatch[2] : '';
-          ctx.fillStyle = '#ffffff';
-          const {size: sz, width: mw} = drawClampedText(ctx, mainPart, sx, y + 36,
-            colW - (unitPart ? 52 : 0), 94, 42, display);
-          if (unitPart) {
-            ctx.fillStyle = '#f6dc8e';
-            ctx.font = '500 ' + Math.round(sz * 0.46) + 'px ' + sans;
-            ctx.fillText(unitPart, sx + mw + 6, y + 36 + sz * 0.35);
-          }
-          ctx.fillStyle = '#d8e7ff';
-          drawClampedText(ctx, sub, sx, y + 144, colW, 25, 18, sans, 500);
-        });
-        ctx.strokeStyle = 'rgba(255,255,255,.15)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(midX, y + 6); ctx.lineTo(midX, y + 174); ctx.stroke();
-
-        // Ratio bar
-        y += 196;
-        const barYou = parseFloat(card.querySelector('.cc-bar-you')?.style.flex || '1') || 1;
-        const barAi = parseFloat(card.querySelector('.cc-bar-ai')?.style.flex || '9') || 9;
-        const shareYou = Math.max(0.04, Math.min(0.96, barYou / (barYou + barAi)));
-        const yw = Math.max(24, Math.round(innerW * shareYou) - 4);
-        roundPath(ctx, px, y, yw, 10, 5);
-        const yGrad = ctx.createLinearGradient(px, y, px + yw, y);
-        yGrad.addColorStop(0, '#ffd778'); yGrad.addColorStop(1, '#fff1ba');
-        ctx.fillStyle = yGrad; ctx.fill();
-        roundPath(ctx, px + yw + 8, y, innerW - yw - 8, 10, 5);
-        const aGrad = ctx.createLinearGradient(px + yw + 8, y, rx, y);
-        aGrad.addColorStop(0, '#4b9aff'); aGrad.addColorStop(1, '#98e6ff');
-        ctx.fillStyle = aGrad; ctx.fill();
-        y += 38;
-      } else {
-        const emptyTxt = readVisibleText(card.querySelector('.cc-empty'));
-        if (emptyTxt) {
-          ctx.fillStyle = '#dbe9ff';
-          const lines = Array.from(emptyTxt);
-          drawClampedText(ctx, lines.slice(0, 26).join(''), px, y + 20, innerW, 32, 20, sans, 500);
-          if (lines.length > 26) drawClampedText(ctx, lines.slice(26).join(''), px, y + 68, innerW, 32, 20, sans, 500);
-          y += 150;
-        }
-      }
-
-      // 6. 2x2 Personal Trophy Grid
-      const cells = Array.from(card.querySelectorAll('.cc-cell'));
-      if (cells.length) {
-        ctx.strokeStyle = 'rgba(255,255,255,.13)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
-        y += 32;
-        const colW = (innerW - 36) / 2;
-        for (let i = 0; i < cells.length; i++) {
-          const cell = cells[i];
-          const col = cells.length === 1 ? 0 : (i % 2);
-          const row = Math.floor(i / 2);
-          const bx = px + col * (colW + 36);
-          const by = y + row * 124;
-          const iconSize = 72;
-          const brandEl = cell.querySelector('.brand[data-brand]');
-          const markEl = cell.querySelector('.cc-mark');
-          let drawnLogo = false;
-          if (brandEl && allowSvg) {
-            const bImg = await loadImg(brandIconDataUrl(brandEl.dataset.brand, '#f2f7ff'));
-            if (bImg) { ctx.drawImage(bImg, bx, by + 12, iconSize, iconSize); drawnLogo = true; }
-          }
-          if (!drawnLogo) {
-            const isHash = !!markEl?.classList.contains('cc-hash');
-            roundPath(ctx, bx, by + 14, iconSize, iconSize, 20);
-            ctx.fillStyle = isHash ? 'rgba(126,214,250,.10)' : 'rgba(246,216,137,.10)';
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = isHash ? 'rgba(126,214,250,.36)' : 'rgba(246,216,137,.32)';
-            ctx.stroke();
-            ctx.textAlign = 'center';
-            ctx.fillStyle = isHash ? '#9ce6ff' : '#ffebb0';
-            if (markEl?.classList.contains('cc-quote')) {
-              ctx.font = '700 66px Georgia,serif';
-              ctx.fillText('“', bx + iconSize / 2, by + 26);
-            } else {
-              const glyph = markEl ? markEl.textContent.trim() : (readVisibleText(cell.querySelector('.cc-val')).slice(0, 1).toUpperCase() || '★');
-              drawClampedText(ctx, glyph, bx + iconSize / 2, by + 25, iconSize - 8, 48, 26, display);
-            }
-          }
-          const tx = bx + iconSize + 22;
-          const maxTW = colW - iconSize - 24;
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#a9c6ee';
-          const label = readVisibleText(cell.querySelector(':scope > div > span'));
-          drawClampedText(ctx, label, tx, by, maxTW, 24, 17, sans, 500);
-          const vTxt = readVisibleText(cell.querySelector('.cc-val'));
-          ctx.fillStyle = '#ffffff';
-          const value = drawClampedText(ctx, vTxt, tx, by + 32, maxTW, 48, 20, display);
-          ctx.fillStyle = '#d3e4ff';
-          const sub = readVisibleText(cell.querySelector(':scope > div > small'));
-          drawClampedText(ctx, sub, tx, by + 40 + value.size, maxTW, 24, 17, sans, 500);
-        }
-        const rows = Math.ceil(cells.length / 2);
-        y += rows * 124 + 12;
-        ctx.strokeStyle = 'rgba(255,255,255,.13)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(rx, y); ctx.stroke();
-        y += 28;
-      }
-
-      // 7. Dynamic Foil Achievement Stamps
-      const stamps = Array.from(card.querySelectorAll('.cc-stamp'));
-      const stampThemes = {
-        'is-danger': ['rgba(186,28,54,.36)', 'rgba(255,122,122,.62)', '#ffd4d8', '#ff9c82'],
-        'is-warn': ['rgba(168,94,16,.34)', 'rgba(255,204,108,.62)', '#ffebbd', '#ffba7a'],
-        'is-safe': ['rgba(12,108,84,.34)', 'rgba(126,238,196,.55)', '#c8ffea', '#ff9978'],
-        'is-gold': ['rgba(188,136,36,.22)', 'rgba(246,216,137,.50)', '#fff0bf', '#ffebb0'],
-        'is-ice': ['rgba(34,104,196,.26)', 'rgba(136,208,255,.48)', '#d8f0ff', '#9ce6ff'],
+      const lang = root.dataset.language === 'en' ? 'en' : 'zh';
+      const fontMap = {
+        display: fonts.getPropertyValue('--display').trim() || '"Wrapped Display",sans-serif',
+        serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
+        mono: 'ui-monospace,"SF Mono",Menlo,Consolas,monospace',
+        sans: fonts.getPropertyValue('--sans').trim() || '-apple-system,"PingFang SC",sans-serif',
       };
-      let sx = px, sy = y;
-      const fy = cy + ch - 134;
-      for (const st of stamps) {
-        ctx.font = '600 25px ' + sans;
-        const txt = readVisibleText(st);
-        const brandEl = st.querySelector('.brand[data-brand]');
-        const hasLogo = !!brandEl && allowSvg;
-        const toneKey = Object.keys(stampThemes).find(k => st.classList.contains(k)) || 'is-ice';
-        const [bg, bd, fg, iconCol] = stampThemes[toneKey];
-        const tw = ctx.measureText(txt).width;
-        const pw = Math.min(innerW, Math.round(tw + 44 + (hasLogo ? 36 : 0)));
-        const ph = 52;
-        if (sx > px && sx + pw > rx) { sx = px; sy += ph + 16; }
-        if (sy + ph > fy - 16) break;
-        roundPath(ctx, sx, sy, pw, ph, ph / 2);
-        ctx.fillStyle = bg; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = bd; ctx.stroke();
-        let tx = sx + 22;
-        if (hasLogo) {
-          const bImg = await loadImg(brandIconDataUrl(brandEl.dataset.brand, iconCol));
-          if (bImg) { ctx.drawImage(bImg, sx + 18, sy + 11, 30, 30); tx += 36; }
-        }
-        ctx.textAlign = 'left';
-        ctx.fillStyle = fg;
-        drawClampedText(ctx, txt, tx, sy + 13, sx + pw - tx - 22, 25, 18, sans, 600);
-        sx += pw + 16;
-      }
+      const specEl = slide.querySelector('.cc-export-spec');
+      let spec = null;
+      try { spec = JSON.parse(specEl?.textContent || 'null'); } catch {}
+      const plateEl = slide.querySelector('.cc-plate');
+      const plateImg = await loadImg(extractBgUrl(plateEl));
+      ctx.fillStyle = spec?.dark ? '#080c18' : '#faf9f4';
+      ctx.fillRect(0, 0, W, H);
+      if (plateImg) ctx.drawImage(plateImg, 0, 0, W, H);
+      if (!spec || !Array.isArray(spec.slots)) return canvas;
 
-      // 8. In-card Colophon / Footer with Scannable PNG QR
-      const foot = card.querySelector('.cc-foot');
-      if (foot?.classList.contains('has-brand')) {
-        ctx.strokeStyle = 'rgba(246,216,137,.24)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(px, fy); ctx.lineTo(rx, fy); ctx.stroke();
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#f7dc8e';
-        const brandTitle = readVisibleText(foot.querySelector('.cc-brand-title'));
-        const brandSub = readVisibleText(foot.querySelector('.cc-brand-sub'));
-        drawClampedText(ctx, brandTitle, px, fy + 24, innerW - 110, 25, 18, sans, 600);
-        ctx.fillStyle = 'rgba(212,228,255,.82)';
-        drawClampedText(ctx, brandSub, px, fy + 62, innerW - 110, 24, 17, sans, 500);
-        const qrEl = foot.querySelector('.brand-qr');
-        const qrImg = await loadImg(extractBgUrl(qrEl));
-        if (qrImg) {
-          const qs = 86, qx = rx - qs, qy = fy + 16;
-          roundPath(ctx, qx, qy, qs, qs, 13);
-          ctx.fillStyle = '#f8faff'; ctx.fill();
+      const pickTxt = obj => (lang === 'en' ? (obj.en || obj.zh || '') : (obj.zh || obj.en || ''));
+      const qrImg = await loadImg(extractBgUrl(slide.querySelector('.cc-qr-slot')));
+      ctx.textBaseline = 'top';
+
+      for (const sl of spec.slots) {
+        if (sl.kind === 'qr') {
+          if (!qrImg) continue;
+          const qx = sl.x * S, qy = sl.y * S, qs = sl.size * S, pad = Math.round(qs * 0.06);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(qx, qy, qs, qs);
           ctx.save();
-          roundPath(ctx, qx, qy, qs, qs, 13);
-          ctx.clip();
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(qrImg, qx, qy, qs, qs);
+          ctx.drawImage(qrImg, qx + pad, qy + pad, qs - pad * 2, qs - pad * 2);
           ctx.restore();
-          roundPath(ctx, qx, qy, qs, qs, 13);
-          ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(246,216,137,.55)'; ctx.stroke();
+          continue;
         }
-      } else if (foot) {
-        const spans = foot.querySelectorAll('span');
-        ctx.fillStyle = 'rgba(212,228,255,.76)';
-        ctx.textAlign = 'left';
-        drawClampedText(ctx, readVisibleText(spans[0]), px, fy + 52, innerW * 0.48, 24, 17, sans, 500);
-        ctx.textAlign = 'right';
-        drawClampedText(ctx, readVisibleText(spans[1]), rx, fy + 52, innerW * 0.48, 24, 17, sans, 500);
+        if (sl.kind === 'text') {
+          const txt = pickTxt(sl);
+          if (!txt) continue;
+          const fam = fontMap[sl.ff] || fontMap.sans;
+          ctx.save();
+          ctx.translate(sl.x * S, sl.y * S);
+          if (sl.rot) ctx.rotate(sl.rot * Math.PI / 180);
+          ctx.textAlign = sl.align || 'left';
+          ctx.fillStyle = sl.color || '#ffffff';
+          drawClampedText(ctx, txt, 0, 0, (sl.maxW || 320) * S, sl.fs * S, Math.max(18, sl.fs * S * 0.42), fam, sl.fw || 500);
+          ctx.restore();
+          continue;
+        }
+        if (sl.kind === 'pair') {
+          const aTxt = pickTxt(sl.a), bTxt = pickTxt(sl.b);
+          if (!aTxt && !bTxt) continue;
+          const famA = fontMap[sl.a.ff] || fontMap.sans;
+          const famB = fontMap[sl.b.ff] || fontMap.sans;
+          let fsA = sl.a.fs * S, fsB = sl.b.fs * S, gap = (sl.gap || 8) * S;
+          const maxW = (sl.maxW || 320) * S;
+          const measurePair = () => {
+            ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
+            const wA = ctx.measureText(aTxt).width;
+            ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB;
+            const wB = bTxt ? ctx.measureText(bTxt).width : 0;
+            return {wA, wB, total: wA + (bTxt ? gap + wB : 0)};
+          };
+          let m = measurePair();
+          if (m.total > maxW && m.total > 0) {
+            const sc = Math.max(0.45, maxW / m.total);
+            fsA *= sc; fsB *= sc; gap *= sc;
+            m = measurePair();
+          }
+          const startX = sl.align === 'center' ? (sl.x * S - m.total / 2)
+            : (sl.align === 'right' ? (sl.x * S - m.total) : sl.x * S);
+          const baseY = sl.y * S;
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          const baselineY = baseY + fsA * 0.92;
+          ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
+          ctx.fillStyle = sl.a.color || '#ffffff';
+          ctx.fillText(aTxt, startX, baselineY);
+          if (bTxt) {
+            ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB;
+            ctx.fillStyle = sl.b.color || '#ffffff';
+            ctx.fillText(bTxt, startX + m.wA + gap, baselineY);
+          }
+          ctx.restore();
+          continue;
+        }
+        if (sl.kind === 'brand_row') {
+          const txt = pickTxt(sl);
+          if (!txt) continue;
+          const fam = fontMap[sl.ff] || fontMap.sans;
+          const iconSz = (sl.logoSize || 24) * S, gap = (sl.gap || 8) * S, maxW = (sl.maxW || 240) * S;
+          let bImg = null;
+          if (sl.brand && allowSvg) bImg = await loadImg(brandIconDataUrl(sl.brand, sl.logoColor || sl.color || '#ffffff'));
+          const iconSpace = bImg ? (iconSz + gap) : 0;
+          let fs = sl.fs * S;
+          ctx.font = (sl.fw || 500) + ' ' + fs + 'px ' + fam;
+          const availW = Math.max(40, maxW - iconSpace);
+          while (fs > 22 && ctx.measureText(txt).width > availW) {
+            fs -= 2;
+            ctx.font = (sl.fw || 500) + ' ' + fs + 'px ' + fam;
+          }
+          const tw = Math.min(availW, ctx.measureText(txt).width);
+          const total = iconSpace + tw;
+          const startX = sl.align === 'center' ? (sl.x * S - total / 2)
+            : (sl.align === 'right' ? (sl.x * S - total) : sl.x * S);
+          const rowH = Math.max(iconSz, fs * 1.1);
+          const ry = sl.y * S;
+          if (bImg) ctx.drawImage(bImg, startX, ry + (rowH - iconSz) / 2, iconSz, iconSz);
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = sl.color || '#ffffff';
+          ctx.font = (sl.fw || 500) + ' ' + fs + 'px ' + fam;
+          ctx.fillText(txt, startX + iconSpace, ry + rowH / 2, availW);
+          ctx.restore();
+        }
       }
-
-      // 9. Outer report signature footer
-      const outerB = readVisibleText(slide.querySelector('footer > b'));
-      const outerS = readVisibleText(slide.querySelector('footer > span'));
-      ctx.fillStyle = 'rgba(216,228,252,.78)';
-      ctx.textAlign = 'left';
-      drawClampedText(ctx, outerB, cx, H - 78, cw * 0.78, 28, 18, sans, 500);
-      ctx.textAlign = 'right';
-      drawClampedText(ctx, outerS, cx + cw, H - 78, cw * 0.2, 28, 18, sans, 500);
       return canvas;
     }
 
@@ -2185,9 +2008,12 @@
       }, 1900);
     };
     const cardFilename = () => {
-      const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2')).replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
+      const cardEl = shareCardSlide.querySelector('.collector-card');
+      const rawUser = cardEl?.dataset.user || 'wrapped';
+      const uname = rawUser.replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
+      const cid = (cardEl?.dataset.cardId || '').replace(/[^\w-]+/g, '');
       const yr = main.dataset.year || document.body.dataset.year || root.dataset.year || document.title.match(/^(20\d{2})\b/)?.[1] || 'ai';
-      return 'ai-wrapped-' + yr + '-' + uname + '.png';
+      return 'ai-wrapped-' + yr + '-' + uname + (cid ? '-' + cid : '') + '.png';
     };
     const ua = navigator.userAgent;
     const inApp = /MicroMessenger|Weibo|QQ\/|QQBrowser|; wv\b|FBAN|FBAV|Instagram/i.test(ua);
@@ -2219,11 +2045,14 @@
     dlBtn?.addEventListener('click', () => handleCardAction(dlBtn));
     shareBtn?.addEventListener('click', () => handleCardAction(shareBtn));
     async function sharePng(canvas, blob, fname) {
-      const uname = readVisibleText(shareCardSlide.querySelector('.cc-id h2'));
-      const soul = readVisibleText(shareCardSlide.querySelector('.cc-soul strong'));
+      const cardEl = shareCardSlide.querySelector('.collector-card');
+      const uname = cardEl?.dataset.user || '';
+      const rarity = cardEl?.dataset.rarity || '';
+      const prob = cardEl?.dataset.prob || '';
+      const edName = root.dataset.language === 'en' ? (cardEl?.dataset.editionEn || '') : (cardEl?.dataset.editionZh || '');
       const shareText = root.dataset.language === 'en'
-        ? ('My AI Wrapped collector card (' + uname + ' · ' + soul + ')')
-        : ('我的年度 AI 珍藏卡（' + uname + ' · ' + soul + '）');
+        ? ('My AI Wrapped collector card (' + uname + ' · ' + rarity + ' ' + prob + ' ' + edName + ')')
+        : ('我的年度 AI 珍藏卡（' + uname + ' · ' + rarity + ' ' + prob + ' ' + edName + '）');
       try {
         const file = new File([blob], fname, {type: 'image/png'});
         if (navigator.share && (!navigator.canShare || navigator.canShare({files: [file]}))) {
@@ -2250,6 +2079,244 @@
       } catch {}
       if (copied) hint.textContent += root.dataset.language === 'en' ? ' · Caption copied' : ' · 文案已复制';
     }
+  }
+
+  // Bonus Closing Mini-Game: ChatGPT-mesh Flyswatter vs Flying Claude Icons
+  const swatSlide = $('#swat-game');
+  if (swatSlide) {
+    const arena = swatSlide.querySelector('[data-swat-arena]');
+    const layer = swatSlide.querySelector('[data-swat-layer]');
+    const fxLayer = swatSlide.querySelector('[data-swat-fx]');
+    const paddle = swatSlide.querySelector('[data-swat-paddle]');
+    const scoreEl = swatSlide.querySelector('[data-swat-score]');
+    const comboEl = swatSlide.querySelector('[data-swat-combo]');
+    const timeEl = swatSlide.querySelector('[data-swat-time]');
+    const muteBtn = swatSlide.querySelector('[data-swat-mute]');
+    const startBtn = swatSlide.querySelector('[data-swat-start]');
+    const msgEl = swatSlide.querySelector('[data-swat-msg]');
+    const resultEl = swatSlide.querySelector('[data-swat-result]');
+
+    let playing = false, muted = false, raf = 0, lastT = 0, timeLeft = 20, spawnClock = 0;
+    let score = 0, combo = 0, maxCombo = 0, bestScore = 0, audioCtx = null;
+    const flies = [];
+    const quipsZh = ['啪!', '403!', '限流!', '换节点!', '稳住!', '收编!'];
+    const quipsEn = ['BONK!', '403!', 'RATE LIMIT!', 'SWATTED!', 'NICE!'];
+
+    const playSwatSfx = (hit, gold, curCombo) => {
+      if (muted) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        // Crisp short filtered noise "啪!"
+        const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.055), audioCtx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ch.length * 0.28));
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = hit ? 1450 : 620;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(hit ? 0.24 : 0.12, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+        src.connect(filt).connect(g).connect(audioCtx.destination);
+        src.start(now);
+        if (hit) {
+          const osc = audioCtx.createOscillator();
+          const og = audioCtx.createGain();
+          osc.type = gold ? 'triangle' : 'sine';
+          const baseF = gold ? 780 : Math.min(980, 440 + curCombo * 34);
+          osc.frequency.setValueAtTime(baseF, now);
+          osc.frequency.exponentialRampToValueAtTime(baseF * 1.45, now + 0.09);
+          og.gain.setValueAtTime(0.14, now);
+          og.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(og).connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+      } catch {}
+    };
+
+    const spawnFly = () => {
+      const W = arena.clientWidth || 380, H = arena.clientHeight || 300;
+      const roll = Math.random();
+      const kind = roll < 0.12 ? 'gold' : (roll < 0.38 ? 'fast' : 'normal');
+      const size = kind === 'gold' ? 52 : (kind === 'fast' ? 42 : 48);
+      const pts = kind === 'gold' ? 3 : (kind === 'fast' ? 2 : 1);
+      const spd = kind === 'gold' ? 195 : (kind === 'fast' ? 165 : 108);
+      const angle = Math.random() * Math.PI * 2;
+      const x = size * 0.7 + Math.random() * Math.max(40, W - size * 1.4);
+      const y = size * 0.7 + Math.random() * Math.max(40, H - size * 1.4);
+      const node = document.createElement('div');
+      node.className = 'swat-target' + (kind === 'fast' ? ' is-fast' : (kind === 'gold' ? ' is-gold' : ''));
+      node.innerHTML = '<svg class="brand" data-brand="claude" viewBox="0 0 24 24" aria-hidden="true"><use href="#brand-claude"/></svg>';
+      layer.appendChild(node);
+      flies.push({
+        node, kind, size, pts, x, y,
+        vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
+        phase: Math.random() * Math.PI * 2, spin: (Math.random() - 0.5) * 240,
+        rot: Math.random() * 360, ttl: kind === 'gold' ? 3.2 : 5.5, dead: false,
+      });
+    };
+
+    const emitFx = (x, y, label, kind) => {
+      const ring = document.createElement('i');
+      ring.className = 'swat-ring';
+      ring.style.setProperty('--fx-x', x.toFixed(1) + 'px');
+      ring.style.setProperty('--fx-y', y.toFixed(1) + 'px');
+      fxLayer.appendChild(ring);
+      setTimeout(() => ring.remove(), 360);
+      if (label) {
+        const pop = document.createElement('span');
+        pop.className = 'swat-pop' + (kind === 'gold' ? ' is-gold' : (kind === 'fast' ? ' is-fast' : ''));
+        pop.textContent = label;
+        pop.style.setProperty('--fx-x', x.toFixed(1) + 'px');
+        pop.style.setProperty('--fx-y', (y - 16).toFixed(1) + 'px');
+        fxLayer.appendChild(pop);
+        setTimeout(() => pop.remove(), 600);
+      }
+    };
+
+    const movePaddle = (x, y) => {
+      paddle.style.transform = `translate3d(${(x - 41).toFixed(1)}px, ${(y - 44).toFixed(1)}px, 0)`;
+    };
+
+    const swatAt = (x, y) => {
+      movePaddle(x, y);
+      paddle.classList.remove('is-slap');
+      void paddle.offsetWidth;
+      paddle.classList.add('is-slap');
+      clearTimeout(paddle._slapT);
+      paddle._slapT = setTimeout(() => paddle.classList.remove('is-slap'), 130);
+
+      let best = null, bestD = Infinity;
+      for (const f of flies) {
+        if (f.dead) continue;
+        const d = Math.hypot(f.x - x, f.y - y);
+        const hitR = f.size * 0.72 + 18;
+        if (d <= hitR && d < bestD) { best = f; bestD = d; }
+      }
+      if (best) {
+        best.dead = true;
+        score += best.pts;
+        combo += 1;
+        if (combo > maxCombo) maxCombo = combo;
+        best.node.classList.add('is-hit');
+        best.node.style.transform = `translate3d(${(best.x - best.size / 2).toFixed(1)}px, ${(best.y - best.size / 2).toFixed(1)}px, 0) scale(1.42, 0.28)`;
+        setTimeout(() => best.node.remove(), 190);
+        const en = root.dataset.language === 'en';
+        const pool = en ? quipsEn : quipsZh;
+        const lbl = best.kind === 'gold' ? 'OPUS +3!'
+          : (combo >= 5 && combo % 5 === 0 ? (en ? `COMBO ×${combo}!` : `连击 ×${combo}!`)
+            : pool[Math.floor(Math.random() * pool.length)]);
+        emitFx(best.x, best.y, lbl, best.kind);
+        playSwatSfx(true, best.kind === 'gold', combo);
+        scoreEl.textContent = String(score);
+        comboEl.textContent = '×' + combo;
+        if (flies.filter(f => !f.dead).length < 3) spawnFly();
+      } else {
+        combo = 0;
+        comboEl.textContent = '×0';
+        emitFx(x, y, '', 'miss');
+        playSwatSfx(false, false, 0);
+      }
+    };
+
+    const endRound = (cancelled = false) => {
+      playing = false;
+      cancelAnimationFrame(raf);
+      swatSlide.dataset.playing = 'false';
+      for (const f of flies) f.node.remove();
+      flies.length = 0;
+      paddle.style.transform = 'translate3d(-200px, -200px, 0)';
+      if (!cancelled) {
+        if (score > bestScore) bestScore = score;
+        const en = root.dataset.language === 'en';
+        const rankZh = score >= 36 ? 'Anthropic 噩梦' : (score >= 22 ? '苍蝇拍战神' : (score >= 10 ? '403 终结者' : '佛系围观'));
+        const rankEn = score >= 36 ? 'Swatter Legend' : (score >= 22 ? 'Rate-Limit Slayer' : (score >= 10 ? '403 Hunter' : 'Zen Observer'));
+        resultEl.hidden = false;
+        resultEl.textContent = en
+          ? `${score} pts · Max ×${maxCombo} · ${rankEn}`
+          : `${score} 分 · 最高连击 ×${maxCombo} ·「${rankZh}」`;
+        msgEl.textContent = en
+          ? `Best: ${bestScore} pts. Ready for another 20s sprint?`
+          : `个人最高 ${bestScore} 分 · 再来一局继续拍飞 403？`;
+        startBtn.textContent = en ? 'Play again' : '再来一局';
+      }
+    };
+    stopSwatGame = () => { if (playing) endRound(true); };
+
+    const tick = now => {
+      if (!playing) return;
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      timeLeft = Math.max(0, timeLeft - dt);
+      timeEl.textContent = timeLeft.toFixed(1) + 's';
+      if (timeLeft <= 0) { endRound(false); return; }
+
+      spawnClock -= dt;
+      const alive = flies.filter(f => !f.dead).length;
+      if (spawnClock <= 0 && alive < 6) {
+        spawnFly();
+        spawnClock = Math.max(0.36, 0.72 - (20 - timeLeft) * 0.015);
+      }
+      const W = arena.clientWidth || 380, H = arena.clientHeight || 300;
+      for (let i = flies.length - 1; i >= 0; i--) {
+        const f = flies[i];
+        if (f.dead) { flies.splice(i, 1); continue; }
+        f.ttl -= dt;
+        if (f.ttl <= 0) { f.node.remove(); flies.splice(i, 1); continue; }
+        f.phase += dt * (f.kind === 'fast' ? 7.5 : 4.2);
+        f.x += (f.vx + Math.cos(f.phase) * 58) * dt;
+        f.y += (f.vy + Math.sin(f.phase * 1.3) * 58) * dt;
+        const pad = f.size * 0.55;
+        if (f.x < pad) { f.x = pad; f.vx = Math.abs(f.vx); }
+        else if (f.x > W - pad) { f.x = W - pad; f.vx = -Math.abs(f.vx); }
+        if (f.y < pad) { f.y = pad; f.vy = Math.abs(f.vy); }
+        else if (f.y > H - pad) { f.y = H - pad; f.vy = -Math.abs(f.vy); }
+        f.rot += f.spin * dt;
+        f.node.style.transform = `translate3d(${(f.x - f.size / 2).toFixed(1)}px, ${(f.y - f.size / 2).toFixed(1)}px, 0) rotate(${f.rot.toFixed(1)}deg)`;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    const startRound = () => {
+      score = 0; combo = 0; maxCombo = 0; timeLeft = 20.0; spawnClock = 0.25;
+      scoreEl.textContent = '0';
+      comboEl.textContent = '×0';
+      timeEl.textContent = '20.0s';
+      resultEl.hidden = true;
+      for (const f of flies) f.node.remove();
+      flies.length = 0;
+      playing = true;
+      swatSlide.dataset.playing = 'true';
+      for (let i = 0; i < 4; i++) spawnFly();
+      lastT = performance.now();
+      raf = requestAnimationFrame(tick);
+    };
+
+    startBtn?.addEventListener('click', e => { e.stopPropagation(); startRound(); });
+    muteBtn?.addEventListener('click', e => {
+      e.stopPropagation();
+      muted = !muted;
+      muteBtn.setAttribute('aria-pressed', String(muted));
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+    });
+    arena?.addEventListener('pointermove', e => {
+      if (!playing) return;
+      e.stopPropagation();
+      const r = arena.getBoundingClientRect();
+      movePaddle(e.clientX - r.left, e.clientY - r.top);
+    });
+    arena?.addEventListener('pointerdown', e => {
+      if (!playing) return;
+      e.stopPropagation();
+      const r = arena.getBoundingClientRect();
+      swatAt(e.clientX - r.left, e.clientY - r.top);
+    });
   }
 
   // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy).
@@ -2359,7 +2426,7 @@
     playIntro();
   }
   function syncPlayback() {
-    if (document.hidden) finishDrag(null, true);
+    if (document.hidden) { finishDrag(null, true); stopSwatGame(); }
     for (const slide of slides) syncVideos(slide,slide.classList.contains('onstage') && !isOpen(theater));
     syncVideos(theater,isOpen(theater));
     syncStage();

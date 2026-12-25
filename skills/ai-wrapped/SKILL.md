@@ -82,7 +82,7 @@ python3 "<SKILL_DIR>/scripts/collect_chats.py" --year auto --name "<用户署名
 - 有记录的七至十二月，故事模式滑过个人页后展开当月第一条大事。下一次滑动在同页插入第二条，再滑才翻页。反向操作倒序收起。点「阅读全文」可展开当月全文，点「返回本月大事」或按 Esc 回到原来的位置。全景和 PNG 同时呈现两条。
 - 手机热力图按上下半年排成两组，每天一格，全年保留 365 或 366 天。最长连击在图下，久别重逢在高屏与 Markdown 中保留。深聊标题单行显示。
 - 2026 年专属 `starship` 展示 12 月 21–22 日星舰第 16 飞双回收实拍，紧接 `starship-log` 将五次发射与三次助推器返航异常、一次双回收分开计数；5/7/9/11/12 月同步带当月星舰状态条，3/4/8/9/12 月附短命项目跨月回响（QClaw、Sora、ChatGPT Atlas）。非 2026 年及历年合计自动隐藏 2026 专属星舰与彩蛋页。
-- 按消息量分别揭晓年度 Agent 和带模型标记的对话榜。关键词与口头禅来自用户提问。没有模型记录时省略模型榜。2026 版在分享海报（`finale`）之后、GPT-Ada 彩蛋之前新增倒数第二页「年度珍藏卡（`share-card`）」：故事模式采用星盘环悬浮金属卡包 + 实时手势撕开/点击播放 4090 Blender Cycles 60fps 物理拆包动画，随后揭晓含四字母人格、人机字海、年度四冠（真实品牌 Logo）及动态 Claude 封号勋章的 SSR 个人分享卡，并自带 **100% 离线 Canvas 1080×1440 高清下载（`下载卡片`）、原生系统分享/复制图片（`分享`）与 `重拆` 按钮**（静态 PNG 导出自动隐藏按钮）。默认启用宇数工作室极简出品署名（开场片头署名、`share-card` 卡内底栏 `宇数工作室 出品 / 同款扫码获得` + 离线二维码、`ada-stinger` 尾页离线弹窗），可用 `--brand off` 关闭或 `--brand-qr /path/to/qr.png` 替换自定义二维码。导出分享卡可指定 `finale,share-card`。
+- 按消息量分别揭晓年度 Agent 和带模型标记的对话榜。关键词与口头禅来自用户提问。没有模型记录时省略模型榜。2026 版在分享海报（`finale`）之后新增 **16 款 2026 主题盲盒珍藏卡（`share-card`，方案 B 一发入魂锁死）**：故事模式采用星盘环悬浮金属卡包 + 实时手势撕开/点击播放 4090 Blender Cycles 60fps 物理拆包动画，随后按真实概率梯度揭晓你抽中的 1 款专属 3:4 海报（9 款常驻/爆梗 `R` 7%–8% · 4 款史诗 `SR` 5%–6% · 722 篇数学证明 `HIDDEN` **7%** · **BLG S16 夺冠 `UR` 0.5%** · **CS2 科隆 Major `UR` 0.5%**；非 2026 年报自动从 4 款无年份常青卡抽取），聚焦五项核心个人数据与真实品牌 Logo，并自带 **100% 离线 Canvas 1080×1440 满版高清下载（`下载卡片`）、原生系统分享/复制图片（`分享`）与 `重播` 按钮**；默认启用极简宇数工作室出品署名（`--brand off` 关闭、`--brand-qr` 换码、`--card <id>` 测试指定款、`--card-seed` 复现抽卡）。尾声压轴附带离线解压彩蛋小游戏 **`swat-game`（ChatGPT 螺旋网格苍蝇拍 × 拍飞 403 乱窜 Claude 图标，20 秒限时局，`--no-game` 可关闭）**。导出分享卡可指定 `finale,share-card`。
 
 ## 4. 生成与验收
 
@@ -101,6 +101,7 @@ python3 "<SKILL_DIR>/scripts/export_cards.py" --html "~/AI-Wrapped/2026/index.ht
 | 仅导出该月新闻全文 | `--cards news-10 --edition full` 或 `?card=month-10&edition=full&lang=en`，缺少全文时保留月卡 |
 | 背面和海报换色 | `--side B`、`--theme blue` / `green` / `red` |
 | 隐藏或替换工作室署名/二维码 | `--brand off` 或 `--brand-qr "/path/to/qr.png"` |
+| 盲盒珍藏卡指定款 / 复现种子 / 关闭彩蛋游戏 | `--card blg`（或 `auto`）、`--card-seed demo`、`--no-game` |
 | 直接查看 | `?skipIntro=1`、`?card=month-02&lang=en`、`?card=opening&side=B`、`?card=finale&theme=green` |
 
 检查导出结果中 `failed` 为空，查看成品的文字、月份标签和署名边界，必要时精简编辑稿重渲染。各版本可用不同输出目录。参见[视觉与导出规范](references/spotify-design-spec.md)。
