@@ -54,10 +54,8 @@
   function fitText(cards) {
     cards = [...new Set(cards)].filter(s => fitted.get(s) !== geometry);
     for (const slide of cards) {
-      if (fitted.has(slide)) {
-        slide.classList.remove('compact');
-        slide.querySelector('article').style.removeProperty('font-size');
-      }
+      slide.classList.remove('compact');
+      slide.querySelector('article').style.removeProperty('font-size');
       fitted.set(slide, geometry);
     }
     const crowded = slide => {
@@ -167,11 +165,21 @@
       if (anchor) anchor.scrollIntoView({behavior: 'auto', block: 'start'});
     });
   });
+  function onMediaChange(mq, handler, once = false) {
+    if (!mq) return;
+    if (mq.addEventListener) mq.addEventListener('change', handler, once ? {once: true} : undefined);
+    else if (mq.addListener) mq.addListener(handler);
+  }
+  function offMediaChange(mq, handler) {
+    if (!mq) return;
+    if (mq.removeEventListener) mq.removeEventListener('change', handler);
+    else if (mq.removeListener) mq.removeListener(handler);
+  }
   let dprMedia;
   function watchDpr() {
-    if (dprMedia) dprMedia.removeEventListener('change', onDprChange);
+    offMediaChange(dprMedia, onDprChange);
     dprMedia = matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
-    dprMedia.addEventListener('change', onDprChange, {once: true});
+    onMediaChange(dprMedia, onDprChange, true);
   }
   function onDprChange() {
     flight?.resize();
@@ -654,13 +662,17 @@
     }
     const b64 = cinemaPayloads[key];
     if (!b64) return '';
-    delete cinemaPayloads[key];
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([bytes], {type: 'video/mp4'}));
-    cinemaUrls.set(key, url);
-    return url;
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], {type: 'video/mp4'}));
+      delete cinemaPayloads[key];
+      cinemaUrls.set(key, url);
+      return url;
+    } catch {
+      return '';
+    }
   }
   function videoVisible(v) {
     return !document.hidden && !reduced.matches && !!v.closest('.onstage,dialog[open]') &&
@@ -687,6 +699,10 @@
             if (v.paused && videoVisible(v)) {
               v.play().catch(() => {});
             }
+          });
+          v.addEventListener('error', () => {
+            v.classList.remove('is-playing');
+            v.parentElement?.classList.remove('has-video');
           });
         }
         if (!v.src) {
@@ -1084,6 +1100,7 @@
     highlightMonth();
   }
   function mode(isStory, n = index) {
+    cancelAnimationFrame(resizeFrame);
     observer?.disconnect();
     preflight?.disconnect();
     active.clear();
@@ -1114,16 +1131,30 @@
     }
     syncStage();
   }
+  let windowDragBound = false;
+  function bindWindowDrag(on) {
+    if (on === windowDragBound) return;
+    windowDragBound = on;
+    const method = on ? 'addEventListener' : 'removeEventListener';
+    window[method]('pointermove', moveDrag);
+    window[method]('pointerup', onWindowPointerUp);
+    window[method]('pointercancel', onWindowPointerCancel);
+  }
+  function onWindowPointerUp(e) { finishDrag(e); }
+  function onWindowPointerCancel(e) { finishDrag(e, true); }
   function clearDrag() {
     if (!drag) return;
     cancelAnimationFrame(dragFrame);
     dragFrame = 0;
-    const {slide,peek,pointer,within,swimming} = drag;
+    const {slide,peek,pointer,within,swimming,captured} = drag;
     drag = null;
+    bindWindowDrag(false);
     main.classList.remove('dragging');
     if (within) clearBeatMotion();
     if (swimming) clearOverlay();
-    if (main.hasPointerCapture(pointer)) main.releasePointerCapture(pointer);
+    if (captured && main.hasPointerCapture && main.hasPointerCapture(pointer)) {
+      try { main.releasePointerCapture(pointer); } catch {}
+    }
     for (const el of [slide,peek]) {
       if (!el) continue;
       el.classList.remove('peeking');
@@ -1190,7 +1221,12 @@
     if (!drag || (e && e.pointerId !== drag.pointer)) return;
     if (!cancelled) moveDrag(e);
     if (!drag.axis) return clearDrag();
-    const {axis,offset,velocity,distance,size,slide,lastTime,within,swimming} = drag;
+    const {axis,offset,velocity,distance,size,slide,lastTime,within,swimming,fromInteractive} = drag;
+    if (fromInteractive) {
+      suppressClick = true;
+      clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => { suppressClick = false; }, 450);
+    }
     const quick = Math.abs(distance) > 13 && Math.sign(velocity) === Math.sign(distance)
       && Math.abs(velocity) > .48 && e && e.timeStamp-lastTime < 100;
     const commit = !cancelled && (Math.abs(distance) > Math.min(110,size*.16) || quick);
@@ -1218,7 +1254,7 @@
       }
     }
   }
-  let suppressClick = false;
+  let suppressClick = false, suppressTimer = 0;
   function moveDrag(e) {
     if (!drag || drag.pointer !== e.pointerId) return;
     const x = e.clientX-drag.x, y = e.clientY-drag.y;
@@ -1227,12 +1263,14 @@
       resetDragAnimations();
       drag.axis = Math.abs(x) > Math.abs(y) ? 'x' : 'y';
       drag.size = drag.axis === 'x' ? main.clientWidth : main.clientHeight;
-      if (drag.fromInteractive) {
-        suppressClick = true;
-        setTimeout(() => { suppressClick = false; }, 300);
-      }
-      if (!main.hasPointerCapture(drag.pointer)) {
-        try { main.setPointerCapture(drag.pointer); } catch {}
+      if (!drag.captured) {
+        try {
+          main.setPointerCapture(drag.pointer);
+          drag.captured = true;
+        } catch {
+          drag.captured = false;
+          bindWindowDrag(true);
+        }
       }
       main.classList.add('dragging');
     }
@@ -1257,12 +1295,15 @@
     if (stage.classList.contains('print-edge')) syncStage();
   }
   main.addEventListener('click', e => {
-    if (!suppressClick) return;
+    if (!suppressClick || e.detail === 0) return;
     suppressClick = false;
+    clearTimeout(suppressTimer);
     e.preventDefault();
     e.stopPropagation();
   }, true);
   main.addEventListener('pointerdown',e=>{
+    suppressClick = false;
+    clearTimeout(suppressTimer);
     if (!story || theater.open || e.button !== 0) return;
     if (!e.isPrimary) { finishDrag(null,true); return; }
     const interactive = e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]');
@@ -1270,12 +1311,25 @@
     if (interactive && !touchPassThrough) return;
     clearDrag();
     drag = {pointer:e.pointerId,x:e.clientX,y:e.clientY,lastTime:e.timeStamp,
-      slide:slides[index],distance:0,velocity:0,axis:'',offset:0,peek:null,fromInteractive:!!touchPassThrough};
-    if (!touchPassThrough) main.setPointerCapture(e.pointerId);
+      slide:slides[index],distance:0,velocity:0,axis:'',offset:0,peek:null,
+      fromInteractive:!!touchPassThrough,captured:false};
+    if (!touchPassThrough) {
+      try {
+        main.setPointerCapture(e.pointerId);
+        drag.captured = true;
+      } catch {
+        drag.captured = false;
+        bindWindowDrag(true);
+      }
+    }
   });
   main.addEventListener('pointermove',moveDrag);
   main.addEventListener('pointerup',e=>finishDrag(e));
-  for (const type of ['pointercancel','lostpointercapture']) main.addEventListener(type,e=>finishDrag(e,true));
+  main.addEventListener('pointercancel',e=>finishDrag(e,true));
+  // Ignore bubbled lostpointercapture from child controls (.flip-card/.string) when main acquires capture.
+  main.addEventListener('lostpointercapture',e=>{
+    if (e.target === main && drag && drag.captured && e.pointerId === drag.pointer) finishDrag(e,true);
+  });
   addEventListener('blur',()=>finishDrag(null,true));
 
   // Latch one decision for an entire trackpad burst, including its decaying
@@ -1337,7 +1391,9 @@
     cancelAnimationFrame(introFrame);
     theater.classList.remove('ready');
     $('.curtain').inert = true;
-    if (!theater.open) theater.showModal();
+    if (!theater.open) {
+      try { theater.showModal(); } catch { theater.setAttribute('open', ''); }
+    }
     resetMotion();
     syncStage();
     syncVideos(theater, true);
@@ -1433,11 +1489,9 @@
       : ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 0;
     if (delta) {
       event.preventDefault();
-      if (event.repeat) {
-        const now = performance.now();
-        if (now - lastRepeatAt < 260) return;
-        lastRepeatAt = now;
-      }
+      const now = performance.now();
+      if (event.repeat && now - lastRepeatAt < 260) return;
+      lastRepeatAt = now;
       step(delta,['ArrowDown','ArrowUp'].includes(event.key)?'y':'x');
     }
   });
@@ -1451,12 +1505,13 @@
   if (params.get('skipIntro') === '1') mode(false);
   else playIntro();
   function syncPlayback() {
+    if (document.hidden) finishDrag(null, true);
     for (const slide of slides) syncVideos(slide,slide.classList.contains('onstage') && !theater.open);
     syncVideos(theater,theater.open);
     syncStage();
   }
   document.addEventListener('visibilitychange',syncPlayback);
-  reduced.addEventListener('change', () => {
+  onMediaChange(reduced, () => {
     if (reduced.matches) {
       resetMotion();
       curtainMotion?.finish();

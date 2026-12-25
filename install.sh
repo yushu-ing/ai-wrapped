@@ -13,6 +13,7 @@ TARGET="all"
 USE_SYMLINK=false
 UNINSTALL=false
 PROJECT_DIR=""
+PROJECT_SET=false
 
 usage() {
   cat <<'EOF'
@@ -31,11 +32,11 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --target)
-      [[ $# -ge 2 ]] || { echo "Error: --target requires a value" >&2; exit 1; }
+      [[ $# -ge 2 && -n "$2" ]] || { echo "Error: --target requires a non-empty value" >&2; exit 1; }
       TARGET="$2"; shift 2 ;;
     --project)
-      [[ $# -ge 2 ]] || { echo "Error: --project requires a path" >&2; exit 1; }
-      PROJECT_DIR="$2"; shift 2 ;;
+      [[ $# -ge 2 && -n "$2" ]] || { echo "Error: --project requires a non-empty path" >&2; exit 1; }
+      PROJECT_DIR="$2"; PROJECT_SET=true; shift 2 ;;
     --symlink) USE_SYMLINK=true; shift ;;
     --uninstall) UNINSTALL=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -48,27 +49,55 @@ if [[ ! -f "${SKILL_SRC}/SKILL.md" ]]; then
   exit 1
 fi
 
-resolve_dir() {
-  (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"
+resolve_path() {
+  local target="$1"
+  if [[ -d "${target}" ]]; then
+    (cd "${target}" 2>/dev/null && pwd -P)
+    return 0
+  fi
+  local parent base
+  parent="$(dirname "${target}")"
+  base="$(basename "${target}")"
+  if [[ -d "${parent}" ]]; then
+    printf '%s/%s\n' "$(cd "${parent}" 2>/dev/null && pwd -P)" "${base}"
+  else
+    printf '%s\n' "${target}"
+  fi
 }
 
-SRC_REAL="$(resolve_dir "${SKILL_SRC}")"
+is_same_or_nested() {
+  local a="${1%/}" b="${2%/}"
+  [[ "${a}" == "${b}" || "${a}" == "${b}/"* || "${b}" == "${a}/"* ]]
+}
+
+REPO_REAL="$(resolve_path "${SCRIPT_DIR}")"
+SRC_REAL="$(resolve_path "${SKILL_SRC}")"
 
 install_one() {
   local dest_parent="$1"
   local dest="${dest_parent}/${SKILL_NAME}"
+  local dest_real=""
 
-  if [[ -e "${dest}" && ! -L "${dest}" ]]; then
-    local dest_real
-    dest_real="$(resolve_dir "${dest}")"
-    if [[ "${dest_real}" == "${SRC_REAL}" ]]; then
-      echo "Skipped (destination is skill source): ${dest}"
-      return 0
+  if [[ -L "${dest}" ]]; then
+    dest_real=""
+  elif [[ -e "${dest}" ]]; then
+    dest_real="$(resolve_path "${dest}")"
+  elif [[ -d "${dest_parent}" ]]; then
+    dest_real="$(resolve_path "${dest}")"
+  fi
+
+  if [[ -n "${dest_real}" ]]; then
+    if is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"; then
+      echo "Refused (destination overlaps skill source or repo): ${dest}" >&2
+      return 1
     fi
   fi
 
   if [[ "${UNINSTALL}" == true ]]; then
-    if [[ -L "${dest}" || -d "${dest}" ]]; then
+    if [[ -L "${dest}" ]]; then
+      rm -f "${dest}"
+      echo "Removed link: ${dest}"
+    elif [[ -d "${dest}" ]]; then
       rm -rf "${dest}"
       echo "Removed: ${dest}"
     else
@@ -78,20 +107,51 @@ install_one() {
   fi
 
   mkdir -p "${dest_parent}"
-  rm -rf "${dest}"
+  dest_real="$(resolve_path "${dest}")"
+  if [[ ! -L "${dest}" ]] && (is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"); then
+    echo "Refused (destination overlaps skill source or repo): ${dest}" >&2
+    return 1
+  fi
+
   if [[ "${USE_SYMLINK}" == true ]]; then
-    ln -s "${SKILL_SRC}" "${dest}"
-    echo "Linked:  ${dest} -> ${SKILL_SRC}"
+    if [[ -L "${dest}" ]]; then
+      rm -f "${dest}"
+    elif [[ -e "${dest}" ]]; then
+      rm -rf "${dest}"
+    fi
+    ln -s "${SRC_REAL}" "${dest}"
+    echo "Linked:  ${dest} -> ${SRC_REAL}"
   else
-    cp -R "${SKILL_SRC}" "${dest}"
-    find "${dest}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-    find "${dest}" -type f -name "*.pyc" -delete 2>/dev/null || true
-    chmod +x "${dest}/scripts/"*.py 2>/dev/null || true
+    local stage="${dest_parent}/.${SKILL_NAME}.stage.$$"
+    local backup="${dest_parent}/.${SKILL_NAME}.bak.$$"
+    rm -rf "${stage}" "${backup}"
+    cp -R "${SRC_REAL}" "${stage}"
+    if [[ ! -f "${stage}/SKILL.md" ]]; then
+      rm -rf "${stage}"
+      echo "Error: staged copy missing SKILL.md for ${dest}" >&2
+      return 1
+    fi
+    find "${stage}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    find "${stage}" -type f -name "*.pyc" -delete 2>/dev/null || true
+    chmod +x "${stage}/scripts/"*.py 2>/dev/null || true
+    if [[ -L "${dest}" ]]; then
+      rm -f "${dest}"
+    elif [[ -e "${dest}" ]]; then
+      mv "${dest}" "${backup}"
+    fi
+    if mv "${stage}" "${dest}"; then
+      rm -rf "${backup}"
+    else
+      [[ -e "${backup}" ]] && mv "${backup}" "${dest}" || true
+      rm -rf "${stage}"
+      echo "Error: failed to install ${dest}" >&2
+      return 1
+    fi
     echo "Copied:  ${dest}"
   fi
 }
 
-if [[ -n "${PROJECT_DIR}" ]]; then
+if [[ "${PROJECT_SET}" == true ]]; then
   install_one "${PROJECT_DIR}/.agents/skills"
   echo "Done! Project skill ready in ${PROJECT_DIR}/.agents/skills/${SKILL_NAME}"
   exit 0

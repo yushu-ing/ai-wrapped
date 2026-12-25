@@ -8,18 +8,52 @@ param(
 
 $ErrorActionPreference = "Stop"
 $SkillName = "ai-wrapped"
-$SkillSrc = (Resolve-Path (Join-Path $PSScriptRoot "skills\$SkillName")).Path
+$RepoReal = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath).TrimEnd('\', '/')
+$SkillSrc = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "skills\$SkillName")).ProviderPath).TrimEnd('\', '/')
 
-if (-not (Test-Path (Join-Path $SkillSrc "SKILL.md"))) {
+if (-not (Test-Path -LiteralPath (Join-Path $SkillSrc "SKILL.md"))) {
   Write-Error "Skill source not found at $SkillSrc"
   exit 1
+}
+
+if ($PSBoundParameters.ContainsKey("Project") -and [string]::IsNullOrWhiteSpace($Project)) {
+  Write-Error "-Project requires a non-empty path"
+  exit 1
+}
+
+function Normalize-Path([string]$PathValue) {
+  $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PathValue)
+  if (Test-Path -LiteralPath $full) {
+    $item = Get-Item -LiteralPath $full -Force
+    if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      $full = (Resolve-Path -LiteralPath $full).ProviderPath
+    }
+  } else {
+    $parent = Split-Path -Path $full -Parent
+    $leaf = Split-Path -Path $full -Leaf
+    if ($parent -and (Test-Path -LiteralPath $parent)) {
+      $parentReal = (Resolve-Path -LiteralPath $parent).ProviderPath
+      $full = Join-Path $parentReal $leaf
+    }
+  }
+  return [IO.Path]::GetFullPath($full).TrimEnd('\', '/')
+}
+
+function Test-PathOverlap([string]$A, [string]$B) {
+  $aNorm = $A.TrimEnd('\', '/').ToLowerInvariant()
+  $bNorm = $B.TrimEnd('\', '/').ToLowerInvariant()
+  return ($aNorm -eq $bNorm) -or $aNorm.StartsWith($bNorm + "\") -or $bNorm.StartsWith($aNorm + "\")
 }
 
 function Remove-Destination([string]$Dest) {
   if (-not (Test-Path -LiteralPath $Dest)) { return }
   $item = Get-Item -LiteralPath $Dest -Force
   if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-    [IO.Directory]::Delete($Dest)
+    if ($item.PSIsContainer) {
+      [IO.Directory]::Delete($Dest)
+    } else {
+      [IO.File]::Delete($Dest)
+    }
   } else {
     Remove-Item -LiteralPath $Dest -Recurse -Force
   }
@@ -27,11 +61,15 @@ function Remove-Destination([string]$Dest) {
 
 function Install-One([string]$DestParent) {
   $Dest = Join-Path $DestParent $SkillName
+  $isReparse = $false
   if (Test-Path -LiteralPath $Dest) {
-    $resolved = (Resolve-Path -LiteralPath $Dest).Path
-    if ($resolved -eq $SkillSrc -and -not ((Get-Item -LiteralPath $Dest -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-      Write-Host "Skipped (destination is skill source): $Dest"
-      return
+    $isReparse = [bool]((Get-Item -LiteralPath $Dest -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)
+  }
+  if (-not $isReparse) {
+    $destNorm = Normalize-Path $Dest
+    if ((Test-PathOverlap $destNorm $SkillSrc) -or (Test-PathOverlap $destNorm $RepoReal)) {
+      Write-Error "Refused (destination overlaps skill source or repo): $Dest"
+      exit 1
     }
   }
   if ($Uninstall) {
@@ -44,8 +82,15 @@ function Install-One([string]$DestParent) {
     return
   }
   New-Item -ItemType Directory -Force -Path $DestParent | Out-Null
-  Remove-Destination $Dest
+  if (-not $isReparse) {
+    $destNorm = Normalize-Path $Dest
+    if ((Test-PathOverlap $destNorm $SkillSrc) -or (Test-PathOverlap $destNorm $RepoReal)) {
+      Write-Error "Refused (destination overlaps skill source or repo): $Dest"
+      exit 1
+    }
+  }
   if ($Link) {
+    Remove-Destination $Dest
     try {
       New-Item -ItemType Junction -Path $Dest -Target $SkillSrc | Out-Null
       Write-Host "Linked: $Dest -> $SkillSrc"
@@ -54,12 +99,36 @@ function Install-One([string]$DestParent) {
       Write-Warning "Junction creation failed; falling back to copy: $_"
     }
   }
-  Copy-Item -Recurse -Force $SkillSrc $Dest
-  Get-ChildItem -Path $Dest -Recurse -Force -Include "__pycache__","*.pyc" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  $Stage = Join-Path $DestParent ".$SkillName.stage.$PID"
+  $Backup = Join-Path $DestParent ".$SkillName.bak.$PID"
+  if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
+  if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
+  Copy-Item -LiteralPath $SkillSrc -Destination $Stage -Recurse -Force
+  if (-not (Test-Path -LiteralPath (Join-Path $Stage "SKILL.md"))) {
+    Remove-Item -LiteralPath $Stage -Recurse -Force
+    Write-Error "Staged copy missing SKILL.md for $Dest"
+    exit 1
+  }
+  Get-ChildItem -LiteralPath $Stage -Recurse -Force -Include "__pycache__","*.pyc" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path -LiteralPath $Dest) {
+    if ($isReparse) {
+      Remove-Destination $Dest
+    } else {
+      Move-Item -LiteralPath $Dest -Destination $Backup -Force
+    }
+  }
+  try {
+    Move-Item -LiteralPath $Stage -Destination $Dest -Force
+    if (Test-Path -LiteralPath $Backup) { Remove-Item -LiteralPath $Backup -Recurse -Force }
+  } catch {
+    if (Test-Path -LiteralPath $Backup) { Move-Item -LiteralPath $Backup -Destination $Dest -Force }
+    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
+    throw
+  }
   Write-Host "Installed: $Dest"
 }
 
-if ($Project -ne "") {
+if ($PSBoundParameters.ContainsKey("Project")) {
   Install-One (Join-Path $Project ".agents\skills")
   exit 0
 }

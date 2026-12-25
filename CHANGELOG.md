@@ -2,6 +2,38 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [6.6.0] - 2026-12-25
+
+### 更新内容
+- **四模型红队极限审计与全链路零缺陷加固（GPT-6.3 Astra Max + Claude Opus 5.5 High + GPT-6.2 Sol Max + Gemini 4 Neon XHigh）**：
+  - **高危密钥/隐私脱敏加固**：修复 Python 3 Unicode `\b` 在中文字符后失效导致紧贴中文的 API Key（如 `api为gsk_...`、`密钥是sk-...`）漏脱敏的 P0 漏洞；默认强制脱敏 URL 授权参数（`tempkey=` 等）与明文密码短语，`--redact-pii` 补齐 `user@host` 终端提示符与 `users-*` 路径段，并在写盘前增加递归兜底扫描。
+  - **数据采集精确归因升级**：
+    - **Codex 分叉回放去重 + 同 ID 合并**：按祖先深度优先全局去重 2,377 条分叉回放消息，同 `native_id` 多文件合并补回独有轮次，并兼容新版 `## My request:` 恢复 219 条真人提问。
+    - **T3 纯后台运行助手回复剥离**：单次只读扫描 `orchestration_v2_projection_runs` 与 `messages`，无标题时照常执行归因，剥离 4,195 条纯后台/定时运行助手输出（141.5 万字）且保留完整全文 SHA-1 指纹防前缀碰撞。
+    - **多端噪音彻底清零**：Kimi Code 补全 `context.append_loop_event` 恢复 460 条助手回复与 `inputOther`/`meta.model` 字典；Pi Agent 去除 363 条纯空白回复；过滤 QClaw `[OpenClaw heartbeat poll]` 幽灵应用与 WorkBuddy `error`/`skipRun`、`<user_query>`、`<long_text_quote>`、`<send_user_message_question_reply>`、`<in-app-browser-context>`、`<image>` 等包装标签。
+    - **行为指标与榜单校准**：人格雷达图改为绘制各维度胜出极真实强度（修复白昼主力 `D` 轴坍缩至中心点的问题）并新增四角顶点极标；跨月最长会话严格按自然月切片；`mixtape` 改按用户轮数严格降序并降权 `Unidentified` 占位标题；项目身份以规范化完整路径建键避免同名目录伪造重逢；中文分词先按虚词切段并排除用户名与停用词。
+  - **视觉、前端交互与安全导出加固**：
+    - 「字海回响」消除消息数旁误导性占比重复、对齐三体分项之和与千分位格式；`apps` / `models` 亚军占比条改为相对第一名归一化；`.brand.initial` 改为圆角液态玻璃方徽；`clock` 楼群补上「逐月夜间消息 / 01–12 月」标注；`heatmap` 补上「周一至周日」图例并保证最大值恒为金色；静态导出隐藏 `#opening` 正面角标；环比 0% 改显示「环比持平」。
+    - 修复故事模式触屏在 `.flip-card` / `.string` 转移指针捕获时子元素冒泡 `lostpointercapture` 立即取消拖动的 Bug、慢拖 `suppressClick` 过早解锁、新闻返回第一拍遗留 `12px` 字号缓存、旧浏览器 `matchMedia` 监听与视频解密失败兜底；修复 `.echo-stack` 双重入场动画并加深绿/琥珀徽章对比度至 WCAG AA。
+    - 修复 `export_cards.py` 跟随目标 PNG 符号链接覆写目录外文件的 P0 风险、移除 Linux 静默 `--no-sandbox`、修复 Windows 不存在文件 8.3 短路径与非 ASCII 临时目录回退、升级 `has_picture()` 校验 `IEND` 并真实还原 PNG 五种滤波扫描线。
+    - 修复 `install.sh` / `install.ps1` 仅判相等未判双向祖先包含可能误删仓库目录的 P0 漏洞，并加入分阶段原子替换与 `--project ""` 校验。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`（`6.6.0`）：升级 `SECRET_PATTERNS`/`PII_PATTERNS`、`_scrub_nested_secrets()`、`clean_user_text()`、Codex 分叉去重与同 ID 合并、Kimi `context.append_loop_event`、T3 纯后台 run 助手剥离、Pi/WorkBuddy/OpenCode 清理、分词去噪、`compute_personality()`、`project_key_from_cwd()`、跨月切片与 `mixtape_top10` 排序。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`assets/chronicle-2026.json`：视觉与交互全项修缮、`_md_esc` 与 Markdown 占比修复、`MODEL_LABEL` 扩展与 `6.6.0` 版本对齐。
+- `skills/ai-wrapped/scripts/export_cards.py`、`install.sh`、`install.ps1`：安全边界、PNG 扫描线解码、Windows 路径与安装器防自删加固。
+- `tests/test_ai_wrapped.py`、`plugin.json`、`README.md`、`SKILL.md`、`references/spotify-design-spec.md`：新增 7 项回归测试（总计 62 项），全量文档与元数据版本同步至 `6.6.0`。
+
+### 原因与踩坑
+- 此前 `SECRET_PATTERNS` 使用 `\b` 包裹 ASCII 密钥前缀，在 Python 3 Unicode 正则里汉字属于 `\w`，导致中文紧邻密钥（`api为gsk_...`）完全逃逸脱敏；统一改用 ASCII 负向环视 `(?<![A-Za-z0-9_])` 后彻底封堵，并在写盘前追加递归复扫。
+- 实测发现 280 份压缩 Codex 分叉日志重放了 2,377 条祖先消息且改写了外层时间戳，同时 T3 混合线程中后台通知与定时任务产生了 4,195 条无真人提问的助手回复；两项根治后真实 2026 数据从 16,985 条精准收敛至 15,646 条，8 款软件净化为 7 款真实使用软件，高光与关键词彻底摆脱噪音。
+- 在 4090 运行 `export_cards.py` 导出 `month-04` 配图卡时，`credit_news_image()` 需要随脚本同步 `assets/news/NOTICE.txt`，已同步并确认全部 17 张卡片无损写入版权块。
+
+### 验证方式
+- 本机单元测试：`python3 -m unittest -v tests/test_ai_wrapped.py` **62 / 62 全部通过**，`node --check report.js`、`bash -n install.sh` 通过。
+- 全文件零泄漏复扫：`raw-metrics.json`、`prompt-digest.md`、`editorial.json`、`index.html`、`wrapped-summary.md` 对 `gsk_`、`tempkey=`、明文密码、邮箱、主机名、`user_query`、`新智元`、Markdown `&amp;` 全部 **0 命中**。
+- Windows RTX 4090 全量浏览器回归：`check_layout.cjs`（5 档分辨率 90/90 静态导出、18 组双语全景、12 组双语故事视口 0 缺陷）与 `check_motion.cjs`（134 处数字滚轮、7 段实拍/3D 影片、WebGL2/WebGL1/无 GPU、触屏/滚轮/鲸鱼娘推屏、零报错零外链）全部通过，并在 4090 导出目检 17 张 1080 × 1440 高清卡片。
+
 ## [6.5.1] - 2026-12-24
 
 ### 更新内容

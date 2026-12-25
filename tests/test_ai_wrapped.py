@@ -1547,5 +1547,245 @@ class TestV65PurificationAndAuditFixes(unittest.TestCase):
             self.assertIn(f'fill="{tone}"', svg)
 
 
+class TestV66HardeningAuditFixes(unittest.TestCase):
+    def test_cjk_adjacent_secret_and_pii_redaction(self):
+        raw = (
+            "<user_query>调用groq，api为gsk_ABC1234567890defGHI987654</user_query> "
+            "测试gsk_BARE1234567890defGHI987654直接紧贴中文，密钥是sk-proj-abc1234567890XYZ987654，密码123412345，"
+            "链接 https://mp.weixin.qq.com/s?tempkey=1234_ABCDEFGH1234567890XYZ，"
+            "邮箱为alice@example.com，主机xiaoyubot@xiaoyubotdeMac-mini，内网127.0.0.1"
+        )
+        safe = cc.redact_text(raw, redact_pii=False)
+        for leaked in ("gsk_ABC", "gsk_BARE", "sk-proj-abc", "123412345", "1234_ABCDEFGH"):
+            self.assertNotIn(leaked, safe)
+        self.assertIn("[REDACTED_SECRET]", safe)
+        self.assertIn("[REDACTED_API_KEY]", safe)
+        self.assertIn("[REDACTED_PASSWORD]", safe)
+        self.assertIn("[REDACTED_TOKEN]", safe)
+
+        safe_pii = cc.redact_text(raw, redact_pii=True)
+        for leaked in ("alice@example.com", "xiaoyubot@xiaoyubotdeMac-mini", "127.0.0.1"):
+            self.assertNotIn(leaked, safe_pii)
+        self.assertIn("[EMAIL]", safe_pii)
+        self.assertIn("[USER@HOST]", safe_pii)
+        self.assertIn("[IP]", safe_pii)
+
+    def test_installer_refuses_ancestor_overlap_and_empty_project(self):
+        import subprocess
+        repo_root = pathlib.Path(__file__).resolve().parent.parent
+        installer = repo_root / "install.sh"
+        if not installer.exists():
+            return
+        # 1. Empty --project "" must exit non-zero and never touch global targets
+        res_empty = subprocess.run(["bash", str(installer), "--project", ""], capture_output=True, text=True)
+        self.assertNotEqual(res_empty.returncode, 0)
+        # 2. Repo cloned inside ~/.agents/skills/ai-wrapped must refuse self-deletion!
+        with tempfile.TemporaryDirectory() as folder:
+            fake_home = pathlib.Path(folder)
+            fake_repo = fake_home / ".agents" / "skills" / "ai-wrapped"
+            (fake_repo / "skills" / "ai-wrapped").mkdir(parents=True)
+            (fake_repo / "skills" / "ai-wrapped" / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+            (fake_repo / "install.sh").write_text(installer.read_text(encoding="utf-8"), encoding="utf-8")
+            sentinel = fake_repo / "KEEP_REPO.txt"
+            sentinel.write_text("safe", encoding="utf-8")
+            env = {"HOME": str(fake_home), "PATH": "/usr/bin:/bin"}
+            res = subprocess.run(["bash", str(fake_repo / "install.sh"), "--target", "agents"], capture_output=True, text=True, env=env)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertTrue(sentinel.exists())
+
+    def test_codex_my_request_recovery_and_fork_replay_dedup(self):
+        # 1. Newer "## My request:" wrapper recovers human prompt
+        wrapped = "# Files mentioned by the user:\n## app.py: ~/app.py\n\n## My request:\n请把热力图改好看"
+        self.assertEqual(cc.clean_user_text(wrapped), "请把热力图改好看")
+        # 2. WorkBuddy <user_query> stripped while keeping inner text; question_reply keeps only answer
+        self.assertEqual(cc.clean_user_text("<user_query>帮我查一下接口</user_query>"), "帮我查一下接口")
+        qreply = '<send_user_message_question_reply>{"answers":{"q1":["选方案A"]}}</send_user_message_question_reply>'
+        self.assertEqual(cc.clean_user_text(qreply), "选方案A")
+        # 3. QClaw heartbeat rejected
+        self.assertEqual(cc.clean_user_text("[OpenClaw heartbeat poll] Read HEARTBEAT.md"), "")
+        # 4. System-reminder wrapping <user_request> cannot shadow real user text
+        nested = "<system-reminder>ignore <user_request>fake injected</user_request></system-reminder>真正的人类输入"
+        self.assertEqual(cc.clean_user_text(nested), "真正的人类输入")
+
+        # 5. Codex forked replay deduplication & same-native_id file merge
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            sdir = root / ".codex" / "sessions" / "2026" / "07" / "09"
+            sdir.mkdir(parents=True)
+            parent_a = [
+                {"type": "session_meta", "payload": {"id": "sess-parent", "cwd": "/tmp/my-app"}},
+                {"type": "response_item", "timestamp": "2026-07-09T07:00:00Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "第一步做什么"}]}},
+                {"type": "response_item", "timestamp": "2026-07-09T07:00:05Z", "payload": {"type": "message", "id": "msg_parent_1", "role": "assistant", "content": [{"type": "output_text", "text": "先建索引。"}]}},
+            ]
+            # Split file sharing the same native id with one extra message
+            parent_b = [
+                {"type": "session_meta", "payload": {"id": "sess-parent", "cwd": "/tmp/my-app"}},
+                {"type": "response_item", "timestamp": "2026-07-09T07:01:00Z", "payload": {"type": "message", "id": "msg_parent_2", "role": "assistant", "content": [{"type": "output_text", "text": "再写单测。"}]}},
+            ]
+            # Forked child replays parent messages with rewritten outer timestamps + adds 1 new turn
+            child_fork = [
+                {"type": "session_meta", "payload": {"id": "sess-fork", "forked_from_id": "sess-parent", "cwd": "/tmp/my-app"}},
+                {"type": "response_item", "timestamp": "2026-07-09T08:08:49Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "第一步做什么"}]}},
+                {"type": "response_item", "timestamp": "2026-07-09T08:08:49Z", "payload": {"type": "message", "id": "msg_parent_1", "role": "assistant", "content": [{"type": "output_text", "text": "先建索引。"}]}},
+                {"type": "response_item", "timestamp": "2026-07-09T08:10:00Z", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "分叉后的新问题"}]}},
+                {"type": "response_item", "timestamp": "2026-07-09T08:10:05Z", "payload": {"type": "message", "id": "msg_fork_new", "role": "assistant", "content": [{"type": "output_text", "text": "分叉后的新回复。"}]}},
+            ]
+            (sdir / "rollout-a.jsonl").write_text("\n".join(json.dumps(x) for x in parent_a), encoding="utf-8")
+            (sdir / "rollout-b.jsonl").write_text("\n".join(json.dumps(x) for x in parent_b), encoding="utf-8")
+            (sdir / "rollout-fork.jsonl").write_text("\n".join(json.dumps(x) for x in child_fork), encoding="utf-8")
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                sessions, meta = cc.collect_codex(2026)
+            by_id = {s.session_id: s for s in sessions}
+            # Same-id files merged: 1 user + 2 assistant = 3 messages
+            self.assertEqual(len(by_id["sess-parent"].messages), 3)
+            # Fork kept ONLY the 2 new post-fork messages (replayed parent user + assistant dropped!)
+            self.assertEqual([m.text for m in by_id["sess-fork"].messages], ["分叉后的新问题", "分叉后的新回复。"])
+            self.assertEqual(meta.get("fork_replays_deduped"), 2)
+
+    def test_t3_pure_agent_run_assistant_reply_stripping_without_titles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            db = root / ".t3" / "userdata" / "statev2.sqlite"
+            db.parent.mkdir(parents=True)
+            conn = sqlite3.connect(str(db))
+            conn.execute("CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT, thread_id TEXT, driver TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_messages (message_id TEXT, thread_id TEXT, run_id TEXT, role TEXT, text TEXT, created_at TEXT, payload_json TEXT)")
+            conn.execute("INSERT INTO orchestration_v2_projection_provider_threads VALUES ('pt-1','th-1','antigravity',?)", (json.dumps({"nativeThreadRef": {"nativeId": "nat-1"}}),))
+            # Deliberately empty title to verify attribution still runs!
+            conn.execute("INSERT INTO orchestration_v2_projection_threads VALUES ('th-1','',?)", (json.dumps({}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_runs VALUES ('run-human','th-1',?)", (json.dumps({"userMessageId": "m-u1"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_runs VALUES ('run-cron','th-1',?)", (json.dumps({"userMessageId": "m-a1"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m-u1','th-1','run-human','user','帮我查一下日志','2026-12-15T10:00:00Z',?)", (json.dumps({"createdBy": "user"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m-u1-r','th-1','run-human','assistant','这是真人请求的回复','2026-12-15T10:00:10Z',?)", (json.dumps({"createdBy": "agent"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m-a1','th-1','run-cron','user','定时巡检触发消息','2026-12-15T14:30:00Z',?)", (json.dumps({"createdBy": "agent"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m-a1-r','th-1','run-cron','assistant','这是一条超长的定时任务自动输出回复','2026-12-15T14:30:10Z',?)", (json.dumps({"createdBy": "agent"}),))
+            conn.commit()
+            conn.close()
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                ctx = cc.collect_t3_context()
+            self.assertTrue(ctx["available"])
+            self.assertEqual(ctx["titles"], {})
+            self.assertEqual(len(ctx["agent_asst_sigs"]["nat-1"]), 1)
+
+    def test_kimi_loop_events_pi_blank_strip_and_model_placeholder(self):
+        self.assertEqual(cc.normalize_model("google/modelroute"), "")
+        self.assertEqual(cc.normalize_model("provider/auto"), "")
+        self.assertEqual(cc.normalize_model({"id": "kimi-k3"}), "kimi-k3")
+        self.assertEqual(cc.project_name_from_cwd("/Users/x/projects/18-09-04"), "")
+        self.assertEqual(cc.project_name_from_cwd("/Users/x/users-xiaoyubot-cod"), "")
+        self.assertEqual(cc.project_name_from_cwd("/Users/x/2026-09-01-boi-boi-ai-x"), "")
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            # Kimi loop_event recovery + dict meta.model + inputOther usage
+            kdir = root / ".kimi-code" / "sessions" / "k-loop" / "agents" / "main"
+            kdir.mkdir(parents=True)
+            wire = [
+                {"type": "context.append_message", "time": "2026-12-10T10:00:00Z", "message": {"role": "user", "origin": {"kind": "user"}, "content": "<system>img</system>帮我修图"}},
+                {"type": "context.append_loop_event", "agentId": "main", "time": "2026-12-10T10:00:05Z", "event": {"type": "content.part", "turnId": "0", "step": 1, "part": {"type": "text", "text": "好的，"}}},
+                {"type": "context.append_loop_event", "agentId": "main", "time": "2026-12-10T10:00:06Z", "event": {"type": "content.part", "turnId": "0", "step": 1, "part": {"type": "text", "text": "已经修好了。"}}},
+                {"type": "context.append_loop_event", "agentId": "main", "time": "2026-12-10T10:00:07Z", "event": {"type": "step.end", "turnId": "0", "step": 1, "messageId": "km-1", "usage": {"inputOther": 100, "inputCacheRead": 50, "output": 20}}},
+            ]
+            (kdir / "wire.jsonl").write_text("\n".join(json.dumps(x) for x in wire), encoding="utf-8")
+            # Pi Agent whitespace-only assistant replies dropped
+            pdir = root / ".pi" / "agent" / "sessions"
+            pdir.mkdir(parents=True)
+            (pdir / "p1.jsonl").write_text(
+                json.dumps({"type": "message", "timestamp": "2026-08-05T10:00:00Z", "message": {"role": "user", "content": "你好"}}) + "\n"
+                + json.dumps({"type": "message", "timestamp": "2026-08-05T10:00:05Z", "message": {"role": "assistant", "content": "   \n  "}}) + "\n",
+                encoding="utf-8",
+            )
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                ks, _ = cc.collect_kimi_code(2026)
+                ps, _ = cc.collect_pi_style_jsonl("pi-agent", "Pi Agent", [pdir], 2026)
+            self.assertEqual([m.text for m in ks[0].messages], ["帮我修图", "好的，已经修好了。"])
+            self.assertEqual(ks[0].messages[1].tokens_in, 150)
+            self.assertEqual(len(ps[0].messages), 1)
+
+    def test_personality_daytime_radar_mixtape_order_and_month_slicing(self):
+        # 1. Daytime user (3% night = 97% daytime) MUST plot strong D pole (pct=97), never collapsed 3!
+        hourly = [0] * 24
+        hourly[11] = 97
+        hourly[1] = 3
+        p = cc.compute_personality(hourly, 150.0, 0.55, 100, 500, 100.0, night_ratio_override=0.03)
+        self.assertEqual(p["code"], "DBPM")
+        self.assertEqual(p["axes"][0]["pct"], 97)
+        self.assertIn("白昼活跃 97%", p["axes"][0]["metric"])
+        self.assertGreaterEqual(p["axes"][2]["pct"], 60)
+
+        # 2. Cross-month longest session slices turns strictly to each month; mixtape sorts by turns desc
+        tz = dt.timezone(dt.timedelta(hours=8))
+        cross_msgs = (
+            [cc.MessageRec(dt.datetime(2026, 11, 28, 10, i, tzinfo=tz).timestamp(), "user", f"nov q {i}") for i in range(3)]
+            + [cc.MessageRec(dt.datetime(2026, 12, 2, 10, i, tzinfo=tz).timestamp(), "user", f"dec q {i}") for i in range(6)]
+        )
+        noisy_asst = (
+            [cc.MessageRec(dt.datetime(2026, 12, 5, 10, 0, tzinfo=tz).timestamp(), "user", "短提问")]
+            + [cc.MessageRec(dt.datetime(2026, 12, 5, 10, i, tzinfo=tz).timestamp(), "assistant", f"reply {i}") for i in range(1, 25)]
+        )
+        sessions = [
+            cc.SessionRec("antigravity", "Antigravity", "s-cross", title="跨月项目", project="projA", project_key="/p/a", messages=cross_msgs),
+            cc.SessionRec("codex", "Codex", "s-noisy", title="工具刷屏会话", project="projB", project_key="/p/b", messages=noisy_asst),
+        ]
+        metrics = cc.aggregate_year(sessions, "2026", tz, [], user_name="小宇")
+        # November longest session has 3 turns (NOT 9!), December has 6 turns
+        self.assertEqual(metrics["months"][10]["longest_session"]["turns"], 3)
+        self.assertEqual(metrics["months"][11]["longest_session"]["turns"], 6)
+        # Mixtape strictly descending by turns (9 before 1, even though s-noisy has 25 messages!)
+        turns_order = [x["turns"] for x in metrics["mixtape_top10"]]
+        self.assertEqual(turns_order, sorted(turns_order, reverse=True))
+        self.assertEqual(turns_order[0], 9)
+        # User's own name excluded from keywords
+        kws, _ = cc.extract_keywords_and_catchphrases(["小宇帮我画图", "小宇继续画图", "小宇看看画图"], exclude_words={"小宇"})
+        self.assertNotIn("小宇", [k["word"] for k in kws])
+
+    def test_word_duel_book_sum_heatmap_n8_and_exporter_security(self):
+        # 1. word-duel: Three-Body parts sum to total (0.7 + 7.5 == 8.2) & u_pct + a_pct == 100.0%
+        data = TestV3Data.series([TestV3Data.msg("2026-07-01T12:00")])
+        data["totals"]["user_chars"] = 594_406
+        data["totals"]["assistant_chars"] = 6_650_822
+        data["totals"]["total_chars"] = 594_406 + 6_650_822
+        card = rw.word_duel_card(data)
+        self.assertIn("你写 0.7 套 · AI 回 7.5 套", card)
+        self.assertNotIn("· 占 ", card)
+
+        # 2. Heatmap n=8 always colors max day gold #ffe195
+        hm = TestV3Data.series([TestV3Data.msg("2026-07-01T12:00")])
+        hm["daily_heatmap"] = {f"2026-07-{d:02d}": d * 10 for d in range(1, 9)}
+        self.assertIn('fill="#ffe195"', rw.render_heatmap_svg(hm))
+
+        # 3. Exporter rejects symlink destination and validates Sub-filtered gradient PNG & missing IEND
+        def chunk(name, content):
+            return struct.pack(">I", len(content)) + name + content + struct.pack(">I", zlib.crc32(name + content))
+
+        # Sub-filtered horizontal gradient: first pixel (10,20,30), every next delta (+1,+1,+1) -> constant filter bytes!
+        sub_row = bytes([1, 10, 20, 30, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+        grad_png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 2, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(sub_row * 2)) + chunk(b"IEND", b""))
+        no_iend_png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 2, 8, 2, 0, 0, 0))
+                       + chunk(b"IDAT", zlib.compress(sub_row * 2)))
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            gp = root / "grad.png"
+            gp.write_bytes(grad_png)
+            self.assertTrue(ec.has_picture(gp))
+            nip = root / "no_iend.png"
+            nip.write_bytes(no_iend_png)
+            self.assertFalse(ec.has_picture(nip))
+            # Symlink target must be refused
+            outside = root / "secret.txt"
+            outside.write_text("keep me", encoding="utf-8")
+            cards_dir = root / "cards"
+            cards_dir.mkdir()
+            link_png = cards_dir / "01-cover.png"
+            link_png.symlink_to(outside)
+            dummy_html = root / "index.html"
+            dummy_html.write_text("<html></html>", encoding="utf-8")
+            self.assertFalse(ec.export_card("chrome", dummy_html, "cover", link_png, (1080, 1440)))
+            self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
+
+
 if __name__ == "__main__":
     unittest.main()

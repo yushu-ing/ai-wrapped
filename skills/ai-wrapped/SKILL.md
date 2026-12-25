@@ -5,12 +5,12 @@ description: >-
   Year-in-Review from local chat histories and optional web exports. Supports
   Codex, Antigravity, Claude Code, Kimi Code, WorkBuddy/CodeBuddy, MiniMax Code,
   QClaw, Cursor, OpenCode, Gemini CLI, Qwen Code, Cline/Roo/Kilo, OpenClaw,
-  Pi Agent, Goose, LM Studio, Jan, T3 Code, ChatGPT, Claude.ai, DeepSeek,
+  Pi Agent, Goose, Factory Droid, LM Studio, Jan, T3 Code, ChatGPT, Claude.ai, DeepSeek,
   Meta Muse and Google Takeout. Use for AI Wrapped,
   生成我的 AI 年终总结, 每月聊天记录总结, 网易云风格年度报告, 双语 AI 月报, 年度 Agent 和模型榜, or an AI chat poster.
 ---
 
-# AI Wrapped 6.5 · 逐月写给自己的 AI 年报
+# AI Wrapped 6.6 · 逐月写给自己的 AI 年报
 
 用本地聊天记录写一份有具体时间、提问和项目细节的报告。网页默认中文，用户要英文时可以在生成时加 `--lang en`，也可以用 `?lang=en` 或顶部语言按钮切换。交付带得意黑标题、双语月报、WebGL 交互、真实星舰影像与个人榜单的独立离线网页、Markdown 归档和所需 PNG 分享卡。以下命令在本 Skill 所在目录执行，换成用户指定的年份、署名和输出目录。
 
@@ -34,7 +34,7 @@ python3 scripts/collect_chats.py --year auto --name "小林" \
   --redact-pii --out ./my-ai-wrapped
 ```
 
-按需追加一个或多个 `--import "/path/to/export.zip"`。如需读取压缩的 Codex 日志，确认 `zstd` 命令或 `zstandard` 模块可用（缺失时 `raw-metrics.json` 会明确输出 `skipped_zst_files` 告警）。默认基于各客户端原生元数据与 T3 消息级 `createdBy` 剥离技能注入、子代理与定时任务噪音，并独立统计 `delegated_sessions` 与 `excluded_input_chars` 供「字海回响」透明展示。不要合并重复导出的同一批对话。
+按需追加一个或多个 `--import "/path/to/export.zip"`（或 `--scan-downloads` 自动扫描 `~/Downloads` 常见导出包）。如需读取压缩的 Codex 日志，确认 `zstd` 命令或 `zstandard` 模块可用（缺失时 `raw-metrics.json` 会明确输出 `skipped_zst_files` 告警）。默认基于各客户端原生元数据、Codex 分叉回放去重与 T3 运行级/消息级 `createdBy` 剥离技能注入、子代理与后台定时运行噪音（如需纳入子代理可传 `--include-subagents`，调整每月摘录条数可传 `--max-samples-per-month N`），并独立统计 `delegated_sessions` 与 `excluded_input_chars` 供「字海回响」透明展示。不要合并重复导出的同一批对话。
 
 「Claude 封号雷达」依据本地记录聚类，疑似线索以首条起算 72 小时归为一组。零次只说明本地未检出。仅在用户给出确切总数时传 `--claude-bans N` 覆盖显示，包含零。不要把证据片段写进网页或分享卡。
 

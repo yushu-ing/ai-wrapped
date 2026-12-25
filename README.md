@@ -1,4 +1,4 @@
-# AI Wrapped 6.5 · 我的年度 AI 报告
+# AI Wrapped 6.6 · 我的年度 AI 报告
 
 从第一句提问，到今年最常说的那几个字，AI Wrapped 把本地和网页导出的对话做成一本可以翻阅的年报。打开报告默认读中文，在顶部工具栏可以切到英文。每个自然月都有入口。开场和封面还能直达第一个有记录的月份。
 
@@ -30,7 +30,7 @@
 
 新开对话，告诉助手「帮我生成 2026 年的 AI 年终总结，按月写，导出 10 月和 12 月的海报」。也可以给出想合并的网页导出包、署名和时区。
 
-支持 Codex、Antigravity、Claude Code、Kimi Code、WorkBuddy / CodeBuddy、MiniMax Code、QClaw、OpenClaw、OpenCode、Cursor、Gemini CLI、Qwen Code、Cline 系列、Pi Agent、Goose、LM Studio、Jan 等本机记录；T3 Code 只读补全原生线程标题与人机归因（绝不重复计消息）；ChatGPT（含分片导出）、Claude、DeepSeek（含 `fragments` 格式）、Google Takeout（中英文）与 Meta Muse 网页端均可通过导出包补录。详见[数据源说明](skills/ai-wrapped/references/supported-sources.md)。
+支持 Codex、Antigravity、Claude Code、Kimi Code、WorkBuddy / CodeBuddy、MiniMax Code、QClaw、OpenClaw、OpenCode、Cursor、Gemini CLI、Qwen Code、Cline 系列、Pi Agent、Goose、Factory Droid、LM Studio、Jan 等本机记录；T3 Code 只读补全原生线程标题与人机归因（绝不重复计消息）；ChatGPT（含分片导出）、Claude、DeepSeek（含 `fragments` 格式）、Google Takeout（中英文）与 Meta Muse 网页端均可通过导出包补录。详见[数据源说明](skills/ai-wrapped/references/supported-sources.md)。
 
 ## 直接生成报告
 
@@ -46,7 +46,7 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py \
 
 - `--year auto` 优先使用当年。当年不足 5 条消息时，选择记录最多的可用年份。`--year all` 按历年同月汇总，保留闰日。
 - `--tz Asia/Shanghai` 可指定统计时区。`--as-of 2026-12-23T14:00:00+08:00` 将采集范围限定到该时刻，包含边界。
-- `--sources codex,claude-code` 可以限定本地来源。`--import ~/Downloads/chatgpt-export.zip` 可以重复传入。
+- `--sources codex,claude-code` 或 `--exclude cursor` 可限定本机范围；`--import ~/Downloads/chatgpt-export.zip` 可重复传入，`--scan-downloads` 自动扫描下载目录常见导出包；`--include-subagents` 可把后台子代理计入主报告，`--max-samples-per-month N` 控制每月抽样上限。
 - 「Claude 封号雷达」只统计所选聊天和本地错误记录里的疑似事件，72 小时内的重复线索归为一组。知道全年实际总数时，可传 `--claude-bans 2` 或 `--claude-bans 0` 覆盖展示值。它不会查询账号状态。
 - 采集器写出 `raw-metrics.json` 和 `prompt-digest.md`。助手根据[文案指南](skills/ai-wrapped/references/editorial-guide.md)编写 `editorial.json`，重新渲染时传入 `--editorial ./my-ai-wrapped/editorial.json`。省略该参数会使用数据生成的默认文案，已有的编辑稿会保留。
 - 在输出目录打开 `index.html` 阅读，`wrapped-summary.md` 适合存档。单独复制 HTML 即可带走整份报告。

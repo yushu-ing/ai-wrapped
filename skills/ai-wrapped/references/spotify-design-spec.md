@@ -1,4 +1,4 @@
-# AI Wrapped 6.5 · 视觉、交互与导出规范
+# AI Wrapped 6.6 · 视觉、交互与导出规范
 
 文档沿用原文件名，方便旧链接继续访问。一页讲清一个时刻。封面、个人海报和星舰使用大字与开放画面，新闻用醒目的月份、日期和逐条展开的报道，榜单让真实数字和品牌图标承担说明。
 
@@ -98,7 +98,7 @@
 | `art/vinyl_orb.jpg` | `cinema3d/crystal_vinyl_loop.mp4` | 开场唱片与搭档榜冠军黑胶 |
 | `art/midnight_sky.jpg` | `cinema3d/night_moon_sky_loop.mp4` | 夜间楼群 |
 | `art/finale_aurora.jpg` | `cinema3d/prism_aurora_loop.mp4` | 分享海报 |
-| `art/starship_catch.jpg` | `cinema3d/starship_catch_loop.mp4` | 星舰发射与助推器回收 |
+| `art/starship_catch.jpg` | `cinema3d/starship_catch_loop.mp4` | 星舰第 16 飞两级双回收实拍 |
 | `art/starship_orbit_3d.jpg` | `cinema3d/starship_orbit_3d_loop.mp4` | 星舰飞行志 |
 | `art/crown_monolith.jpg` | `cinema3d/crown_monolith_loop.mp4` | 年度之最 |
 
@@ -107,7 +107,7 @@
 - `?card=<id>` 直接定位静态卡片。`side=B` 查看开场背面，`theme=red` 或 `theme=green` 更换海报。默认 `side=A`、`theme=blue`。
 - `?lang=en` 和 `?lang=zh` 指定整份报告的语言，优先于渲染器的 `--lang`，默认中文。`?card=news-10&edition=full&lang=en` 导出英语全文。旧的 `month-10&edition=full` 链接仍然有效。没有全文时沿用当前页。
 - `export_cards.py` 使用本机 Chrome、Chromium 或 Edge，校验 PNG 尺寸和非空画面后再替换文件。`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。
-- `--cards core` 输出当前报告可用的精选页。按文档顺序选择封面、第一问、总览、搭档、星轨、四季、夜间、二月、八月和十月新闻、星舰实拍与飞行志、模型、年度之最、海报与彩蛋。`months` 选择 12 个自然月，排除星轨。`news` 只选择独立的 `news-MM`，排除没有个人记录的月份。`all` 输出全部已渲染页面。也可传逗号分隔的 ID。
+- `--cards core` 输出当前报告可用的精选页。按文档顺序选择封面、第一问、总览、字海回响、搭档、星轨、四季、夜间、二月、八月和十月新闻、星舰实拍与飞行志、模型、年度之最、海报与彩蛋。`months` 选择 12 个自然月，排除星轨。`news` 只选择独立的 `news-MM`，排除没有个人记录的月份。`all` 输出全部已渲染页面。也可传逗号分隔的 ID。
 - `--edition full` 与 `--lang en` 分别添加 `-full` 和 `-en` 后缀。开场背面和绿色、红色海报分别追加 `-back`、`-green` 和 `-red`，可保存在同一目录。
 
 ## 怎样验证

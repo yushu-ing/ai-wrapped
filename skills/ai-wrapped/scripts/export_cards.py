@@ -15,6 +15,7 @@ import os
 import pathlib
 import platform
 import re
+import secrets
 import shutil
 import struct
 import subprocess
@@ -41,14 +42,25 @@ def find_browser() -> Optional[str]:
     sys_name = platform.system()
     candidates: List[str] = []
     if sys_name == "Darwin":
-        candidates.extend([
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Chromium.app/Contents/MacOS/Chromium",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-        ])
+        home = pathlib.Path.home()
+        for app_root in ("/Applications", str(home / "Applications")):
+            candidates.extend([
+                os.path.join(app_root, "Google Chrome.app/Contents/MacOS/Google Chrome"),
+                os.path.join(app_root, "Chromium.app/Contents/MacOS/Chromium"),
+                os.path.join(app_root, "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                os.path.join(app_root, "Brave Browser.app/Contents/MacOS/Brave Browser"),
+            ])
+        for cmd in ("google-chrome", "chromium", "microsoft-edge", "brave-browser"):
+            found = shutil.which(cmd)
+            if found:
+                candidates.append(found)
     elif sys_name == "Windows":
-        for root in (os.environ.get("PROGRAMFILES", ""), os.environ.get("PROGRAMFILES(X86)", ""), os.environ.get("LOCALAPPDATA", "")):
+        for root in (
+            os.environ.get("PROGRAMFILES", ""),
+            os.environ.get("ProgramW6432", ""),
+            os.environ.get("PROGRAMFILES(X86)", ""),
+            os.environ.get("LOCALAPPDATA", ""),
+        ):
             if not root:
                 continue
             candidates.extend([
@@ -78,31 +90,40 @@ class CardIndex(HTMLParser):
         super().__init__()
         self.ids: List[str] = []
         self.illustrated = set()
-        self._template_depth = 0
-        self._template_id: Optional[str] = None
+        self._template_stack: List[Optional[str]] = []
+        self._current_slide: Optional[str] = None
+        self._section_depth = 0
 
     def handle_starttag(self, tag, attrs):
         attr = dict(attrs)
         if tag == "template":
-            self._template_depth += 1
             tid = attr.get("id") or ""
-            if tid.startswith("edition-"):
-                self._template_id = tid[len("edition-"):]
+            owner = tid[len("edition-"):] if tid.startswith("edition-") else (
+                self._template_stack[-1] if self._template_stack else None
+            )
+            self._template_stack.append(owner)
             return
-        if self._template_depth:
-            if tag == "div" and attr.get("data-photo") and self._template_id:
-                self.illustrated.add(self._template_id)
+        if self._template_stack:
+            if tag == "div" and attr.get("data-photo") and self._template_stack[-1]:
+                self.illustrated.add(self._template_stack[-1])
             return
-        if tag == "section" and "slide" in (attr.get("class") or "").split() and attr.get("id"):
-            self.ids.append(attr["id"])
-        if tag == "div" and attr.get("data-photo") and self.ids:
-            self.illustrated.add(self.ids[-1])
+        if tag == "section":
+            if "slide" in (attr.get("class") or "").split() and attr.get("id"):
+                self.ids.append(attr["id"])
+                self._current_slide = attr["id"]
+                self._section_depth = 1
+            elif self._section_depth > 0:
+                self._section_depth += 1
+        elif tag == "div" and attr.get("data-photo") and self._current_slide:
+            self.illustrated.add(self._current_slide)
 
     def handle_endtag(self, tag):
-        if tag == "template" and self._template_depth > 0:
-            self._template_depth -= 1
-            if self._template_depth == 0:
-                self._template_id = None
+        if tag == "template" and self._template_stack:
+            self._template_stack.pop()
+        elif tag == "section" and self._section_depth > 0:
+            self._section_depth -= 1
+            if self._section_depth == 0:
+                self._current_slide = None
 
     def illustrated_card(self, card_id: str, edition: str) -> bool:
         if edition == "full" and card_id.startswith("month-"):
@@ -134,38 +155,98 @@ def png_size(path: pathlib.Path) -> Optional[Tuple[int, int]]:
     return struct.unpack(">II", header[16:24])
 
 
-def has_picture(path: pathlib.Path) -> bool:
-    """Reject blank Chrome captures without requiring an image library.
+def _paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    return b if pb <= pc else c
 
-    In a constant-color RGB(A) row every PNG filter repeats the same bytes
-    after the first pixel. The second pixel onwards must differ on some row.
+
+def has_picture(path: pathlib.Path) -> bool:
+    """Validate PNG integrity (including IEND) and reject solid-color blank captures.
+
+    Reconstructs standard PNG scanlines (None/Sub/Up/Average/Paeth) without
+    third-party libraries so valid smooth gradients are accepted while flat
+    blank frames and truncated PNGs lacking IEND are rejected.
     """
-    png = path.read_bytes()
-    if len(png) < 33:
+    try:
+        png = path.read_bytes()
+    except OSError:
+        return False
+    if len(png) < 45 or not png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
         return False
     width, height = struct.unpack(">II", png[16:24])
     stride = {2: 3, 6: 4}.get(png[25])
-    if png[24] != 8 or not stride or png[28] != 0:
+    if width < 1 or height < 1 or png[24] != 8 or not stride or png[28] != 0:
         return False
     offset = 8
     chunks = []
+    saw_iend = False
     while offset + 12 <= len(png):
-        length = int.from_bytes(png[offset:offset+4], "big")
-        if png[offset+4:offset+8] == b"IDAT":
-            chunks.append(png[offset+8:offset+8+length])
-        offset += length + 12
+        length = int.from_bytes(png[offset:offset + 4], "big")
+        ctype = png[offset + 4:offset + 8]
+        end = offset + 12 + length
+        if end > len(png):
+            return False
+        if ctype == b"IDAT":
+            chunks.append(png[offset + 8:offset + 8 + length])
+        elif ctype == b"IEND":
+            saw_iend = (length == 0)
+            break
+        offset = end
+    if not saw_iend or not chunks:
+        return False
     try:
         data = zlib.decompress(b"".join(chunks))
     except zlib.error:
         return False
-    step = width * stride + 1
+    row_bytes = width * stride
+    step = row_bytes + 1
     if len(data) != height * step:
         return False
-    for pos in range(0, len(data), step):
-        row = data[pos+1+stride:pos+step]
-        if row[:stride] * (width-1) != row:
+    prev = bytearray(row_bytes)
+    first_px: Optional[bytes] = None
+    has_variation = False
+    for r in range(height):
+        pos = r * step
+        ftype = data[pos]
+        if ftype > 4:
+            return False
+        raw = data[pos + 1:pos + step]
+        if ftype == 0:
+            recon = bytearray(raw)
+        elif ftype == 1:
+            recon = bytearray(row_bytes)
+            recon[:stride] = raw[:stride]
+            for i in range(stride, row_bytes):
+                recon[i] = (raw[i] + recon[i - stride]) & 0xFF
+        elif ftype == 2:
+            recon = bytearray((raw[i] + prev[i]) & 0xFF for i in range(row_bytes))
+        elif ftype == 3:
+            recon = bytearray(row_bytes)
+            for i in range(row_bytes):
+                left = recon[i - stride] if i >= stride else 0
+                recon[i] = (raw[i] + ((left + prev[i]) >> 1)) & 0xFF
+        else:
+            recon = bytearray(row_bytes)
+            for i in range(row_bytes):
+                left = recon[i - stride] if i >= stride else 0
+                up_left = prev[i - stride] if i >= stride else 0
+                recon[i] = (raw[i] + _paeth(left, prev[i], up_left)) & 0xFF
+        if first_px is None:
+            first_px = bytes(recon[:stride])
+        if recon != first_px * width:
+            has_variation = True
+            # Still validate remaining filter bytes quickly
+            for rr in range(r + 1, height):
+                if data[rr * step] > 4:
+                    return False
             return True
-    return False
+        prev = recon
+    return has_variation
 
 
 def credit_news_image(path: pathlib.Path) -> None:
@@ -180,32 +261,77 @@ def credit_news_image(path: pathlib.Path) -> None:
     path.write_bytes(png[:33] + chunk + png[33:])
 
 
+def _is_link_or_reparse(path: pathlib.Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        st = os.lstat(path)
+        if getattr(st, "st_file_attributes", 0) & 0x400:
+            return True
+    except OSError:
+        return False
+    return False
+
+
 def _win_short_path(p: pathlib.Path) -> str:
-    """Return an 8.3 ASCII short path on Windows when the path has non-ASCII characters (e.g. Chinese username)."""
+    """Return an 8.3 ASCII short path on Windows when the path has non-ASCII characters.
+
+    Works even when the final file does not exist yet by shortening the existing
+    parent directory and rejoining the ASCII leaf name.
+    """
     s = str(p)
-    if platform.system() == "Windows" and not s.isascii():
-        try:
-            import ctypes
+    if platform.system() != "Windows" or s.isascii():
+        return s
+    try:
+        import ctypes
+        def _short(target: str) -> str:
             buf = ctypes.create_unicode_buffer(32768)
-            if ctypes.windll.kernel32.GetShortPathNameW(s, buf, len(buf)):
+            if ctypes.windll.kernel32.GetShortPathNameW(target, buf, len(buf)):
                 return buf.value
-        except Exception:
-            pass
+            return target
+        if p.exists():
+            return _short(s)
+        parent = p.parent
+        if parent.exists():
+            return os.path.join(_short(str(parent)), p.name)
+    except Exception:
+        pass
     return s
+
+
+def _make_ascii_profile_dir(fallback_root: pathlib.Path) -> pathlib.Path:
+    p = pathlib.Path(tempfile.mkdtemp(prefix="ai-wrapped-profile-")).resolve()
+    if platform.system() == "Windows" and not _win_short_path(p).isascii():
+        shutil.rmtree(p, ignore_errors=True)
+        for cand_root in (fallback_root, pathlib.Path(os.environ.get("SystemDrive", "C:") + "\\Temp")):
+            try:
+                cand_root.mkdir(parents=True, exist_ok=True)
+                p2 = pathlib.Path(tempfile.mkdtemp(prefix="aiw-prof-", dir=str(cand_root))).resolve()
+                if _win_short_path(p2).isascii():
+                    return p2
+                shutil.rmtree(p2, ignore_errors=True)
+            except OSError:
+                continue
+        return pathlib.Path(tempfile.mkdtemp(prefix="ai-wrapped-profile-")).resolve()
+    return p
 
 
 def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pathlib.Path,
                 size: Tuple[int, int], theme: str = "blue", side: str = "A", lang: str = "zh",
                 edition: str = "auto", illustrated: bool = False) -> bool:
     w, h = size
+    # Resolve ONLY the output parent directory and reject final-component symlinks/reparse points
+    # so export can never overwrite a file outside out_dir via a symlink.
+    out_dir = out_png.parent.resolve()
+    target_png = out_dir / out_png.name
+    if _is_link_or_reparse(target_png):
+        return False
+
     query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
     file_url = html_path.resolve().as_uri() + "?" + query
-    # Keep the Chrome profile in an ASCII-safe temp dir (immune to WinError 32
-    # Crashpad locks and Windows Chinese-username profile issues), while atomically
-    # replacing out_png via a sibling temp file on the target filesystem.
-    profile_dir = pathlib.Path(tempfile.mkdtemp(prefix="ai-wrapped-profile-")).resolve()
-    out_png = out_png.resolve()
-    dest = out_png.parent / f".{out_png.name}.{os.getpid()}.tmp.png"
+    profile_dir = _make_ascii_profile_dir(out_dir)
+    token = secrets.token_hex(6)
+    dest = out_dir / f".aiw-{os.getpid()}-{token}.tmp.png"
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         base_cmd = [
@@ -218,7 +344,7 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
         ]
         attempts = [base_cmd]
         if platform.system() == "Linux":
-            attempts.append(base_cmd[:-1] + ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", file_url])
+            attempts.append(base_cmd[:-1] + ["--disable-dev-shm-usage", "--disable-gpu", file_url])
         ok = False
         for cmd in attempts:
             if dest.exists():
@@ -233,11 +359,11 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
             if proc.returncode == 0 and png_size(dest) == size and has_picture(dest):
                 ok = True
                 break
-        if not ok:
+        if not ok or _is_link_or_reparse(target_png):
             return False
         if illustrated:
             credit_news_image(dest)
-        dest.replace(out_png)
+        dest.replace(target_png)
         return True
     finally:
         dest.unlink(missing_ok=True)
