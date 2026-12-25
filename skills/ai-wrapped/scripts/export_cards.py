@@ -28,7 +28,7 @@ from typing import List, Optional, Sequence, Tuple
 
 
 DEFAULT_CARDS = ("cover", "opening", "numbers", "word-duel", "apps", "month-echo", "seasons", "clock",
-                 "month-02", "news-08", "news-10", "starship", "starship-log",
+                 "month-02", "news-08", "news-10", "starship",
                  "models", "crowns", "finale", "share-card", "ada-stinger")
 
 ASPECT_PRESETS = {

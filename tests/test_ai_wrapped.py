@@ -232,16 +232,17 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertEqual(html_doc.count('class="tower"'), 12)
         self.assertEqual(html_doc.count('class="disc"'), 4)
         self.assertEqual(html_doc.count('class="trait rise"'), 4)
-        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 8 + len(rw.NEWS_PHOTOS))
+        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 7 + len(rw.NEWS_PHOTOS))
         self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
         self.assertFalse("setInterval(" in html_doc or "https://fonts." in html_doc)
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 32 + metrics["totals"]["active_months"])
+        self.assertEqual(len(index.ids), 31 + metrics["totals"]["active_months"])
         self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
-        self.assertEqual(index.ids[-10:], ["starship", "starship-log", "mixtape", "persona", "models",
-                                           "crowns", "finale", "share-card", "ada-stinger", "swat-game"])
+        self.assertEqual(index.ids[-9:], ["starship", "mixtape", "persona", "models",
+                                          "crowns", "finale", "share-card", "swat-game", "ada-stinger"])
+        self.assertNotIn("starship-log", index.ids)
         self.assertIn("story-mode", html_doc)
         self.assertEqual(len(ec.select_cards("news", index.ids)), 5)
         for month in metrics["months"]:
@@ -249,7 +250,7 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
             if month["active"]:
                 self.assertEqual(index.ids[position+1], "news-" + month["key"])
         self.assertEqual(md_doc.count("月科技新闻**"), 6)
-        self.assertIn("## 星舰飞行志", md_doc)
+        self.assertNotIn("## 星舰飞行志", md_doc)
         self.assertIn("## 12 个月逐月年终总结", md_doc)
 
 
@@ -442,13 +443,13 @@ class TestV3Export(unittest.TestCase):
         doc_with = rw.render_html(data, ed, include_video=True)
         doc_without = rw.render_html(data, ed, include_video=False)
         self.assertIn('id="cinema-3d"', doc_with)
-        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 9)
+        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 8)
         self.assertEqual(doc_with.count('<video class="pack-video"'), 1)
-        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 10)
+        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 9)
         self.assertEqual(doc_with.count('data-loop="hero_horizon"'), 2)
         self.assertEqual(doc_with.count('data-loop="crystal_vinyl"'), 2)
         self.assertIn('data-loop="crystal_vinyl"', doc_with.split('</dialog>')[0])
-        self.assertEqual(len(payload), 8)
+        self.assertEqual(len(payload), 7)
         for key, encoded in payload.items():
             fname = (key + ".mp4") if key == rw.PACK_VIDEO else (key + "_loop.mp4")
             source = rw.ASSETS / "cinema3d" / fname
@@ -689,7 +690,7 @@ class TestV6Story(unittest.TestCase):
         self.assertIn("GTA VI", cards["news-11"])
         self.assertIn("High-NA EUV", cards["news-07"])
         self.assertIn("GPT-Ada 邀请预览", cards["ada-stinger"])
-        self.assertEqual(list(cards)[-4:], ["finale", "share-card", "ada-stinger", "swat-game"])
+        self.assertEqual(list(cards)[-4:], ["finale", "share-card", "swat-game", "ada-stinger"])
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
 
@@ -783,8 +784,8 @@ class TestV6Story(unittest.TestCase):
         self.assertEqual(active.count('<template id="edition-news-'), 6)
         self.assertNotIn('class="slide reader-page quiet"', active)
         self.assertEqual(active.count('class="slide reader-page"'), 6)
-        # No model tags in this fixture. Twelve active months each have an independent news page, plus closing swat-game.
-        self.assertEqual(len(self.sections(active)), 43)
+        # No model tags in this fixture. Twelve active months each have an independent news page, plus penultimate swat-game.
+        self.assertEqual(len(self.sections(active)), 42)
         self.assertNotIn('id="edition-news-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
@@ -858,7 +859,7 @@ class TestV6Story(unittest.TestCase):
                                   TestV3Data.msg("2026-07-31T23:05")])
         cards = self.sections(rw.render_html(data, rw.build_default_editorial(data), False))
         for key, style in {"heatmap": "push-up", "month-03": "deck-3d", "month-08": "whale-push-left",
-                           "clock": "push-left", "starship": "warp-zoom", "starship-log": "warp-zoom",
+                           "clock": "push-left", "starship": "warp-zoom", "swat-game": "warp-zoom",
                            "news-07": "logo-burst", "apps": "iris-bloom"}.items():
             self.assertIn(f'data-transition="{style}"', cards[key])
         self.assertIn('stroke-dashoffset="0.62500"', rw.orbit(.375, "test"))
@@ -941,18 +942,14 @@ class TestV6Story(unittest.TestCase):
     def test_year_specific_flights_and_whale_embed(self):
         doc = self.report()
         cards = self.sections(doc)
-        self.assertEqual(list(cards)[list(cards).index("starship")+1], "starship-log")
-        self.assertEqual(re.findall(r'data-final="(\d+)"', cards["starship-log"]), ["5", "3", "1"])
-        for k in (12,13,14,15,16):
-            self.assertIn(f"<b>F{k}</b>", cards["starship-log"])
-        self.assertIn("低燃料",cards["starship-log"])
-        self.assertIn("助推器返航失利或中止", cards["starship-log"])
-        self.assertNotIn("发射失败", cards["starship-log"])
+        self.assertIn("starship", cards)
+        self.assertNotIn("starship-log", cards)
         self.assertIn('id="brand-spacex" fill="currentColor" viewBox="40 0 2176 831"', doc)
-        for name in ("deepseek_whale_girl.webp", "crown_monolith.jpg", "starship_orbit_3d.jpg"):
+        for name in ("deepseek_whale_girl.webp", "crown_monolith.jpg"):
             encoded = base64.b64encode((rw.ASSETS / "art" / name).read_bytes()).decode()
             self.assertEqual(doc.count(encoded), 1)
-        self.assertNotIn("starship-log", self.sections(self.report((7,), "2024")))
+        self.assertNotIn("starship_orbit_3d", doc)
+        self.assertNotIn("starship", self.sections(self.report((7,), "2024")))
         no_movies = rw.embedded_cinema_loops(True, "<section></section>")
         self.assertFalse(no_movies)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(rw, "ASSETS", pathlib.Path(folder)):
@@ -1145,10 +1142,10 @@ class TestV6Story(unittest.TestCase):
             self.assertIn(rw.ISSUES[mk]["flight"]["zh"]["badge"], md)
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
-        ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "starship-log", "finale"]
+        ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "finale"]
         self.assertEqual(ec.select_cards("news", ids), ["news-07"])
         self.assertEqual(ec.select_cards("months", ids), ["month-02", "month-07"])
-        self.assertEqual(ec.select_cards("core", ids), ["cover", "month-echo", "month-02", "starship", "starship-log", "finale"])
+        self.assertEqual(ec.select_cards("core", ids), ["cover", "month-echo", "month-02", "starship", "finale"])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(ec, "find_browser", return_value="chrome"):
             path = pathlib.Path(directory) / "index.html"
             path.write_text("".join(f'<section class="slide" id="{key}"></section>' for key in ids))
@@ -1820,7 +1817,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
 
         idx = ec.CardIndex()
         idx.feed(doc_vid)
-        self.assertEqual(idx.ids[-4:], ["finale", "share-card", "ada-stinger", "swat-game"])
+        self.assertEqual(idx.ids[-4:], ["finale", "share-card", "swat-game", "ada-stinger"])
         self.assertIn("share-card", ec.DEFAULT_CARDS)
         self.assertIn("share-card", ec.select_cards("core", idx.ids))
 

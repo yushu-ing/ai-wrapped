@@ -365,7 +365,6 @@ async function verifyMotion(browser) {
     }
     if (id==='share-card') await page.waitForFunction(()=>!document.querySelector('#share-card.unsealing'));
     if (/^news-/.test(id)) await next(page,id);
-    if (id==='starship-log') await playing(page,'#starship-log','starship_orbit_3d');
     if (id==='crowns') await playing(page,'#crowns','crown_monolith');
     if (id==='starship') {
       await playing(page,'#starship','starship_catch');
@@ -386,7 +385,7 @@ async function verifyMotion(browser) {
       }
     }
   }
-  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','starship-log','mixtape','persona','models','crowns','finale']) {
+  for (const id of ['cover','numbers','word-duel','apps','clock','heatmap','words','starship','mixtape','persona','models','crowns','finale']) {
     assert.ok(rolled.get(id)>0,id+' did not roll');
   }
   for (const id of await page.locator('.active-month').evaluateAll(els=>els.map(b=>b.dataset.to))) {
@@ -394,9 +393,15 @@ async function verifyMotion(browser) {
   }
   assert.ok([...labels].some(s=>/\d,\d{3}/.test(s)));
   assert.ok([...labels].some(s=>/\d\.\d万/.test(s)));
-  assert.equal(await current(page),'swat-game');
+  assert.equal(await current(page),'ada-stinger');
   assert.equal(await page.locator('#next').isDisabled(),true);
-  // Test bonus closing mini-game: ChatGPT-mesh flyswatter vs flying Claude icons
+  await page.click('#ada-stinger [data-open-studio]');
+  assert.equal(await page.locator('#studio-modal[open]').count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#studio-modal[open]').count(),0);
+  // Step back to penultimate page: bonus mini-game (ChatGPT-mesh flyswatter vs flying Claude icons)
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await current(page),'swat-game');
   await page.click('#swat-game [data-swat-start]');
   assert.equal(await page.locator('#swat-game').getAttribute('data-playing'),'true');
   await page.waitForFunction(()=>document.querySelectorAll('#swat-game .swat-target').length>=3);
@@ -404,16 +409,10 @@ async function verifyMotion(browser) {
   await page.mouse.move(arenaBox.x + arenaBox.width/2, arenaBox.y + arenaBox.height/2);
   await page.mouse.down();
   await page.mouse.up();
-  await page.keyboard.press('ArrowLeft');
-  assert.equal(await current(page),'ada-stinger');
-  await page.click('#ada-stinger [data-open-studio]');
-  assert.equal(await page.locator('#studio-modal[open]').count(),1);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('#studio-modal[open]').count(),0);
   assert.ok(await page.locator('video').evaluateAll(nodes=>nodes.every(v=>v.paused)));
-  assert.equal(tested.size,8);
-  assert.equal(surfaces.size,10);
-  assert.equal(await page.locator('video').count(),10);
+  assert.equal(tested.size,7);
+  assert.equal(surfaces.size,9);
+  assert.equal(await page.locator('video').count(),9);
   assert.equal(await page.locator('dialog video[src]').count(),0); // This pass skipped the intro.
   await ready(page);
   await page.keyboard.press('ArrowLeft');

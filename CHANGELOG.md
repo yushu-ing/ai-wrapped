@@ -2,6 +2,19 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [7.0.2] - 2026-12-25
+
+### 更新内容
+- 移除独立 `starship-log`（2026 星舰飞行志）页面，保留 12 月第 16 飞双回收实拍（`starship`）及 5/7/9/11/12 月星舰状态徽章，单文件离线报告同步减重 ~600 KB。
+- 将「ChatGPT 苍蝇拍 · 拍飞 403」解压小游戏（`swat-game`）调至倒数第二页（紧随盲盒珍藏卡 `share-card` 之后、`ada-stinger` 尾声之前），让「2027，才刚刚开始。」完整压轴收尾。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`export_cards.py`：移除 `starship-log` 渲染与 Markdown 段落，调整 `swat-game` 与 `ada-stinger` 顺序。
+- `tests/test_ai_wrapped.py`、`tests/check_motion.cjs`、`README.md`、`skills/ai-wrapped/SKILL.md`：更新页数、视频循环计数、末尾顺序断言与文档说明。
+
+### 验证方式
+- `python3 -m unittest -q tests/test_ai_wrapped.py`（69/69 通过），重新渲染 `demo-2026-wrapped/index.html`，并已推送至私有仓 `yushu-ing/ai-wrapped`。
+
 ## [7.0.1] - 2026-12-25
 
 ### 更新内容

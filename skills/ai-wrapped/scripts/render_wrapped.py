@@ -121,7 +121,7 @@ HEATMAP_PALETTE = (
 )
 HEATMAP_CUTOFFS = (0.16, 0.32, 0.50, 0.68, 0.83, 0.93)
 CINEMA_LOOPS = ("hero_horizon", "crystal_vinyl", "night_moon_sky", "prism_aurora",
-                "starship_catch", "starship_orbit_3d", "crown_monolith")
+                "starship_catch", "crown_monolith")
 PACK_VIDEO = "card_pack_open"
 DEFAULT_BRAND = {
     "id": "yushu",
@@ -2439,12 +2439,11 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
             if staged:
                 features[news_id] = article
             page(news_id, f"{month} 月大事", breaking_stage(month, issue) if staged else article, month, not staged)
-    # 2026-specific Starship Flight 16 double-catch montage and annual flight log.
+    # 2026-specific Starship Flight 16 double-catch montage.
     cutoff_d = _as_of_date(metrics)
     show_dec21_2026 = metrics.get("target_year_int") == 2026 and (cutoff_d is None or cutoff_d >= dt.date(2026, 12, 21))
     if show_dec21_2026:
         page("starship", "接住星舰", starship_card())
-        page("starship-log", "星舰飞行志", flight_log())
     page("mixtape", "深聊收藏", mixtape_card(metrics))
     page("persona", "AI 灵魂人格", personality_card(metrics, editorial))
     if metrics["top_models"]:
@@ -2453,10 +2452,10 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         page("crowns", "年度之最", crowns_card(metrics))
     page("finale", "年度分享海报", finale_card(metrics, editorial))
     page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand, edition=drawn_card))
-    if show_dec21_2026:
-        page("ada-stinger", "尾声", ada_stinger(brand=brand))
     if include_game:
         page("swat-game", "彩蛋解压局", swat_game_card())
+    if show_dec21_2026:
+        page("ada-stinger", "尾声", ada_stinger(brand=brand))
 
     en_titles = {
         "cover": "Cover", "opening": "First meeting", "numbers": "By the numbers",
@@ -2735,10 +2734,6 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         lines.extend(bulletin)
         lines.append("")
 
-    cutoff_d = _as_of_date(metrics)
-    if metrics.get("target_year_int") == 2026 and (cutoff_d is None or cutoff_d >= dt.date(2026, 12, 21)):
-        lines.extend(["## 星舰飞行志", "", "2026 年发射 5 次。第 12、13、15 飞的助推器返航失利或中止。"
-                      "第 16 飞实现首次双回收。", ""])
     footer_heading = f"## 致 {metrics['year']} 年的自己" if metrics.get("target_year_int") else "## 致历年的自己"
     lines.extend(["---", "", footer_heading, "", _md_esc(editorial.get("year_end_letter", "")), ""])
     return "\n".join(lines)
