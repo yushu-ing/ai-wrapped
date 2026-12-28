@@ -988,7 +988,10 @@ class TestV6Story(unittest.TestCase):
         self.assertIn('id="webgl-stage"', doc)
         self.assertIn('Content-Security-Policy', doc)
         self.assertIn("default-src 'none'", doc)
-        self.assertEqual(doc.count("data:font/woff2;base64,"), 1)
+        self.assertEqual(doc.count("data:font/woff2;base64,"), 8)
+        for fam in ("Wrapped Display", "Wrapped Tall", "Wrapped Poster", "Wrapped Editorial",
+                    "Wrapped Aero", "Wrapped Mono", "Wrapped Song", "Wrapped Brush"):
+            self.assertIn(f'font-family:"{fam}"', doc)
         font = (rw.ASSETS / "fonts/wrapped-display.woff2").read_bytes()
         self.assertTrue(font.startswith(b"wOF2"))
         self.assertLess(len(font), 450 * 1024)

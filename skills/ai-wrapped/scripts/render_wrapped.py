@@ -2303,7 +2303,13 @@ def _fmt_card_prob(prob: float) -> str:
 def _slot_font_var(ff: str) -> str:
     return {
         "display": "var(--display)",
+        "tall": "var(--tall)",
+        "poster": "var(--poster)",
+        "editorial": "var(--editorial)",
+        "aero": "var(--aero)",
         "serif": "var(--serif)",
+        "song": "var(--serif)",
+        "brush": "var(--brush)",
         "mono": "var(--mono)",
     }.get(ff, "var(--sans)")
 
@@ -2311,7 +2317,7 @@ def _slot_font_var(ff: str) -> str:
 def _slot_style(x: float, y: float, max_w: float, align: str = "left",
                 fs: float = 18.0, fw: int = 500, ff: str = "sans",
                 color: str = "#ffffff", rot: float = 0.0) -> str:
-    lh = "1.06"
+    lh = "0.90" if ff == "tall" else ("0.96" if ff in ("poster", "editorial") else "1.06")
     parts = [
         f"left:{x / 540 * 100:.4f}%",
         f"top:{y / 720 * 100:.4f}%",
@@ -2322,6 +2328,10 @@ def _slot_style(x: float, y: float, max_w: float, align: str = "left",
         f"font-family:{_slot_font_var(ff)}",
         f"color:{color}",
     ]
+    if ff == "tall":
+        parts.append("letter-spacing:0.02em")
+    elif ff == "aero":
+        parts.append("letter-spacing:0.03em")
     tx = "-50%" if align == "center" else ("-100%" if align == "right" else "0")
     if rot and abs(rot) > 0.2:
         parts.append(f"transform:translateX({tx}) rotate({rot:.1f}deg)")
@@ -2754,16 +2764,41 @@ def embedded_cinema_loops(include_video: bool = True, markup: Optional[str] = No
 
 
 def embedded_font() -> str:
-    """The bundled OFL subset has its own family name. Keep local fallbacks in CSS."""
+    """Embed curated SIL OFL 1.1 offline WOFF2 typography bundle (zero external requests)."""
     fonts = ASSETS / "fonts"
+    bundle = (
+        ("wrapped-display.woff2",   "Wrapped Display",   "400"),
+        ("wrapped-tall.woff2",      "Wrapped Tall",      "100 900"),
+        ("wrapped-poster.woff2",    "Wrapped Poster",    "100 900"),
+        ("wrapped-editorial.woff2", "Wrapped Editorial", "100 900"),
+        ("wrapped-aero.woff2",      "Wrapped Aero",      "100 900"),
+        ("wrapped-mono.woff2",      "Wrapped Mono",      "100 900"),
+        ("wrapped-song.woff2",      "Wrapped Song",      "100 900"),
+        ("wrapped-brush.woff2",     "Wrapped Brush",     "100 900"),
+    )
+    rules: List[str] = []
+    for filename, family, weight in bundle:
+        fpath = fonts / filename
+        if not fpath.is_file():
+            continue
+        try:
+            source = base64.b64encode(fpath.read_bytes()).decode("ascii")
+        except OSError:
+            continue
+        rules.append(
+            f'@font-face{{font-family:"{family}";font-style:normal;font-weight:{weight};'
+            f'font-display:swap;src:url("data:font/woff2;base64,{source}") format("woff2")}}'
+        )
+    if not rules:
+        return ""
     try:
-        source = base64.b64encode((fonts / "wrapped-display.woff2").read_bytes()).decode("ascii")
         license_text = (fonts / "OFL.txt").read_text(encoding="utf-8")
     except OSError:
-        return ""
-    return (f'/* Wrapped Display, subset of Smiley Sans Oblique 2.0.1.\n{license_text}*/\n'
-            '@font-face{font-family:"Wrapped Display";font-style:normal;font-weight:400;'
-            f'font-display:swap;src:url("data:font/woff2;base64,{source}") format("woff2")}}')
+        license_text = "SIL Open Font License 1.1"
+    return (
+        f'/* AI Wrapped Curated Multi-Font Bundle (SIL OFL 1.1; see assets/fonts/FONTS-NOTICE.txt).\n{license_text}*/\n'
+        + "\n".join(rules)
+    )
 
 
 def embedded_credits(markup: str) -> str:
@@ -3216,7 +3251,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "8.3.0",
+        "version": "8.4.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],

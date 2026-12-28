@@ -2,6 +2,33 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.4.0] - 2026-12-28
+
+### 更新内容
+- **全站升级为 8 字体离线艺术排版体系（100% SIL OFL 1.1 开源子集，零外链）**：
+  - 在原有 `Wrapped Display`（得意黑）基础上，新增 **7 套精挑细选的离线 WOFF2 艺术字体**：
+    - **`Wrapped Tall`**（`Six Caps` 3.2:1 超高拉长雕塑数字，仅 `7.3 KB`）：打造星舰 F16 珍藏卡 `642.6`、重返月球、迈阿密落日、金属黑胶、美加墨世界杯、人格代码 `DBPM`、24h 并行底栏统计与峰值日的建筑感拉伸大字。
+    - **`Wrapped Poster`**（`Big Shoulders Display Bold` 2.4:1 海报窄体，仅 `10.3 KB`）：用于总览/人机字海、年度账单明细金额、模型协作次数、连续活跃天数、珍藏卡频次戳与龙虾/BLG 等海报卡。
+    - **`Wrapped Editorial`**（`Instrument Serif` 时尚杂志细高衬线，仅 `10.5 KB`）：用于年度账单主金额 `$4,636`、口头禅频次、白昼来信、雾海旅人、722 篇数学证明、科隆 Major 与 3D 卡背落款。
+    - **`Wrapped Aero`**（`Chakra Petch Bold` 航天切角几何体，仅 `6.0 KB`）：用于星舰 F16 `2026 / Codex / Gemini 4 Neon / SR · 5%`、年度搭档、首发雷达耗时、24h 对比条与 3D 卡背编号。
+    - **`Wrapped Mono`**（`Space Mono Bold`，仅 `7.6 KB`）：用于百分比、时间戳与凌晨终端 / 内存荒等极客卡板。
+    - **`Wrapped Song`**（`Noto Serif SC Bold` 精简 1,706 字，`291 KB`）：用于年度账单、灵魂人格、星舰/白昼/科隆/数学证明等杂志雕版感中文大字。
+    - **`Wrapped Brush`**（`Ma Shan Zheng` 精简 1,138 字，`469 KB`）：用于年度口头禅巨幅主词（如 `“能不能”`）及黑猫版画、开年养龙虾、全员震惊、蓝色大肥鱼等表现力卡片。
+  - **16 款珍藏卡全量升级字体配对 + Canvas 2D 离线下载同步**：彻底告别纯 PingFang 素体，星舰 F16 卡片左侧 `642.6` 纵向拉伸占满视觉留白与右侧机械臂塔架形成双柱构图，并将 `STARSHIP F16 • 星舰双回收` 以航天体 + 粗宋体移至拉长数字正下方；DOM 与离线 Canvas 2D 下载共享完整 8 字体映射表。
+
+### 修改内容
+- 新增 `skills/ai-wrapped/assets/fonts/` 下 7 套 SIL OFL 1.1 子集 WOFF2（`wrapped-tall/poster/editorial/aero/mono/song/brush.woff2`）、字表与 `FONTS-NOTICE.txt`。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`assets/cards/catalog.json`、`assets/cards/12-starship-f16.webp`：全量接入 8 字体离线嵌入、页面艺术排版、16 卡专属字偶配置与 Canvas 2D 基线对齐。
+- `tests/test_ai_wrapped.py`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`collect_chats.py`：同步 8 字体离线嵌入单测与 `8.4.0` 版本号。
+
+### 原因与踩坑
+- 旧版全站仅内嵌 1 套得意黑，且 16 款珍藏卡中有 8 款（含星舰 F16）完全回退至系统 PingFang 素体，数字扁平朴素、卡片左上纵向留白未被雕塑感大字撑开；引入 5 套总计仅 `41.8 KB` 的专业拉长/衬线/航天/等宽数字西文字体，配合精简子集化的粗宋体与毛笔楷书，在单文件体积仅 `3.4 MB` 的轻量预算下实现杂志级多字体层次。
+- 首轮目检捕获 `numbers` 页升级高瘦字体后 `.duel-stack` 轻微顶到 `.kpi-strip` 底沿，收紧字海间距与字号后全屏留白均衡无重叠；同时在 `@font-face` 声明 `font-weight: 100 900` 避免浏览器对 `Six Caps`/`Instrument Serif` 触发难看的伪粗体合成。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（73/73 通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 全通过。
+- 重新渲染本机 2026 报告（`3.4 MB`）并无头 Chrome 导出 `numbers`/`spend`/`orchestration`/`heatmap`/`words`/`persona`/`share-card`（正反面）及多款珍藏卡 PNG 逐张目检确认字体锐利、零重叠零缺字。
+
 ## [8.3.0] - 2026-12-28
 
 ### 更新内容

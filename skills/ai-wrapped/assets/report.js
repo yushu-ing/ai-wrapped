@@ -2040,8 +2040,14 @@
       const lang = root.dataset.language === 'en' ? 'en' : 'zh';
       const fontMap = {
         display: fonts.getPropertyValue('--display').trim() || '"Wrapped Display",sans-serif',
-        serif: '"Songti SC","Noto Serif SC","STSong",Georgia,serif',
-        mono: 'ui-monospace,"SF Mono",Menlo,Consolas,monospace',
+        tall: fonts.getPropertyValue('--tall').trim() || '"Wrapped Tall","Wrapped Poster",sans-serif',
+        poster: fonts.getPropertyValue('--poster').trim() || '"Wrapped Poster","Wrapped Display",sans-serif',
+        editorial: fonts.getPropertyValue('--editorial').trim() || '"Wrapped Editorial","Wrapped Song",serif',
+        aero: fonts.getPropertyValue('--aero').trim() || '"Wrapped Aero","Wrapped Display",sans-serif',
+        brush: fonts.getPropertyValue('--brush').trim() || '"Wrapped Brush","Wrapped Song",serif',
+        song: fonts.getPropertyValue('--serif').trim() || '"Wrapped Editorial","Wrapped Song",serif',
+        serif: fonts.getPropertyValue('--serif').trim() || '"Wrapped Editorial","Wrapped Song",serif',
+        mono: fonts.getPropertyValue('--mono').trim() || '"Wrapped Mono",ui-monospace,monospace',
         sans: fonts.getPropertyValue('--sans').trim() || '-apple-system,"PingFang SC",sans-serif',
       };
       const specEl = slide.querySelector('.cc-export-spec');
@@ -2063,15 +2069,15 @@
           const sigTxt = lang === 'en' ? (bk.sig_en || bk.sig_zh || '') : (bk.sig_zh || bk.sig_en || '');
           if (bk.meta) {
             ctx.fillStyle = '#f6dc96';
-            drawClampedText(ctx, bk.meta, cx, 1166, maxW, 24, 16, fontMap.sans, 650);
+            drawClampedText(ctx, bk.meta, cx, 1166, maxW, 24, 16, fontMap.aero, 700);
           }
           if (titleTxt) {
             ctx.fillStyle = '#fdf6e2';
-            drawClampedText(ctx, titleTxt, cx, 1210, maxW, 36, 22, fontMap.sans, 700);
+            drawClampedText(ctx, titleTxt, cx, 1210, maxW, 36, 22, fontMap.serif, 700);
           }
           if (sigTxt) {
             ctx.fillStyle = '#a9c5ed';
-            drawClampedText(ctx, sigTxt, cx, 1252, maxW, 22, 15, fontMap.sans, 500);
+            drawClampedText(ctx, sigTxt, cx, 1252, maxW, 24, 15, fontMap.editorial, 500);
           }
           ctx.restore();
         }
@@ -2139,7 +2145,7 @@
           ctx.save();
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
-          const baselineY = baseY + fsA * 0.92;
+          const baselineY = baseY + fsA * (sl.a.ff === 'tall' ? 0.84 : (sl.a.ff === 'poster' ? 0.88 : 0.92));
           ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
           ctx.fillStyle = sl.a.color || '#ffffff';
           ctx.fillText(aTxt, startX, baselineY);

@@ -6,10 +6,14 @@
   --cream: #fbe9a6;
   --silver: rgba(255,255,255,.75);
   --display: "Wrapped Display", "Smiley Sans", "SmileySans-Oblique", "DeYiHei", "Smiley Sans Oblique", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --tall: "Wrapped Tall", "Wrapped Poster", "Wrapped Song", "Smiley Sans", sans-serif;
+  --poster: "Wrapped Poster", "Wrapped Display", "Wrapped Song", sans-serif;
+  --aero: "Wrapped Aero", "Wrapped Display", "Wrapped Song", "PingFang SC", sans-serif;
+  --brush: "Wrapped Brush", "Wrapped Song", "Kaiti SC", "STKaiti", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --editorial: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
-  --serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --editorial: "Wrapped Editorial", "Wrapped Song", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  --serif: "Wrapped Editorial", "Wrapped Song", "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  --mono: "Wrapped Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --z: 1;
   --h: 750px;
   --nav: 102px;
@@ -269,24 +273,26 @@ html:has(dialog[open]) { overflow: hidden }
 }
 .numbers h2 { font-size: 2.65em; line-height: 1.12 }
 .kpi-strip {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
-  padding: 10px 0;
+  flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  padding: 8px 0;
   border-block: 1px solid rgba(140,236,255,.16);
   text-align: center;
 }
 .kpi-strip > div { display: flex; flex-direction: column; gap: 2px; min-width: 0 }
 .kpi-strip > div + div { border-left: 1px solid rgba(255,255,255,.1) }
-.kpi-strip b { font: 400 1.62em/1.05 var(--display); color: var(--cream); white-space: nowrap }
+.kpi-strip b { font: 700 1.82em/1 var(--poster); color: var(--cream); white-space: nowrap; letter-spacing: .02em }
 .kpi-strip > div > span { font-size: .74em; color: #cfe2ffcf }
-.numbers .duel-stack { gap: .78em }
-.numbers .duel-side strong { font-size: 3.7em }
+.numbers .duel-stack { gap: .52em; padding-top: 6px }
+.numbers .duel-side strong { font-size: 3.65em }
 .numbers .duel-side.ai strong { font-size: 4.1em }
+.numbers .duel-scale { padding-top: .58em }
+.numbers .duel-scale b { font-size: 2.35em }
 .numbers.compact h2 { font-size: 2.24em }
 .numbers.compact .kpi-strip { padding: 6px 8px }
-.numbers.compact .kpi-strip b { font-size: 1.38em }
+.numbers.compact .kpi-strip b { font-size: 1.5em }
 .numbers.compact .duel-side strong { font-size: 3.1em }
 .numbers.compact .duel-side.ai strong { font-size: 3.45em }
-.numbers.compact .duel-scale b { font-size: 2em }
+.numbers.compact .duel-scale b { font-size: 1.95em }
 .figures { display: grid; flex: .85; align-content: stretch }
 .stat { display: flex; align-items: center; gap: .56em; padding-block: .25em }
 .stat > span:not(.orbit) { flex: none; font-size: 1.08em; color: #d5ebe8 }
@@ -317,7 +323,7 @@ html:has(dialog[open]) { overflow: hidden }
 .duel-side.ai .duel-head > span { color: var(--accent) }
 .duel-head small { font-size: .92em; color: #d8e5ffcf; white-space: nowrap }
 .duel-side strong {
-  font: 400 4.35em/1.02 var(--display); letter-spacing: -.015em; display: block; white-space: normal; overflow-wrap: anywhere;
+  font: 700 4.6em/.96 var(--poster); letter-spacing: .01em; display: block; white-space: normal; overflow-wrap: anywhere;
 }
 .duel-side.you strong { color: var(--cream); text-shadow: 0 0 34px #f8d56840 }
 .duel-side.ai strong { font-size: 4.8em; color: #9ff3ff; text-shadow: 0 0 42px #4bd4ff52 }
@@ -340,7 +346,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
   padding-top: .85em; border-top: 1px solid #ffffff1f;
 }
 .duel-scale > div { display: flex; flex-direction: column; gap: .16em; min-width: 0 }
-.duel-scale b { font: 400 2.55em/1.05 var(--display); color: #fff }
+.duel-scale b { font: 700 2.85em/1 var(--poster); color: #fff; letter-spacing: .01em }
 .duel-scale > div > span { font-size: .98em; font-weight: 600; color: var(--cream) }
 .duel-scale > div:last-child > span { color: var(--accent) }
 .duel-scale small { font-size: .86em; color: #d5e2f7c8; line-height: 1.35 }
@@ -355,9 +361,9 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 :is(.emblem,.record) > .cinema-bg { inset: -6%; width: 112%; height: 112%; border-radius: 50%; z-index: 1 }
 .champion-copy { display: flex; flex-direction: column; gap: .36em; min-width: 0 }
 .badge-line { line-height: 1.4; color: var(--cream); font-size: .94em }
-.champion-copy > strong { font: 400 3.7em/1.08 var(--display) }
+.champion-copy > strong { font: 700 3.2em/1.06 var(--aero); letter-spacing: .01em }
 .pair { display: flex; gap: 1.5em; color: #d4e0ff; font-size: .93em; margin-top: .3em }
-.pair b { display: block; margin-bottom: .08em; color: var(--cream); font: 400 2.44em/1.2 var(--display) }
+.pair b { display: block; margin-bottom: .08em; color: var(--cream); font: 700 2.75em/1.08 var(--poster); letter-spacing: .02em }
 .rankings { display: flex; flex-direction: column; flex: .65; justify-content: space-evenly; gap: .5em }
 .rankings li { display: grid; grid-template-columns: 1.55em 2.1em minmax(0,1fr) minmax(4.8em,max-content); align-items: center; gap: .5em; line-height: 1.3 }
 .rankings li > b { color: #a6c4ff; font: 400 1.46em/1 var(--display) }
@@ -405,13 +411,13 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .fam-col > span { font-size: .74em; color: #c4cee8; white-space: nowrap; min-height: 1.1em }
 
 .spend { --night:#051e16; --base:#0d4635; --accent:#6ee7b7 }
-.spend h2 { font-size: 2.55em; line-height: 1.12 }
+.spend h2 { font: 700 2.52em/1.14 var(--serif); letter-spacing: .01em }
 .bill-hero {
   display: flex; flex-direction: column; gap: 4px; padding: 6px 0 12px;
   border-bottom: 1px solid rgba(154, 238, 202, .18);
 }
 .bill-hero strong {
-  font: 400 4.6em/.96 var(--display); color: var(--cream);
+  font: 400 5.45em/.92 var(--editorial); color: var(--cream); letter-spacing: -.01em;
   text-shadow: 0 0 36px rgba(110,231,183,.28);
 }
 .bill-hero p { font-size: .92em; color: #cef5e5 }
@@ -428,7 +434,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .bill-top b { font-weight: 600; color: #f4fdf9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bill-row.is-rest .bill-top b { color: #b7d3c8 }
 .bill-top span { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums }
-.bill-top strong { font: 400 1.48em/1 var(--display); color: #fff }
+.bill-top strong { font: 700 1.68em/1 var(--poster); color: #fff; letter-spacing: .02em }
 .bill-top small { font: 600 .78em/1 var(--mono); color: var(--accent); min-width: 2.5em; text-align: right }
 .bill-bar { height: 3px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden }
 .bill-bar i { display: block; height: 100%; border-radius: inherit }
@@ -471,7 +477,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .rn-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .9em }
 .rn-top strong { font-weight: 620; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .radar-node.is-best .rn-top strong { color: var(--cream) }
-.launch-time { font: 600 .86em/1 var(--mono); color: var(--cream); white-space: nowrap }
+.launch-time { font: 700 .92em/1 var(--aero); color: var(--cream); white-space: nowrap; letter-spacing: .02em }
 .rn-stem { position: relative; height: 8px; display: flex; align-items: center; border-radius: 999px; background: rgba(255,255,255,.07) }
 .rn-line {
   display: block; height: 2px; border-radius: 999px;
@@ -503,8 +509,8 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 }
 .dc-row { display: flex; flex-direction: column; gap: 6px }
 .dc-meta { display: flex; justify-content: space-between; align-items: baseline; font-size: .88em; color: #e9d2e8 }
-.dc-meta b { font: 400 1.48em/1 var(--display); color: #fff }
-.dc-row.is-ai .dc-meta b { color: var(--cream); font-size: 1.66em }
+.dc-meta b { font: 700 1.54em/1 var(--aero); color: #fff; letter-spacing: .02em }
+.dc-row.is-ai .dc-meta b { color: var(--cream); font-size: 1.72em }
 .dc-meta small { font: 500 .62em/1 var(--sans); color: #ffb8d9 }
 .dc-track { height: 14px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden }
 .dc-human { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #52b8e8, #9ae6ff) }
@@ -543,7 +549,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .cr-meter { height: 3px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; display: block }
 .cr-meter i { display: block; height: 100%; border-radius: inherit; background: var(--cr-c, #7cf3c2) }
 .cr-num { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: .88em; color: #e2d0ea; font-variant-numeric: tabular-nums }
-.cr-num strong { font: 400 1.4em/1 var(--display); color: var(--cream) }
+.cr-num strong { font: 700 1.58em/1 var(--poster); color: var(--cream); letter-spacing: .02em }
 .cr-num small { font: 600 .8em/1 var(--mono); color: #d5bddf; min-width: 2.3em; text-align: right }
 .orch-stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px;
@@ -552,10 +558,10 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 }
 .orch-stats > div { padding: 2px 4px }
 .orch-stats > div + div { border-left: 1px solid rgba(255,255,255,.1) }
-.orch-stats b { display: block; font: 400 2.05em/1.05 var(--display); color: var(--cream) }
+.orch-stats b { display: block; font: 400 3.05em/.95 var(--tall); color: var(--cream); letter-spacing: .03em }
 .orch-stats > div > span { font-size: .74em; color: #f0d7ea }
 .orchestration.compact .day-compare { padding: 12px 0 10px; gap: 10px }
-.orchestration.compact .orch-stats b { font-size: 1.65em }
+.orchestration.compact .orch-stats b { font-size: 2.4em }
 
 /* Clock quiet sleep band */
 .quiet-band { fill: rgba(255, 198, 128, .15) }
@@ -589,7 +595,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
   border-bottom: 1px solid rgba(255,255,255,.09);
 }
 .bf-timeline li:last-child { border-bottom: 0 }
-.bf-mo { font: 400 1.54em/1 var(--display); color: var(--cream) }
+.bf-mo { font: 700 1.85em/1 var(--poster); color: var(--cream); letter-spacing: .03em }
 .bf-timeline .brand { width: 1.45em; height: 1.45em; color: #fff }
 .bf-timeline div { min-width: 0 }
 .bf-timeline time { display: block; font-size: .72em; color: #b7cbff; font-weight: 600 }
@@ -626,7 +632,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
   display: flex; flex-direction: column; gap: 2px;
   padding-left: 11px; border-left: 2.5px solid var(--cream);
 }
-.behavior-badge b { font: 400 1.34em/1.15 var(--display); color: var(--cream); letter-spacing: .02em }
+.behavior-badge b { font: 700 1.32em/1.16 var(--serif); color: var(--cream); letter-spacing: .04em }
 .behavior-badge span { font-size: .83em; color: #e2fff4 }
 .persona-letter {
   font: 500 .88em/1.62 var(--editorial); color: #e6fff5e8;
@@ -719,7 +725,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .peak-day { display: grid; grid-template-columns: 40% minmax(0,1fr); align-items: center; gap: 7px }
 .peak-day > div:first-child { font-size: .83em; color: var(--silver) }
 .peak-day > div:first-child > b { display: block; font-size: 1.28em; color: #fff }
-.peak-day strong { font: 400 5.55em/1.18 var(--display); color: var(--cream) }
+.peak-day strong { font: 400 6.8em/.92 var(--tall); color: var(--cream); letter-spacing: .02em }
 .peak-day p { color: #c8e2e2; font-size: 1.03em; line-height: 1.65 }
 .calendar { text-align: center; font-size: 1em }
 .calendar > b { color: #fbf2d4 }
@@ -756,17 +762,17 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
   .heatmap .cal-grid span { width: 1.42em; height: 1.42em }
 }
 .heatmap-svg text { font-size: 16px; fill: #cbeae3; font-weight: 550; text-anchor: middle }
-.streak b { font: 400 1.85em/1 var(--display); color: var(--cream) }
+.streak b { font: 700 2.15em/1 var(--poster); color: var(--cream); letter-spacing: .02em }
 .words { --night:#1b0b20; --base:#5e1e44; --accent:#ffc0d0 }
 .saying { text-align: center; margin-block: auto }
-.saying strong { font: 400 5.32em/1.3 var(--display); color: #ffe7b4 }
+.saying strong { font: 400 5.65em/1.18 var(--brush); color: #ffe7b4; text-shadow: 0 8px 34px rgba(255, 210, 130, .28) }
 .saying p { font-size: 1.14em; color: #fff1f1 }
-.saying b { font: 400 1.88em/1 var(--display) }
+.saying b { font: 400 2.15em/1 var(--editorial) }
 .phrases { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-evenly; gap: .5em .85em }
 .phrases > span { font-size: 1.1em }
 .word-list { display: grid; gap: 1.1em; margin: .5em 0 }
 .word-list > div + div { color: #ffe6f4 }
-.phrases b { color: var(--cream); margin-left: .3em; font: 400 1.32em/1 var(--display) }
+.phrases b { color: var(--cream); margin-left: .3em; font: 400 1.48em/1 var(--editorial) }
 .word-note { font: 550 1.28em/1.68 var(--editorial); margin: auto 4px; text-align: center; text-wrap: balance }
 
 .month article { padding-top: 24px; --gap: 13px }
@@ -917,7 +923,7 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .reader-meta .brand { width: 1.72em; height: 1.72em }
 .reader-copy { display: flex; flex: 1; flex-direction: column; justify-content: space-evenly; gap: .76em }
 .reader-title { position: relative; display: flex; flex-direction: column; gap: .36em }
-.reader-title h2 { font: 400 2.78em/1.14 var(--display); text-wrap: balance }
+.reader-title h2 { font: 700 2.66em/1.16 var(--serif); text-wrap: balance }
 .reader-title[lang=en] h2, .reader-copy[lang=en] h2 {
   font: 820 2.26em/1.04 var(--web); letter-spacing: -.054em; text-wrap: balance;
 }
@@ -1068,11 +1074,11 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .tracks b { display: block; font-size: 1.09em; line-height: 1.48; font-weight: 590;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .tracks p { margin-top: .28em; font-size: .94em; color: var(--silver) }
-.tracks strong { font: 400 1.34em/1 var(--display); white-space: nowrap }
+.tracks strong { font: 700 1.56em/1 var(--poster); white-space: nowrap; letter-spacing: .02em }
 .tracks strong small { color: var(--silver); font-weight: 420 }
 .persona { --night:#092420; --base:#0e453d; --accent:#9aeeca }
-.person strong { display: block; font: 400 7.2em/.98 var(--display); color: var(--cream) }
-.person h2 { margin-block: .25em; font-size: 2.44em }
+.person strong { display: block; font: 400 8.8em/.88 var(--tall); color: var(--cream); letter-spacing: .04em }
+.person h2 { margin-block: .22em; font: 700 2.38em/1.16 var(--serif) }
 .verdict { font-size: 1em; font-weight: 500; color: #f1fff8; line-height: 1.66 }
 .spider { display: grid; grid-template-columns: 44% 1fr; align-items: center; gap: .97em }
 .radar { width: 100%; overflow: visible }
@@ -1185,17 +1191,20 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .cc-back-meta, .cc-back-title, .cc-back-sig {
   display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.cc-back-meta { font: 650 calc(var(--fs, 11.8) / 540 * 100cqw)/1.12 var(--sans); letter-spacing: .15em; color: #f6dc96; text-transform: uppercase }
-.cc-back-title { font: 700 calc(var(--fs, 18.2) / 540 * 100cqw)/1.16 var(--sans); letter-spacing: .04em; color: #fdf6e2 }
-.cc-back-sig { font: 500 calc(var(--fs, 11.2) / 540 * 100cqw)/1.12 var(--sans); letter-spacing: .05em; color: #a9c5ed }
+.cc-back-meta { font: 700 calc(var(--fs, 11.8) / 540 * 100cqw)/1.12 var(--aero); letter-spacing: .16em; color: #f6dc96; text-transform: uppercase }
+.cc-back-title { font: 700 calc(var(--fs, 18.2) / 540 * 100cqw)/1.16 var(--serif); letter-spacing: .05em; color: #fdf6e2 }
+.cc-back-sig { font: 500 calc(var(--fs, 11.2) / 540 * 100cqw)/1.12 var(--editorial); letter-spacing: .06em; color: #a9c5ed }
 .cc-slot {
   position: absolute; line-height: 1.08; white-space: nowrap;
   max-width: var(--mw, 90%); font-size: calc(var(--fs, 18) / 540 * 100cqw);
   overflow: hidden; text-overflow: ellipsis; transform-origin: left top;
   z-index: 1;
 }
+.opening h2, .clock h2 { font-family: var(--serif); font-weight: 700 }
+.clock h2 em { font: 400 1.35em/.95 var(--editorial); font-style: normal; color: var(--cream) }
+.intro-copy h1 { font-family: var(--serif); font-weight: 700 }
 .cc-slot-pair { display: inline-flex; align-items: baseline }
-.cc-pair-a, .cc-pair-b { font-size: calc(var(--fs, 18) / 540 * 100cqw); line-height: 1.05 }
+.cc-pair-a, .cc-pair-b { font-size: calc(var(--fs, 18) / 540 * 100cqw); line-height: 1.02 }
 .cc-slot-brand { display: inline-flex; align-items: center }
 .cc-bicon { flex: none; display: inline-flex; align-items: center; justify-content: center }
 .cc-bicon .brand { width: 100%; height: 100%; display: block }

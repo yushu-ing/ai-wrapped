@@ -1,0 +1,23 @@
+AI Wrapped Curated Multi-Font Typography Bundle (All SIL OFL 1.1)
+=================================================================
+
+All bundled WOFF2 font subsets in this directory are derived from open-source
+SIL Open Font License 1.1 (OFL-1.1) typefaces and renamed per OFL Reserved Font
+Name rules (see OFL.txt for the full license text):
+
+1. wrapped-display.woff2  ("Wrapped Display")
+   Upstream: Smiley Sans Oblique 2.0.1 (atelier-anchor/smiley-sans) — SIL OFL 1.1
+2. wrapped-tall.woff2     ("Wrapped Tall")
+   Upstream: Six Caps (Vernon Adams / Google Fonts) — SIL OFL 1.1
+3. wrapped-poster.woff2   ("Wrapped Poster")
+   Upstream: Big Shoulders Display Bold (Patric King / Google Fonts) — SIL OFL 1.1
+4. wrapped-editorial.woff2 ("Wrapped Editorial")
+   Upstream: Instrument Serif (Rodrigo Fuenzalida / Instrument / Google Fonts) — SIL OFL 1.1
+5. wrapped-aero.woff2     ("Wrapped Aero")
+   Upstream: Chakra Petch Bold (Cadson Demak / Google Fonts) — SIL OFL 1.1
+6. wrapped-mono.woff2     ("Wrapped Mono")
+   Upstream: Space Mono Bold (Colophon Foundry / Google Fonts) — SIL OFL 1.1
+7. wrapped-song.woff2     ("Wrapped Song")
+   Upstream: Noto Serif SC Bold (Adobe & Google / Source Han Serif) — SIL OFL 1.1
+8. wrapped-brush.woff2    ("Wrapped Brush")
+   Upstream: Ma Shan Zheng (Ma Shan Zheng / Google Fonts) — SIL OFL 1.1
