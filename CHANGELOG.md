@@ -2,6 +2,28 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.7.0] - 2026-12-28
+
+### 更新内容
+- **彻底重构「聊到忘了时间（`mixtape`）」页，实现 1 秒直读视觉层次**：
+  - 移除晦涩的双转盘彩色磁带 Canvas（`paintCassetteDeck` / `tape-canvas`）及无语义彩虹分段，改为 **「#01 年度最长单聊焦点 + 每日直读柱状图」** 开放细线区：顶部直接亮出累计深聊耗时（如 `18.7 小时`）、活跃天数（如 `6 天`）、总轮数（`111 轮`）与往返消息数（`405 条`），彻底呼应「聊到忘了时间」主题并消除 `12/10–12/25` 与 `横跨 6 天` 的语义歧义。
+  - 每根每日柱状图直接标明当日轮数与日期（峰值日暖金高亮，其余采用统一天蓝明度梯次），无需悬停即可一眼看清多日分布，同时支持桌面悬停 / 触屏点击查看单日占比并随中英文切换实时刷新；>9 天自动切换紧凑模式并保留日期跨度轴，单日对话自动隐藏多日柱图并扩展下方榜单至 5 条。
+  - 下方其余长聊榜从 **`02` 起排至 `05`**（消除 `#01` 重复出现），新增按 `#01` 轮数等比缩放的水平进度光条与右对齐等宽数字列，一眼直观对比各条长聊规模差距。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`：重构 `mixtape_card()`，新增 `_fmt_duration()` 与 `_short_chat_date()`，输出 `#01` 焦点区、每日直读柱状图（含 `>9` 天紧凑降级与单日回退）及 `#02–#05` 比例条榜单。
+- `skills/ai-wrapped/assets/report.css`：移除 `.tape-deck` / `.tape-canvas` 样式，新增 `.mt-hero`、`.mt-days`、`.mt-bars`、`.mt-bar`、`.mt-meter` 排版与纯合成层 60fps `mtBarRise` / `openX` 入场动效及 `.compact` / `.export` / `prefers-reduced-motion` 适配。
+- `skills/ai-wrapped/assets/report.js`：移除 `paintCassetteDeck()`，新增 `#mixtape .mt-col` 悬停/点击联动聚焦与中英文实时刷新（`refreshMixtapeUI` / `resetMixtapeTransient`）。
+- `skills/ai-wrapped/SKILL.md`、`references/spotify-design-spec.md`、`README.md`、`tests/test_ai_wrapped.py`：同步文档说明并新增 `test_v87_mixtape_intuitive_hero_daily_bars_and_runners` 回归单测。
+
+### 原因与踩坑
+- 旧版双转盘磁带 Canvas 用 6 种无语义彩虹色块展示多日分布，既未标每日轮数和日期、也未标明归属 `#01` 对话与累计时长，且下方重复列出 `#01` 又缺少比例条，导致静图和扫读场景下极不直观。
+- 改版目检时发现两处细节并当场修正：① 9:16 窄屏下眉标日期换行会留下孤立分隔点，将日期跨度并入「每日提问分布 · 12/10–12/25」标题行后三端均保持单行齐整；② 下方 `#02` 三位数轮数比 `#03–#05` 两位数宽导致进度条右端不齐，为 `.tracks strong` 设置等宽 `min-width` + 右对齐后四条轨道右端严格对齐。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（75/75 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 无告警。
+- 重新渲染本机 2026 个人报告并导出 `1080×1440` 中/英文 3:4 卡片与 `1080×1920` 9:16 故事图逐张目检确认对齐与直读性；Playwright 实测点击/切换语言/二次点击解锁交互零报错。
+
 ## [8.6.2] - 2026-12-28
 
 ### 更新内容

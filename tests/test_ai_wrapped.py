@@ -2184,7 +2184,9 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertIn('class="bill-hero rise"', cards["spend"])
         self.assertIn("年度账单", cards["spend"])
         self.assertIn('class="wave-canvas"', cards["heatmap"])
-        self.assertIn('class="tape-canvas"', cards["mixtape"])
+        self.assertIn('class="mt-hero rise"', cards["mixtape"])
+        self.assertIn('class="mt-bars"', cards["mixtape"])
+        self.assertNotIn('tape-canvas', cards["mixtape"])
         self.assertNotIn("DBPM", html_doc)
         self.assertNotIn("soul_code", html_doc)
         self.assertIn('class="quiet-band"', cards["clock"])
@@ -2392,7 +2394,7 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
             ".families.entering .fam-stack",
             "contain: layout paint",
             ".export .fam-tip { display: none !important }",
-            ".export :is(.rise,.filament,.pulse,.tower,.blink,.bar,.skyline,.fam-stack)",
+            ".export :is(.rise,.filament,.pulse,.tower,.blink,.bar,.skyline,.fam-stack,.mt-bar,.mt-meter i)",
         ):
             self.assertIn(token, css_text)
         # Perf regression guard: avoid per-segment pseudo-element/filter layer storms on families entrance
@@ -2400,6 +2402,73 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertNotIn("famSheen", css_text)
         self.assertNotIn("famMarkPop", css_text)
         for token in ("famSlide.dataset.famFocus", "interactive.matches('.fam-seg')", "resetFamiliesTransient", "if (lockedFam === f)"):
+            self.assertIn(token, js_text)
+
+    def test_v87_mixtape_intuitive_hero_daily_bars_and_runners(self):
+        """v8.7: Longest chats replaces cryptic cassette canvas with #01 Hero + labeled daily bars + #02-#05 scaled meters."""
+        metrics = {
+            "target_year_int": 2026,
+            "longest_session": {
+                "date": "2026-12-10", "time": "10:05", "month": 12,
+                "turns": 111, "messages": 405, "duration_min": 1121.6,
+                "app": "Antigravity", "title": "明日方舟 MAA 大模型低耗托管方案设计",
+            },
+            "longest_session_days": [
+                {"day": "2026-12-10", "prompts": 36},
+                {"day": "2026-12-11", "prompts": 14},
+                {"day": "2026-12-15", "prompts": 25},
+                {"day": "2026-12-16", "prompts": 29},
+                {"day": "2026-12-17", "prompts": 5},
+                {"day": "2026-12-25", "prompts": 2},
+            ],
+            "mixtape_top10": [
+                {"rank": 1, "title": "明日方舟 MAA 大模型低耗托管方案设计", "app": "Antigravity", "date": "2026-12-10", "turns": 111, "messages": 405},
+                {"rank": 2, "title": "AI 聊天年度回顾 Skill", "app": "Antigravity", "date": "2026-12-23", "turns": 106, "messages": 195},
+                {"rank": 3, "title": "MacGPS 虚拟定位项目交接", "app": "Antigravity", "date": "2026-11-26", "turns": 83, "messages": 203},
+                {"rank": 4, "title": "GitHub Star 总数合集", "app": "Antigravity", "date": "2026-12-18", "turns": 81, "messages": 165},
+                {"rank": 5, "title": "济南游戏群成员地图", "app": "Antigravity", "date": "2026-12-14", "turns": 73, "messages": 136},
+            ],
+        }
+        html_card = rw.mixtape_card(metrics)
+        self.assertNotIn("tape-canvas", html_card)
+        self.assertNotIn("SIDE A", html_card)
+        self.assertIn("18.7 小时", html_card)
+        self.assertIn("18.7h", html_card)
+        self.assertIn("峰值 12/10 · 36 轮", html_card)
+        self.assertIn("Peak 12/10 · 36 turns", html_card)
+        # Hero title appears once (no #01 duplicate in runners list)
+        self.assertEqual(html_card.count("明日方舟 MAA 大模型低耗托管方案设计"), 1)
+        # 6 daily labeled bars with 12/10 marked as peak
+        self.assertEqual(len(re.findall(r'class="mt-col(?:\s+is-peak)?"', html_card)), 6)
+        self.assertIn('class="mt-col is-peak" style="--i:0" data-day="12/10" data-prompts="36"', html_card)
+        # Runners start at 02..05 with proportional bars
+        ranks = re.findall(r'<span class="mt-rank">(\d+)</span>', html_card)
+        self.assertEqual(ranks, ["02", "03", "04", "05"])
+        self.assertEqual(len(re.findall(r'class="mt-meter"', html_card)), 4)
+
+        # Dense (>9 active days) switches to compact bar mode + date range footer
+        dense_metrics = dict(metrics)
+        dense_metrics["longest_session_days"] = [
+            {"day": f"2026-12-{d:02d}", "prompts": d + 2} for d in range(1, 13)
+        ]
+        dense_html = rw.mixtape_card(dense_metrics)
+        self.assertIn('class="mt-bars is-dense"', dense_html)
+        self.assertIn('class="mt-range"', dense_html)
+
+        # Single-day session omits daily bar chart and shows up to 5 runners
+        single_metrics = dict(metrics)
+        single_metrics["longest_session_days"] = [{"day": "2026-12-10", "prompts": 111}]
+        single_metrics["mixtape_top10"] = metrics["mixtape_top10"] + [
+            {"rank": 6, "title": "第六条长聊测试", "app": "Codex", "date": "2026-12-19", "turns": 60, "messages": 110},
+        ]
+        single_html = rw.mixtape_card(single_metrics)
+        self.assertNotIn('class="mt-days"', single_html)
+        self.assertEqual(re.findall(r'<span class="mt-rank">(\d+)</span>', single_html), ["02", "03", "04", "05", "06"])
+
+        # Verify legacy paintCassetteDeck removed and interactive mixtape bar controller wired
+        js_text = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
+        self.assertNotIn("paintCassetteDeck", js_text)
+        for token in ("refreshMixtapeUI", "resetMixtapeTransient", "mixtapeSlide.querySelectorAll('.mt-col')"):
             self.assertIn(token, js_text)
 
 

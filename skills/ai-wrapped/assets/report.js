@@ -143,6 +143,8 @@
   }
   let refreshFamiliesUI = () => {};
   let resetFamiliesTransient = () => {};
+  let refreshMixtapeUI = () => {};
+  let resetMixtapeTransient = () => {};
   function setLanguage(requested) {
     const previous = root.dataset.language;
     const english = requested === 'en';
@@ -156,6 +158,7 @@
     const cc = $('#share-card .collector-card');
     if (cc) setCollectorFlipped(cc.dataset.flipped === 'true');
     refreshFamiliesUI();
+    refreshMixtapeUI();
   }
   setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
@@ -293,7 +296,7 @@
     for (const s of slides) fitted.delete(s);
     sizeArt();
   });
-  // --- v8.1 Original Studio Canvas Engines (Starlight Activity Pulse, Multi-Track DAW Console, Cassette Deck) ---
+  // --- v8.1 Original Studio Canvas Engine (Starlight Activity Pulse) ---
   function paintActivityPulse(slide, staticEnd = false) {
     const canvas = slide?.querySelector('.wave-canvas');
     const dataEl = slide?.querySelector('.wave-data');
@@ -452,130 +455,72 @@
     requestAnimationFrame(anim);
   }
 
-  function paintCassetteDeck(slide, staticEnd = false) {
-    const canvas = slide?.querySelector('.tape-canvas');
-    const dataEl = slide?.querySelector('.tape-data');
-    if (!canvas || !dataEl) return;
-    let payload;
-    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
-    const days = payload?.days || [];
-    const totalP = Number(payload?.prompts) || days.reduce((s, d) => s + (d.prompts || 0), 0);
-    if (!days.length || totalP < 2) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const tipEl = slide.querySelector('.tape-tip');
-    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 84;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    const reelR = Math.min(23, H * 0.29);
-    const leftCx = reelR + 10, rightCx = W - reelR - 10, cy = H * 0.45;
-    const winL = leftCx + reelR + 14, winR = rightCx - reelR - 14;
-    const winW = Math.max(80, winR - winL), barH = Math.min(26, H * 0.34), barY = cy - barH / 2;
-    const gap = 3;
-    const availW = Math.max(20, winW - gap * Math.max(0, days.length - 1));
-    const maxDay = Math.max(...days.map(d => d.prompts || 1), 1);
-    let curX = winL;
-    const segs = days.map((d, i) => {
-      const w = Math.max(6, ((d.prompts || 1) / totalP) * availW);
-      const seg = { i, x: curX, w, day: d.day, prompts: d.prompts, ratio: (d.prompts || 1) / maxDay };
-      curX += w + gap;
-      return seg;
-    });
-    const spanUsed = curX - gap - winL;
-    if (spanUsed > winW) {
-      const k = winW / spanUsed;
-      let ax = winL;
-      for (const s of segs) { s.x = ax; s.w *= k; ax += s.w + gap * k; }
-    }
-    const drawReel = (cx, spoolFrac, angle) => {
-      ctx.fillStyle = 'rgba(248, 213, 104, .12)';
-      ctx.beginPath(); ctx.arc(cx, cy, reelR * (0.62 + 0.34 * spoolFrac), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(248, 213, 104, .54)';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath(); ctx.arc(cx, cy, reelR, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#0e1320';
-      ctx.beginPath(); ctx.arc(cx, cy, reelR * 0.44, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fbe9a6';
-      ctx.lineWidth = 1.8;
-      for (let t = 0; t < 3; t++) {
-        const a = angle + (t * Math.PI * 2) / 3;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * reelR * 0.22, cy + Math.sin(a) * reelR * 0.22);
-        ctx.lineTo(cx + Math.cos(a) * reelR * 0.56, cy + Math.sin(a) * reelR * 0.56);
-        ctx.stroke();
-      }
-    };
-    const draw = (prog, pointedIdx) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(6, 10, 22, .45)';
-      ctx.beginPath(); ctx.roundRect(winL - 5, barY - 5, winW + 10, barH + 10, 7); ctx.fill();
-      drawReel(leftCx, 0.85, prog * 2.4);
-      drawReel(rightCx, 0.55, prog * 3.1);
-      const palette = ['#7de3ff', '#7cf3c2', '#ffe47a', '#ff9e68', '#b9a5ff', '#ff7aa8'];
-      const revealX = winL + winW * prog;
-      for (const s of segs) {
-        if (s.x >= revealX) break;
-        const dw = Math.min(s.w, revealX - s.x);
-        const focused = pointedIdx === s.i;
-        ctx.globalAlpha = pointedIdx !== null && !focused ? 0.28 : 1;
-        ctx.fillStyle = focused ? '#ffffff' : palette[s.i % palette.length];
-        ctx.beginPath(); ctx.roundRect(s.x, barY, Math.max(2, dw), barH, 4); ctx.fill();
-        if (dw > 16) {
-          ctx.fillStyle = 'rgba(10, 15, 30, .24)';
-          for (let tx = s.x + 5; tx < s.x + dw - 4; tx += 6) {
-            ctx.fillRect(tx, barY + 5, 1.5, barH - 10);
-          }
-        }
-      }
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(220, 232, 255, .74)';
-      ctx.font = '600 9.5px ui-monospace, SFMono-Regular, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(days[0].day.slice(5), winL - 2, H - 4);
-      if (days.length > 1) {
-        ctx.textAlign = 'right';
-        ctx.fillText(days[days.length - 1].day.slice(5), winR + 2, H - 4);
-      }
-    };
-    const hitSeg = mx => segs.find(s => mx >= s.x - 1 && mx <= s.x + s.w + 1) || null;
-    if (!canvas.dataset.bound) {
-      canvas.dataset.bound = '1';
-      const defaultTip = () => root.dataset.language === 'en'
-        ? `Spanned ${days.length} days · hover track`
-        : `横跨 ${days.length} 天 · 滑过磁轨查看每日`;
-      const onMove = ev => {
-        const r = canvas.getBoundingClientRect();
-        const s = hitSeg(ev.clientX - r.left);
-        draw(1, s ? s.i : null);
-        if (tipEl) {
-          tipEl.textContent = s
-            ? (root.dataset.language === 'en' ? `${s.day.slice(5)} · ${s.prompts} turns` : `${s.day.slice(5)} · ${s.prompts} 轮提问`)
-            : defaultTip();
-        }
-      };
-      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
-      canvas.addEventListener('click', onMove);
-      canvas.addEventListener('pointerleave', () => {
-        draw(1, null);
-        if (tipEl) tipEl.textContent = defaultTip();
-      });
-    }
-    if (staticEnd || reduced.matches) return draw(1, null);
-    const t0 = performance.now();
-    const anim = now => {
-      const p = Math.min(1, (now - t0) / 920);
-      draw(1 - Math.pow(1 - p, 3), null);
-      if (p < 1) requestAnimationFrame(anim);
-    };
-    requestAnimationFrame(anim);
-  }
-
   function paintSlideCanvases(slide, staticEnd = false) {
     if (!slide) return;
     if (slide.id === 'heatmap') paintActivityPulse(slide, staticEnd);
-    else if (slide.id === 'mixtape') paintCassetteDeck(slide, staticEnd);
+  }
+
+  // Interactive Longest Chat daily bar highlight (hover / click readout)
+  const mixtapeSlide = $('#mixtape');
+  if (mixtapeSlide) {
+    const mtBars = mixtapeSlide.querySelector('.mt-bars');
+    const mtCols = Array.from(mixtapeSlide.querySelectorAll('.mt-col'));
+    const mtTip = mixtapeSlide.querySelector('.mt-days-tip');
+    let lockedCol = null, hoverCol = null;
+
+    const syncMixtape = () => {
+      const en = root.dataset.language === 'en';
+      const active = hoverCol || lockedCol;
+      for (const col of mtCols) {
+        col.classList.toggle('is-active', col === active);
+        col.classList.toggle('is-dim', !!active && col !== active);
+        col.setAttribute('aria-pressed', String(col === lockedCol));
+      }
+      if (!mtTip) return;
+      if (active) {
+        const d = active.dataset.day || '';
+        const p = active.dataset.prompts || '0';
+        const pct = active.dataset.pct || '0';
+        mtTip.textContent = en ? `${d} · ${p} turns (${pct}%)` : `${d} · ${p} 轮（占 ${pct}%）`;
+        mtTip.classList.add('is-live');
+      } else {
+        mtTip.textContent = en ? (mtTip.dataset.defaultEn || '') : (mtTip.dataset.defaultZh || '');
+        mtTip.classList.remove('is-live');
+      }
+    };
+
+    refreshMixtapeUI = syncMixtape;
+    resetMixtapeTransient = () => {
+      hoverCol = null;
+      lockedCol = null;
+      syncMixtape();
+    };
+
+    mtCols.forEach(col => {
+      col.addEventListener('pointerenter', e => {
+        if (e.pointerType !== 'mouse') return;
+        hoverCol = col;
+        syncMixtape();
+      });
+      col.addEventListener('click', e => {
+        e.stopPropagation();
+        lockedCol = lockedCol === col ? null : col;
+        hoverCol = null;
+        syncMixtape();
+      });
+    });
+    mtBars?.addEventListener('pointerleave', () => {
+      if (!hoverCol) return;
+      hoverCol = null;
+      syncMixtape();
+    });
+    mixtapeSlide.addEventListener('click', e => {
+      if (!e.target.closest('.mt-col') && (lockedCol || hoverCol)) {
+        lockedCol = null;
+        hoverCol = null;
+        syncMixtape();
+      }
+    });
   }
 
   // Cross-model teamwork highlight
@@ -1291,6 +1236,7 @@
   function pause(slide) {
     slide.classList.remove('onstage','entering');
     if (slide.id === 'families') resetFamiliesTransient();
+    if (slide.id === 'mixtape') resetMixtapeTransient();
     if (slide.id === 'share-card' && slide.dataset.pack === 'opening') finishUnseal(slide, true);
     syncVideos(slide,false);
     settleNumbers(slide);

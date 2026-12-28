@@ -2144,35 +2144,246 @@ def month_card(m: Dict[str, Any], ed: Dict[str, Any], metrics: Dict[str, Any]) -
     return header + body + dispatch_bar
 
 
+def _fmt_duration(mins: Any) -> Tuple[str, str, str]:
+    """Return (zh_long, en_long, short) duration strings from active minutes."""
+    try:
+        m = float(mins or 0)
+    except (TypeError, ValueError):
+        return "", "", ""
+    if m >= 60.0:
+        hrs = round(m / 60.0, 1)
+        h_s = f"{int(hrs)}" if hrs.is_integer() else f"{hrs:.1f}"
+        return f"{h_s} 小时", f"{h_s}h", f"{h_s}h"
+    if m >= 1.0:
+        mi = int(round(m))
+        return f"{mi} 分钟", f"{mi}m", f"{mi}m"
+    return "", "", ""
+
+
+def _short_chat_date(iso_s: str, single_year: bool) -> str:
+    """Format YYYY-MM-DD compactly as M/D inside a single-year deck."""
+    text = (iso_s or "").strip()
+    if single_year and len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        try:
+            return f"{int(text[5:7])}/{int(text[8:10])}"
+        except ValueError:
+            pass
+    return text
+
+
 def mixtape_card(metrics: Dict[str, Any]) -> str:
-    """Original Longest Chats × Cassette Multi-Day Track Deck Canvas."""
+    """1-second-clarity Longest Chats slide: #01 Hero + labeled daily bar chart + #02–#05 proportional bars."""
+    top_list = list(metrics.get("mixtape_top10") or [])
     ls = metrics.get("longest_session") or {}
-    ls_days = metrics.get("longest_session_days") or []
-    deck_html = ""
-    if ls.get("turns", 0) >= 8 and ls_days:
-        total_p = sum(int(d["prompts"]) for d in ls_days) or int(ls["turns"])
-        tape_json = json.dumps({"prompts": total_p, "days": ls_days, "title": ls.get("title", "")}, ensure_ascii=False).replace("<", "\\u003c")
-        deck_html = (
-            '<div class="tape-deck rise">'
-            '<div class="tape-head">'
-            f'<strong>{edition_html(f"SIDE A · 最长单聊 <em>{count(total_p)}</em> 轮", f"SIDE A · <em>{count(total_p)}</em>-turn session")}</strong>'
-            f'<span class="tape-tip">{ui(f"横跨 {len(ls_days)} 天 · 滑过磁轨查看每日", f"Spanned {len(ls_days)} days · hover track")}</span>'
+    ls_days_raw = [d for d in (metrics.get("longest_session_days") or []) if int(d.get("prompts") or 0) > 0]
+    if not top_list and not int(ls.get("turns") or 0):
+        return headline(ui("聊到忘了时间", "The longest chats")) + quiet_scene(
+            9, ui("这张清单暂时留白。", "No conversations yet."))
+
+    single_year = bool(metrics.get("target_year_int"))
+    hero: Dict[str, Any]
+    runners: List[Dict[str, Any]]
+    ls_days: List[Dict[str, Any]] = []
+
+    if int(ls.get("turns") or 0) > 0:
+        ls_turns = int(ls["turns"])
+        match_idx = next(
+            (idx for idx, s in enumerate(top_list)
+             if (s.get("date") == ls.get("date") and int(s.get("turns") or 0) == ls_turns and s.get("app") == ls.get("app"))
+             or (ls.get("title") and s.get("title") == ls.get("title") and int(s.get("turns") or 0) == ls_turns)),
+            -1,
+        )
+        if match_idx >= 0:
+            hero = dict(top_list[match_idx])
+            if ls.get("duration_min") and not hero.get("duration_min"):
+                hero["duration_min"] = ls["duration_min"]
+            if ls.get("messages") and not hero.get("messages"):
+                hero["messages"] = ls["messages"]
+            runners = [s for j, s in enumerate(top_list) if j != match_idx]
+            ls_days = ls_days_raw
+        elif (ls.get("title") or "").strip():
+            hero = dict(ls)
+            runners = list(top_list)
+            ls_days = ls_days_raw
+        else:
+            hero = dict(top_list[0])
+            runners = list(top_list[1:])
+    else:
+        hero = dict(top_list[0])
+        runners = list(top_list[1:])
+
+    hero_turns = int(hero.get("turns") or 0)
+    hero_msgs = int(hero.get("messages") or 0)
+    hero_app = str(hero.get("app") or "")
+    hero_title = str(hero.get("title") or "").strip() or ui("未命名对话", "Untitled chat")
+    dur_zh, dur_en, dur_short = _fmt_duration(hero.get("duration_min"))
+    day_cnt = len(ls_days)
+
+    if day_cnt >= 2 and dur_zh:
+        sub = edition_html(
+            f'最长一段深聊 <b>{esc(dur_zh)}</b> · <b>{day_cnt} 天</b>陆续聊完 <b>{hero_turns:,} 轮</b>',
+            f'Longest chat: <b>{esc(dur_en)}</b> across <b>{day_cnt} active days</b> · <b>{hero_turns:,} turns</b>',
+        )
+    elif day_cnt >= 2:
+        sub = edition_html(
+            f'最长一段深聊 <b>{hero_turns:,} 轮</b> · <b>{day_cnt} 个活跃日</b>陆续返场',
+            f'Longest chat: <b>{hero_turns:,} turns</b> across <b>{day_cnt} active days</b>',
+        )
+    elif dur_zh:
+        sub = edition_html(
+            f'最长一段连聊 <b>{esc(dur_zh)}</b> · 一口气深聊 <b>{hero_turns:,} 轮</b>',
+            f'Longest marathon: <b>{esc(dur_en)}</b> · <b>{hero_turns:,} turns</b>',
+        )
+    elif hero_msgs:
+        sub = edition_html(
+            f'最长一段深聊 <b>{hero_turns:,} 轮</b> · 共往返 <b>{hero_msgs:,} 条</b>消息',
+            f'Longest chat: <b>{hero_turns:,} turns</b> · <b>{hero_msgs:,}</b> messages',
+        )
+    else:
+        sub = ""
+
+    if day_cnt >= 2:
+        first_d = _short_chat_date(str(ls_days[0]["day"]), single_year)
+        last_d = _short_chat_date(str(ls_days[-1]["day"]), single_year)
+        span_text = f"{first_d}–{last_d}" if first_d != last_d else first_d
+    else:
+        span_text = _short_chat_date(str(hero.get("date") or ""), single_year)
+
+    meta_parts_zh: List[str] = []
+    meta_parts_en: List[str] = []
+    if dur_short:
+        meta_parts_zh.append(esc(dur_short))
+        meta_parts_en.append(esc(dur_short))
+    if hero_msgs:
+        meta_parts_zh.append(f"{hero_msgs:,} 条")
+        meta_parts_en.append(f"{hero_msgs:,} msgs")
+    hero_meta_html = (
+        f'<span class="mt-hero-meta">{edition_html(" · ".join(meta_parts_zh), " · ".join(meta_parts_en))}</span>'
+        if meta_parts_zh else ""
+    )
+
+    days_html = ""
+    if day_cnt >= 2:
+        shown_days = ls_days
+        if len(shown_days) > 24:
+            peak_idx = max(range(len(shown_days)), key=lambda idx: int(shown_days[idx]["prompts"]))
+            step = (len(shown_days) - 1) / 23.0
+            picks = {0, len(shown_days) - 1, peak_idx}
+            for k in range(24):
+                picks.add(round(k * step))
+            shown_days = [shown_days[idx] for idx in sorted(picks)[:24]]
+
+        total_day_p = sum(int(d["prompts"]) for d in ls_days) or max(1, hero_turns)
+        max_day_p = max(int(d["prompts"]) for d in shown_days)
+        peak_day = max(shown_days, key=lambda d: int(d["prompts"]))
+        peak_label = _short_chat_date(str(peak_day["day"]), single_year)
+        peak_p = int(peak_day["prompts"])
+        def_tip_zh = f"峰值 {peak_label} · {peak_p} 轮"
+        def_tip_en = f"Peak {peak_label} · {peak_p} turns"
+
+        cols = []
+        for idx, d in enumerate(shown_days):
+            p = int(d["prompts"])
+            short_d = _short_chat_date(str(d["day"]), single_year)
+            h_pct = max(10.0, (p / max_day_p) * 100.0)
+            alpha = 0.56 + 0.44 * (p / max_day_p)
+            pct = max(1, round((p / total_day_p) * 100))
+            is_peak = d is peak_day
+            cls = "mt-col is-peak" if is_peak else "mt-col"
+            cols.append(
+                f'<button type="button" class="{cls}" style="--i:{idx}" '
+                f'data-day="{esc(short_d)}" data-prompts="{p}" data-pct="{pct}" '
+                f'aria-label="{esc(short_d)} {p} 轮" data-en-label="{esc(short_d)} {p} turns">'
+                f'<em class="mt-val">{p}</em>'
+                f'<span class="mt-rail"><i class="mt-bar" style="height:{h_pct:.1f}%;--bar-a:{alpha:.2f}"></i></span>'
+                f'<span class="mt-day">{esc(short_d)}</span>'
+                '</button>'
+            )
+        dense_cls = " is-dense" if len(shown_days) > 9 else ""
+        range_html = ""
+        if dense_cls:
+            d0 = _short_chat_date(str(ls_days[0]["day"]), single_year)
+            d1 = _short_chat_date(str(ls_days[-1]["day"]), single_year)
+            range_html = (
+                f'<div class="mt-range"><span>{esc(d0)}</span>'
+                f'<span>{ui(f"共 {day_cnt} 个活跃日", f"{day_cnt} active days")}</span>'
+                f'<span>{esc(d1)}</span></div>'
+            )
+        days_html = (
+            '<div class="mt-days">'
+            '<div class="mt-days-head">'
+            f'<span class="mt-days-label">{ui("每日提问分布", "Turns by day")}'
+            + (f' <small>· {esc(span_text)}</small>' if span_text else '')
+            + '</span>'
+            f'<span class="mt-days-tip" data-default-zh="{esc(def_tip_zh)}" data-default-en="{esc(def_tip_en)}">'
+            f'{ui(def_tip_zh, def_tip_en)}</span>'
             '</div>'
-            '<canvas class="tape-canvas" width="840" height="172" aria-label="最长单聊磁带音轨" data-en-label="Longest conversation cassette track"></canvas>'
-            f'<script type="application/json" class="tape-data">{tape_json}</script>'
+            f'<div class="mt-bars{dense_cls}" role="group" aria-label="最长单聊每日提问分布" data-en-label="Longest chat daily turns">{"".join(cols)}</div>'
+            f'{range_html}'
             '</div>'
         )
 
-    def session_row(i: int, s: Dict[str, Any]) -> str:
-        return (f'<li class="rise"><span>{i:02d}</span><div>'
-                f'<b>{esc(excerpt(s["title"], 26))}</b>'
-                f'<p>{esc(s["date"])} · {esc(s["app"])}</p>'
-                f'</div><strong>{count(s["turns"])} <small>{ui("轮", "turns")}</small></strong></li>')
+    app_chip = f'{logo(hero_app)}<span>{esc(hero_app)}</span>' if hero_app else ""
+    span_chip = f'<span class="mt-span">{esc(span_text)}</span>' if (span_text and not days_html) else ""
+    sep = '<i class="mt-dot" aria-hidden="true">·</i>'
+    eyebrow_bits = [f'<span class="mt-rank-pill">01</span>', f'<span class="mt-tag">{ui("年度最长单聊", "Longest chat")}</span>']
+    if app_chip:
+        eyebrow_bits.append(f'{sep}<span class="mt-app">{app_chip}</span>')
+    if span_chip:
+        eyebrow_bits.append(f'{sep}{span_chip}')
 
-    limit = 4 if deck_html else 5
-    rows = "".join(session_row(i, s) for i, s in enumerate(metrics.get("mixtape_top10", [])[:limit], 1))
-    return headline(ui("聊到忘了时间", "The longest chats")) + deck_html + (
-        f'<ol class="tracks">{rows}</ol>' if rows else quiet_scene(9, ui("这张清单暂时留白。", "No conversations yet.")))
+    hero_html = (
+        '<div class="mt-hero rise">'
+        '<div class="mt-hero-top">'
+        '<div class="mt-hero-info">'
+        f'<div class="mt-eyebrow">{"".join(eyebrow_bits)}</div>'
+        f'<h3 class="mt-title">{esc(excerpt(hero_title, 42))}</h3>'
+        '</div>'
+        '<div class="mt-hero-stat">'
+        f'<strong>{count(hero_turns)} <small>{ui("轮", "turns")}</small></strong>'
+        f'{hero_meta_html}'
+        '</div>'
+        '</div>'
+        f'{days_html}'
+        '</div>'
+    )
+
+    limit = 4 if days_html else 5
+    shown_runners = runners[:limit]
+    max_turns = max([hero_turns] + [int(s.get("turns") or 0) for s in shown_runners] + [1])
+
+    def runner_row(rank: int, s: Dict[str, Any]) -> str:
+        t_val = int(s.get("turns") or 0)
+        rel_pct = max(6.0, min(100.0, (t_val / max_turns) * 100.0))
+        d_short = _short_chat_date(str(s.get("date") or ""), single_year)
+        app_s = str(s.get("app") or "")
+        msgs_v = int(s.get("messages") or 0)
+        zh_bits = [b for b in (d_short, app_s, f"{msgs_v:,} 条消息" if msgs_v else "") if b]
+        en_bits = [b for b in (d_short, app_s, f"{msgs_v:,} msgs" if msgs_v else "") if b]
+        return (
+            '<li class="rise">'
+            f'<span class="mt-rank">{rank:02d}</span>'
+            '<div class="mt-mid">'
+            f'<b>{esc(excerpt(str(s.get("title") or ""), 30))}</b>'
+            f'<span class="mt-meter" aria-hidden="true"><i style="width:{rel_pct:.1f}%"></i></span>'
+            f'<p>{edition_html(esc(" · ".join(zh_bits)), esc(" · ".join(en_bits)))}</p>'
+            '</div>'
+            f'<strong>{count(t_val)} <small>{ui("轮", "turns")}</small></strong>'
+            '</li>'
+        )
+
+    list_html = ""
+    if shown_runners:
+        rows = "".join(runner_row(rank, s) for rank, s in enumerate(shown_runners, 2))
+        list_html = (
+            '<div class="mt-list-head rise">'
+            f'<span>{ui("其他高能长聊", "More long chats")}</span>'
+            f'<span>{ui("长度按 #01 比例", "Scaled to #01")}</span>'
+            '</div>'
+            f'<ol class="tracks">{rows}</ol>'
+        )
+
+    return headline(ui("聊到忘了时间", "The longest chats"), sub) + hero_html + list_html
 
 
 def studio_modal(brand: Optional[Dict[str, str]]) -> str:
