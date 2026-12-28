@@ -37,7 +37,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "8.0.0"
+SCRIPT_VERSION = "8.1.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -4194,75 +4194,75 @@ def _pick_behavior_title(
     longest_turns: int,
     total_messages: int,
 ) -> Dict[str, str]:
-    """Deterministic behavior title based on concrete personal thresholds (zero fake global percentiles)."""
+    """Original studio/music/observatory behavior title based on concrete personal thresholds."""
     if orch.get("peak_concurrent", {}).get("count", 0) >= 4:
         n = orch["peak_concurrent"]["count"]
         return {
-            "id": "air_traffic_controller",
-            "zh": "空中交通管制员",
-            "en": "Air Traffic Controller",
-            "reason_zh": f"同一时刻最多调度 {n} 个 Agent 并行开工",
-            "reason_en": f"Ran up to {n} agents simultaneously",
+            "id": "symphony_conductor",
+            "zh": "多核交响指挥家",
+            "en": "Multi-Track Conductor",
+            "reason_zh": f"同一时刻最多让 {n} 轨 Agent 并行奏响",
+            "reason_en": f"Conducted up to {n} parallel agent tracks at once",
         }
     if orch.get("away_work", {}).get("agent_hours", 0) >= 6:
         ah = orch["away_work"]["agent_hours"]
         return {
-            "id": "absentee_boss",
-            "zh": "甩手大掌柜",
-            "en": "Absentee Boss",
-            "reason_zh": f"离开电脑期间，Agent 替你干了 {ah:.1f} 小时",
-            "reason_en": f"Agents put in {ah:.1f} hours while you were away",
+            "id": "autopilot_captain",
+            "zh": "离线巡航舰长",
+            "en": "Autopilot Captain",
+            "reason_zh": f"离座期间，AI 后台自动续写 {ah:.1f} 小时",
+            "reason_en": f"Logged {ah:.1f} hours of unattended AI runs",
         }
     if orch.get("handoffs_total", 0) >= 20:
         ht = orch["handoffs_total"]
         return {
-            "id": "middle_manager",
-            "zh": "跨模调度官",
-            "en": "Orchestrator",
-            "reason_zh": f"全年跨模型委派协作 {ht:,} 次",
-            "reason_en": f"Orchestrated {ht:,} cross-model handoffs",
+            "id": "patchbay_director",
+            "zh": "跨模混音总控",
+            "en": "Cross-Model Director",
+            "reason_zh": f"全年完成 {ht:,} 次跨模型分工路由",
+            "reason_en": f"Routed {ht:,} cross-model collaborations",
         }
     if launches and launches[0]["wait_hours"] <= 12:
         top_l = launches[0]
         return {
-            "id": "early_adopter",
-            "zh": "闪电尝鲜官",
-            "en": "First Mover",
-            "reason_zh": f"{top_l['model']} 发布后不到 {max(1, round(top_l['wait_hours']))} 小时你就上手了",
-            "reason_en": f"Tried {top_l['model']} within {max(1, round(top_l['wait_hours']))}h of launch",
+            "id": "day_zero_scout",
+            "zh": "零日雷达先锋",
+            "en": "Day-Zero Scout",
+            "reason_zh": f"{top_l['model']} 首发 {max(1, round(top_l['wait_hours']))} 小时内即刻上手",
+            "reason_en": f"Onboarded {top_l['model']} within {max(1, round(top_l['wait_hours']))}h of release",
         }
     if total_messages and (clock.get("night_messages_total", 0) / max(1, total_messages)) >= 0.35:
         pct = round(clock["night_messages_total"] / max(1, total_messages) * 100)
         return {
-            "id": "night_shift",
-            "zh": "深夜值班长",
-            "en": "Night Shift",
-            "reason_zh": f"{pct}% 的对话发生在 22:00 之后",
-            "reason_en": f"{pct}% of your chats happened after 10 PM",
+            "id": "midnight_astronomer",
+            "zh": "零点观星手",
+            "en": "Midnight Astronomer",
+            "reason_zh": f"{pct}% 的灵感在 22:00 之后的星夜点亮",
+            "reason_en": f"{pct}% of your sessions lit up after 10 PM",
         }
     if longest_turns >= 60:
         return {
-            "id": "deep_diver",
-            "zh": "单线程狂魔",
-            "en": "Deep Diver",
-            "reason_zh": f"单条对话连聊 {longest_turns} 轮不换场",
-            "reason_en": f"Kept a single thread going for {longest_turns} turns",
+            "id": "marathon_sculptor",
+            "zh": "深聊雕刻师",
+            "en": "Deep-Thread Sculptor",
+            "reason_zh": f"单条主线深耕 {longest_turns} 轮精雕细琢",
+            "reason_en": f"Sculpted a single conversation across {longest_turns} turns",
         }
     if fam_tl and fam_tl.get("switches", 0) >= 2:
         sw = fam_tl["switches"]
         return {
-            "id": "free_agent",
-            "zh": "多模游侠",
-            "en": "Free Agent",
-            "reason_zh": f"在不同模型阵营之间切换了 {sw} 次主力",
-            "reason_en": f"Switched primary model family {sw} times",
+            "id": "ecosystem_curator",
+            "zh": "多模策展人",
+            "en": "Stack Curator",
+            "reason_zh": f"全年在各大模型阵营间灵活换挡 {sw} 次",
+            "reason_en": f"Shifted your primary model stack {sw} times",
         }
     return {
-        "id": "steady_builder",
-        "zh": "稳健实干派",
-        "en": "Steady Builder",
-        "reason_zh": "把 AI 融入了日常每一次推进",
-        "reason_en": "Built steadily with AI throughout the year",
+        "id": "steady_craftsman",
+        "zh": "日常造物匠人",
+        "en": "Steady Maker",
+        "reason_zh": "把 AI 磨成了每天趁手的创作工具",
+        "reason_en": "Wove AI steadily into everyday craft",
     }
 
 
@@ -5183,6 +5183,7 @@ def aggregate_year(
         loc_since = _ts_to_dt(spend_earliest_ts, tz)
         spend_out = {
             "total_usd": round(total_usd, 2),
+            "pro_sub_months": round(total_usd / 200.0, 1),
             "since": loc_since.strftime("%Y-%m-%d") if loc_since else "",
             "until": spend_latest_day or (loc_since.strftime("%Y-%m-%d") if loc_since else ""),
             "models": top_m_usd,

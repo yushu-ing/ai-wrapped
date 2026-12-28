@@ -2,6 +2,29 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.1.0] - 2026-12-28
+
+### 更新内容
+- **全量视觉与文案原创化重塑（彻底消除同质化/撞脸风险，统一回「网易云唱片 × 工作室热敏算力小票 × 多轨混音台 × 星光声纹」专属美学）**：
+  - **`spend`（年度算力小票）**：彻底弃用美元绿钞叠放隐喻，原创暗翠磨砂锯齿热敏小票（`.receipt-slip`），顶部展示等效 API 总算力与「`≈ X 个月 $200 顶配订阅`」趣味换算戳（`pro_sub_months`），中段呈现带品牌图标与霓虹占比条的明细行，底部配单日峰值、提问 vs 算力反差备注与条码纹饰。
+  - **`orchestration`（AI 多轨混音台）**：彻底弃用同心圆 24h 时钟与贝塞尔桑基图，原创 **音频工作站（DAW）多轨超频画布（`paintDawConsole`）**（顶部 44 格 LED 24h 满格标尺 + 珊瑚金超频区，下方 `CH01–CH05` 并行波形音轨支持悬停查线程）叠加 **跨模协奏路由矩阵（Studio Patchbay `.crew-board`）** 与三项汇总。
+  - **`heatmap`（全年星光声纹）**：彻底弃用 3D 等距小楼城市与 `Your year as a city`，原创 **365 天星光频率声纹画布（`paintActivityPulse`）**（青绿星海垂直声波 + 地平线倒影 + 峰值日金色四角星标，滑动可查任意一天），与下方 365 天双排热力图和 `clock` 星空无缝统一。
+  - **`mixtape`（深聊黑胶磁带轨）**：彻底弃用蛇形折叠丝带，原创 **双转盘磁带多日音轨画布（`paintCassetteDeck`）**（左右金边磁带轮 + 居中多日比例色块音轨窗），直接衔接下方 `01–04` 专辑曲目单。
+  - **`launches`（2026 新模型首发雷达）**：改为竖向任务发光轴 + 圆形品牌节点 + 对数激光脉冲杆（`.radar-node`），重写全部中英文标题与原创职衔体系（`多核交响指挥家 / Multi-Track Conductor`、`离线巡航舰长`、`跨模混音总控`、`零日雷达先锋`、`零点观星手`、`深聊雕刻师` 等）。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`：升级至 `8.1.0`，重构 `_pick_behavior_title()` 为原创工作室/音台/观星职衔目录，为 `spend` 新增 `pro_sub_months` 顶配订阅月数折算字段。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：重构 `spend_card`、`launches_card`、`orchestration_card`（及 `_crew_dispatch_board`）、`heatmap_card`、`mixtape_card`、`families_card` 模板与样式，新增 `paintActivityPulse`、`paintDawConsole`、`paintCassetteDeck` 三套原创离线 Canvas 2D 引擎。
+- `tests/test_ai_wrapped.py`、`skills/ai-wrapped/SKILL.md`、`README.md`、`references/spotify-design-spec.md`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`：同步 `8.1.0` 版本号与原创视觉回归断言（包含禁止旧同质化类名/英文文案残留检查）。
+
+### 原因与踩坑
+- v8.0 初版复盘时识别到绿钞叠钱、3D 等距小楼、同心圆时钟、蛇形折叠丝带及若干英文短句在社区观感上与 T3 Code Wrapped 2026 存在较强既视感风险；本次在 100% 保留全部硬核数据指标、20 页精简节奏与 2.45 MB 瘦身成果的前提下，将所有可视化隐喻与文案彻底重做为与网易云黑胶/热敏小票一脉相承的原创体系。
+- 目检首版 `paintDawConsole` 时发现 6 轨中 `CH06` 贴近画布底缘，收束至 Top 5 轨（`CH01–CH05`）后上下留白均衡，中英文均无裁切。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`：**72 / 72 通过**；`node --check skills/ai-wrapped/assets/report.js` 零错误。
+- 本机 2026 真实数据重新采集、渲染与无头 Chrome 导出 **13 张中英文核心 PNG**（`cards-v81/` 与 `cards-v81-en/`，`failed: []`）并逐张目检确认视觉原创度、对比度与双语排版全部过关。
+
 ## [8.0.0] - 2026-12-28
 
 ### 更新内容

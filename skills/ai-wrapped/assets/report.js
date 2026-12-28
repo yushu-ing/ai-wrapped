@@ -290,10 +290,10 @@
     for (const s of slides) fitted.delete(s);
     sizeArt();
   });
-  // --- v8 Interactive Canvas Engines (3D Iso City, 24h Concentric Laps Clock, Serpentine Thread Ribbon) ---
-  function paintIsoCity(slide, staticEnd = false) {
-    const canvas = slide?.querySelector('.city-canvas');
-    const dataEl = slide?.querySelector('.city-data');
+  // --- v8.1 Original Studio Canvas Engines (Starlight Activity Pulse, Multi-Track DAW Console, Cassette Deck) ---
+  function paintActivityPulse(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.wave-canvas');
+    const dataEl = slide?.querySelector('.wave-data');
     if (!canvas || !dataEl) return;
     let payload;
     try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
@@ -301,300 +301,265 @@
     if (!daily.length) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const tipEl = slide.querySelector('.iso-tip');
-    const W = canvas.clientWidth || 400, H = canvas.clientHeight || 142;
+    const tipEl = slide.querySelector('.pulse-tip');
+    const W = canvas.clientWidth || 400, H = canvas.clientHeight || 126;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     const dayOf = s => Math.round(Date.parse(s + 'T00:00:00Z') / 86400000);
-    const start = dayOf(daily[0].day);
-    const best = daily.reduce((a, b) => (b.prompts > a.prompts ? b : a), daily[0]);
-    const offset = 6 - ((dayOf(best.day) - start) % 7);
-    const used = Math.floor((dayOf(daily[daily.length - 1].day) - start + offset) / 7) + 1;
-    const weeks = Math.max(12, used);
-    const days = daily.map(d => {
-      const at = dayOf(d.day) - start + offset;
-      return { day: d.day, prompts: d.prompts, x: Math.floor(at / 7) + weeks - used, y: at % 7 };
-    });
-    const STREET = 0.1, SHEAR = 0.22;
-    const size = Math.min((W - 14) / (weeks + 7 * SHEAR), H * 0.22);
-    const rise = 0.28;
-    const left = W - 8 - weeks * size;
-    const top = H - 8 - 7 * rise * size;
-    const place = (gx, gy) => [left + gx * size - gy * SHEAR * size, top + gy * rise * size];
-    const maxH = Math.max(24, H * 0.64);
-    const scale = maxH / Math.max(1, best.prompts);
-    const towers = days.slice().sort((a, b) => a.y - b.y || a.x - b.x).map(d => {
-      const lot = [
-        place(d.x + STREET, d.y + 1 - STREET),
-        place(d.x + 1 - STREET, d.y + 1 - STREET),
-        place(d.x + 1 - STREET, d.y + STREET),
-        place(d.x + STREET, d.y + STREET),
-      ];
-      return { ...d, lot, h: Math.max(3, d.prompts * scale), isRecord: d.day === best.day };
-    });
+    const d0 = dayOf(daily[0].day), d1 = dayOf(daily[daily.length - 1].day);
+    const span = Math.max(14, d1 - d0 + 1);
+    const byOffset = new Map(daily.map(d => [dayOf(d.day) - d0, d]));
+    const peak = daily.reduce((a, b) => (b.prompts > a.prompts ? b : a), daily[0]);
+    const padL = 10, padR = 10, padT = 18, baseY = H - 26;
+    const usableW = W - padL - padR;
+    const maxUp = Math.max(24, baseY - padT);
+    const bars = [];
+    for (let i = 0; i < span; i++) {
+      const rec = byOffset.get(i);
+      if (!rec) continue;
+      const x = padL + (span === 1 ? usableW / 2 : (i / (span - 1)) * usableW);
+      const ratio = rec.prompts / Math.max(1, peak.prompts);
+      const h = Math.max(4, Math.pow(ratio, 0.72) * maxUp);
+      bars.push({ x, h, ratio, day: rec.day, prompts: rec.prompts, isPeak: rec.day === peak.day });
+    }
+    const barW = Math.max(2, Math.min(5.5, (usableW / Math.max(20, span)) * 0.72));
+    // Build month labels along the active span
+    const monthMarks = [];
+    let lastM = '';
+    const mShort = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    for (let i = 0; i < span; i++) {
+      const dt = new Date((d0 + i) * 86400000);
+      const mk = dt.getUTCFullYear() + '-' + dt.getUTCMonth();
+      if (mk !== lastM) {
+        lastM = mk;
+        const x = padL + (span === 1 ? usableW / 2 : (i / (span - 1)) * usableW);
+        if (!monthMarks.length || x - monthMarks[monthMarks.length - 1].x > 34) {
+          monthMarks.push({ x, m: dt.getUTCMonth() });
+        }
+      }
+    }
     const draw = (prog, pointed) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(98, 128, 220, .24)';
-      for (let gx = 0; gx < weeks; gx++) {
-        for (let gy = 0; gy < 7; gy++) {
-          const [a, b, c, e] = [
-            place(gx + STREET, gy + 1 - STREET), place(gx + 1 - STREET, gy + 1 - STREET),
-            place(gx + 1 - STREET, gy + STREET), place(gx + STREET, gy + STREET),
-          ];
-          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.closePath(); ctx.fill();
+      // Horizon + subtle observatory altitude lines
+      ctx.strokeStyle = 'rgba(140, 236, 255, .14)';
+      ctx.lineWidth = 1;
+      for (const f of [0.33, 0.66]) {
+        const gy = baseY - maxUp * f;
+        ctx.beginPath(); ctx.setLineDash([3, 5]); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(140, 236, 255, .28)';
+      ctx.beginPath(); ctx.moveTo(padL, baseY + 0.5); ctx.lineTo(W - padR, baseY + 0.5); ctx.stroke();
+      // Subtle soft mountain silhouette glow under active waveform
+      if (bars.length > 2) {
+        const grad = ctx.createLinearGradient(0, padT, 0, baseY);
+        grad.addColorStop(0, 'rgba(110, 231, 183, .22)');
+        grad.addColorStop(1, 'rgba(110, 231, 183, .01)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(bars[0].x, baseY);
+        for (const b of bars) ctx.lineTo(b.x, baseY - b.h * prog);
+        ctx.lineTo(bars[bars.length - 1].x, baseY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Spectrum stems + soft reflection
+      for (const b of bars) {
+        const bh = b.h * prog;
+        const active = pointed === b;
+        const col = active ? '#ff8b6a' : (b.isPeak ? '#ffe47a' : (b.ratio > 0.55 ? '#7cf3c2' : '#6cdcff'));
+        ctx.fillStyle = col;
+        ctx.globalAlpha = pointed && !active ? 0.36 : (b.isPeak || active ? 1 : 0.86);
+        ctx.beginPath();
+        ctx.roundRect(b.x - barW / 2, baseY - bh, barW, bh, barW / 2);
+        ctx.fill();
+        // Mirror echo below horizon
+        ctx.globalAlpha = pointed && !active ? 0.08 : 0.24;
+        const refH = Math.min(12, bh * 0.24);
+        ctx.beginPath();
+        ctx.roundRect(b.x - barW / 2, baseY + 2, barW, refH, barW / 2);
+        ctx.fill();
+        // Peak golden 4-point star beacon
+        if (b.isPeak && prog > 0.85) {
+          ctx.globalAlpha = 1;
+          const sy = baseY - bh - 5;
+          ctx.fillStyle = '#ffe994';
+          ctx.beginPath();
+          ctx.moveTo(b.x, sy - 6); ctx.lineTo(b.x + 2, sy - 2); ctx.lineTo(b.x + 6, sy);
+          ctx.lineTo(b.x + 2, sy + 2); ctx.lineTo(b.x, sy + 6); ctx.lineTo(b.x - 2, sy + 2);
+          ctx.lineTo(b.x - 6, sy); ctx.lineTo(b.x - 2, sy - 2); ctx.closePath(); ctx.fill();
         }
       }
-      for (const tw of towers) {
-        const z = tw.h * prog;
-        const [a, b, c, e] = tw.lot;
-        const cols = tw === pointed ? ['#FFD8B8', '#FF8552', '#C7491C']
-          : tw.isRecord ? ['#FFF6C4', '#F8D568', '#C69628']
-          : ['#E9F2FF', '#8CB8FF', '#5178D6'];
-        ctx.fillStyle = cols[1];
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] - z); ctx.lineTo(a[0], a[1] - z); ctx.fill();
-        ctx.fillStyle = cols[2];
-        ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0], c[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.fill();
-        ctx.fillStyle = cols[0];
-        ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.lineTo(c[0], c[1] - z); ctx.lineTo(e[0], e[1] - z); ctx.fill();
+      ctx.globalAlpha = 1;
+      // Hover crosshair
+      if (pointed) {
+        ctx.strokeStyle = 'rgba(255, 198, 128, .65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pointed.x, padT - 4); ctx.lineTo(pointed.x, baseY + 12); ctx.stroke();
+      }
+      // Month labels along bottom
+      const en = root.dataset.language === 'en';
+      ctx.fillStyle = 'rgba(206, 232, 255, .72)';
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left';
+      for (const mk of monthMarks) {
+        const txt = en ? mShort[mk.m] : `${mk.m + 1}月`;
+        const lx = Math.min(W - 28, mk.x);
+        ctx.fillText(txt, lx, H - 4);
       }
     };
-    const hitTower = (mx, my) => {
-      for (let i = towers.length - 1; i >= 0; i--) {
-        const tw = towers[i];
-        const [a, b, c, e] = tw.lot;
-        if (mx >= a[0] - 2 && mx <= c[0] + 2 && my <= b[1] + 2 && my >= e[1] - tw.h - 4) return tw;
+    const nearestBar = mx => {
+      let best = null, bestD = 18;
+      for (const b of bars) {
+        const d = Math.abs(b.x - mx);
+        if (d < bestD) { bestD = d; best = b; }
       }
-      return null;
+      return best;
     };
     if (!canvas.dataset.bound) {
       canvas.dataset.bound = '1';
+      const defaultTip = () => root.dataset.language === 'en' ? 'Scrub spectrum for any day' : '滑动声波查看任意一天';
       const onMove = ev => {
         const r = canvas.getBoundingClientRect();
-        const tw = hitTower(ev.clientX - r.left, ev.clientY - r.top);
-        draw(1, tw);
+        const b = nearestBar(ev.clientX - r.left);
+        draw(1, b);
         if (tipEl) {
           const en = root.dataset.language === 'en';
-          tipEl.textContent = tw
-            ? (en ? `${tw.day.slice(5)} · ${tw.prompts.toLocaleString()} msgs` : `${tw.day.slice(5)} · ${tw.prompts.toLocaleString()} 条`)
-            : (en ? 'Hover any tower' : '滑过任意大楼查看当日');
+          tipEl.textContent = b
+            ? (en ? `${b.day.slice(5)} · ${b.prompts.toLocaleString()} msgs` : `${b.day.slice(5)} · ${b.prompts.toLocaleString()} 条`)
+            : defaultTip();
         }
       };
       canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
       canvas.addEventListener('click', onMove);
       canvas.addEventListener('pointerleave', () => {
         draw(1, null);
-        if (tipEl) tipEl.textContent = root.dataset.language === 'en' ? 'Hover any tower' : '滑过任意大楼查看当日';
+        if (tipEl) tipEl.textContent = defaultTip();
       });
     }
     if (staticEnd || reduced.matches) return draw(1, null);
     const t0 = performance.now();
     const anim = now => {
-      const p = Math.min(1, (now - t0) / 880);
+      const p = Math.min(1, (now - t0) / 860);
       draw(1 - Math.pow(1 - p, 3), null);
       if (p < 1) requestAnimationFrame(anim);
     };
     requestAnimationFrame(anim);
   }
 
-  function paintLapsClock(slide, staticEnd = false) {
-    const canvas = slide?.querySelector('.laps-canvas');
-    const dataEl = slide?.querySelector('.laps-data');
+  function paintDawConsole(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.daw-canvas');
+    const dataEl = slide?.querySelector('.daw-data');
     if (!canvas || !dataEl) return;
     let payload;
     try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
-    const threads = payload?.threads || [];
+    const threads = (payload?.threads || []).slice(0, 5);
+    const totalH = Math.max(24, Number(payload?.agent_hours) || 24);
+    const laps = Number(payload?.laps) || (totalH / 24);
     if (!threads.length) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const tipEl = slide.querySelector('.laps-tip');
-    const size = canvas.clientWidth || 184;
-    const radius = size / 2;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(size * dpr);
-    canvas.height = Math.round(size * dpr);
-    const parts = [];
-    let at = 0;
-    threads.forEach((th, idx) => {
-      const end = at + (Number(th.hours) || 0) / 24;
-      while (at < end - 1e-6) {
-        const lap = Math.floor(at + 1e-9);
-        const to = Math.min(end, lap + 1);
-        parts.push({ thread: idx, lap, from: at, to, hours: th.hours, title: th.title || '' });
-        at = to;
-      }
-    });
-    const total = parts.length ? parts[parts.length - 1].to : 1;
-    const HOLE = 0.36, TURN = Math.PI * 2;
-    const draw = (cur, pointed) => {
-      const hole = radius * HOLE;
-      const rings = Math.max(1, Math.ceil(total));
-      const ringW = (radius - hole - 4) / rings;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size, size);
-      ctx.lineWidth = Math.max(2, ringW - Math.min(4, ringW * 0.16));
-      for (const p of parts) {
-        if (p.from >= cur) break;
-        const mid = hole + (p.lap + 0.5) * ringW;
-        const sA = (p.from - p.lap) * TURN - TURN / 4;
-        const eA = Math.max((Math.min(p.to, cur) - p.lap) * TURN - TURN / 4, sA + 1 / mid);
-        const gap = (eA - sA) * mid > 5 ? 1.4 / mid : 0;
-        ctx.globalAlpha = pointed === null || pointed === p.thread ? 1 : 0.22;
-        ctx.strokeStyle = p.lap === 0 ? '#7de3ff' : '#ff5ca8';
-        ctx.beginPath();
-        ctx.arc(radius, radius, mid, sA, eA - gap);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    };
-    const hitPart = (mx, my) => {
-      const hole = radius * HOLE;
-      const rings = Math.max(1, Math.ceil(total));
-      const far = Math.hypot(mx - radius, my - radius);
-      const lap = Math.floor((far - hole) / ((radius - hole - 4) / rings));
-      if (lap < 0) return null;
-      const turn = (Math.atan2(my - radius, mx - radius) / TURN + 1.25) % 1;
-      return parts.find(p => p.from <= lap + turn && lap + turn < p.to) || null;
-    };
-    if (!canvas.dataset.bound) {
-      canvas.dataset.bound = '1';
-      const onMove = ev => {
-        const r = canvas.getBoundingClientRect();
-        const pt = hitPart(ev.clientX - r.left, ev.clientY - r.top);
-        draw(total, pt ? pt.thread : null);
-        if (tipEl) {
-          if (pt) {
-            const hrsTxt = pt.hours < 1 ? `${Math.max(1, Math.round(pt.hours * 60))} min` : `${pt.hours.toFixed(1)}h`;
-            tipEl.textContent = pt.title ? `${hrsTxt} · ${pt.title}` : hrsTxt;
-            tipEl.hidden = false;
-          } else {
-            tipEl.hidden = true;
-          }
-        }
-      };
-      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
-      canvas.addEventListener('click', onMove);
-      canvas.addEventListener('pointerleave', () => {
-        draw(total, null);
-        if (tipEl) tipEl.hidden = true;
-      });
-    }
-    if (staticEnd || reduced.matches) return draw(total, null);
-    const t0 = performance.now();
-    const anim = now => {
-      const t = Math.min(1, (now - t0) / 1450);
-      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(2 - 2 * t, 2) / 2;
-      draw(Math.max(0.02, ease * total), null);
-      if (t < 1) requestAnimationFrame(anim);
-    };
-    requestAnimationFrame(anim);
-  }
-
-  function paintThreadRibbon(slide, staticEnd = false) {
-    const canvas = slide?.querySelector('.thread-canvas');
-    const dataEl = slide?.querySelector('.thread-data');
-    if (!canvas || !dataEl) return;
-    let payload;
-    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
-    const days = payload?.days || [];
-    const prompts = Number(payload?.prompts) || 0;
-    if (!days.length || prompts < 2) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const tipEl = slide.querySelector('.thread-tip');
-    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 108;
+    const tipEl = slide.querySelector('.daw-tip');
+    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 122;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
-    // Serpentine rows (odd count)
-    const rows = prompts > 80 ? 7 : (prompts > 30 ? 5 : 3);
-    const rowH = H / rows;
-    const thick = Math.max(6, rowH * 0.62);
-    const padX = Math.max(10, rowH * 0.55);
-    const segs = [];
-    for (let r = 0; r < rows; r++) {
-      const fwd = r % 2 === 0;
-      const y = rowH * (r + 0.5);
-      const x0 = r === 0 ? 4 : (fwd ? padX : W - padX);
-      const x1 = r === rows - 1 ? W - 4 : (fwd ? W - padX : padX);
-      segs.push({ x0, y, x1, len: Math.abs(x1 - x0), fwd });
-    }
-    const totalLen = segs.reduce((s, g) => s + g.len, 0) || 1;
-    const blocks = [];
-    let idxB = 0;
-    days.forEach((d, dIdx) => {
-      for (let k = 0; k < d.prompts; k++) {
-        blocks.push({ day: dIdx, from: (idxB / prompts) * totalLen, to: ((idxB + 1) / prompts) * totalLen });
-        idxB++;
-      }
+    const padX = 6, meterY = 8, meterH = 18;
+    const meterW = W - padX * 2;
+    const limitX = padX + (24 / totalH) * meterW;
+    const trackTop = 38;
+    const rowGap = 3;
+    const rowH = Math.max(10, Math.floor((H - trackTop - 4 - rowGap * (threads.length - 1)) / threads.length));
+    const maxTh = Math.max(...threads.map(t => Number(t.hours) || 0.1), 0.1);
+    const trackRects = threads.map((th, idx) => {
+      const y = trackTop + idx * (rowH + rowGap);
+      const frac = Math.max(0.14, (Number(th.hours) || 0) / maxTh);
+      return { idx, y, h: rowH, frac, hours: Number(th.hours) || 0, title: th.title || `Track ${idx + 1}` };
     });
-    const ptAt = dist => {
-      let acc = 0;
-      for (const g of segs) {
-        if (dist <= acc + g.len || g === segs[segs.length - 1]) {
-          const f = Math.min(1, Math.max(0, (dist - acc) / (g.len || 1)));
-          return { x: g.x0 + (g.x1 - g.x0) * f, y: g.y, fwd: g.fwd };
-        }
-        acc += g.len;
-      }
-      return { x: W / 2, y: H / 2, fwd: true };
-    };
-    const draw = (limit, pointed) => {
+    const draw = (prog, pointedIdx) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      // Subtle U-turn connectors
-      ctx.strokeStyle = 'rgba(255, 224, 198, .22)';
-      ctx.lineWidth = thick;
-      ctx.lineCap = 'round';
-      for (let r = 0; r < rows - 1; r++) {
-        const fwd = r % 2 === 0;
-        const cx = fwd ? W - padX : padX;
-        const cy = rowH * (r + 1);
-        ctx.beginPath();
-        ctx.arc(cx, cy, rowH / 2, -Math.PI / 2, Math.PI / 2, !fwd);
-        ctx.stroke();
+      // 1. Top 24h Capacity + Overdrive LED Meter
+      ctx.fillStyle = 'rgba(255, 255, 255, .06)';
+      ctx.beginPath(); ctx.roundRect(padX, meterY, meterW, meterH, 5); ctx.fill();
+      const segCount = 44;
+      const segGap = 2;
+      const segW = (meterW - segGap * (segCount - 1)) / segCount;
+      const activeSegs = Math.round(segCount * prog);
+      for (let s = 0; s < activeSegs; s++) {
+        const sx = padX + s * (segW + segGap);
+        const isOver = sx + segW * 0.5 > limitX;
+        ctx.fillStyle = isOver ? (s > segCount * 0.85 ? '#ffce73' : '#ff5ca8') : '#6cdcff';
+        ctx.globalAlpha = isOver ? 0.96 : 0.88;
+        ctx.beginPath(); ctx.roundRect(sx, meterY + 2, Math.max(1.5, segW), meterH - 4, 1.5); ctx.fill();
       }
-      const tones = [['#FFE7B8', 'rgba(255,231,184,.24)'], ['#FF7A45', 'rgba(255,122,69,.24)']];
-      for (const b of blocks) {
-        if (b.from >= limit) break;
-        const p0 = ptAt(b.from + 0.9);
-        const p1 = ptAt(Math.min(b.to - 0.9, limit));
-        if (Math.abs(p0.y - p1.y) > 2) continue;
-        const faded = pointed !== null && pointed !== b.day ? 1 : 0;
-        ctx.fillStyle = tones[b.day % 2][faded];
-        const x = Math.min(p0.x, p1.x);
-        const w = Math.max(2, Math.abs(p1.x - p0.x));
-        const r = Math.min(4, thick * 0.3, w * 0.4);
-        ctx.beginPath();
-        ctx.roundRect(x, p0.y - thick / 2, w, thick, r);
-        ctx.fill();
+      ctx.globalAlpha = 1;
+      // 24h human limit marker line + label
+      ctx.strokeStyle = '#fbe9a6';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(limitX, meterY - 3); ctx.lineTo(limitX, meterY + meterH + 3); ctx.stroke();
+      ctx.fillStyle = '#fbe9a6';
+      ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('24H', Math.max(padX + 14, Math.min(W - 44, limitX)), meterY + meterH + 11);
+      ctx.fillStyle = '#ff96c5';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${laps.toFixed(1)}× OVERDRIVE`, W - padX, meterY + meterH + 11);
+
+      // 2. Parallel Studio Tracks (Top 6 Threads)
+      const labelW = 42, durW = 34;
+      const laneX = padX + labelW, laneW = Math.max(40, W - padX * 2 - labelW - durW);
+      const colors = ['#7de3ff', '#b9a5ff', '#7cf3c2', '#ff96c5', '#ffce73', '#9db8ff'];
+      for (const tr of trackRects) {
+        const focused = pointedIdx === tr.idx;
+        const faded = pointedIdx !== null && !focused;
+        ctx.globalAlpha = faded ? 0.34 : 1;
+        // Channel index
+        ctx.fillStyle = focused ? '#fbe9a6' : 'rgba(220, 210, 245, .68)';
+        ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`CH${String(tr.idx + 1).padStart(2, '0')}`, padX, tr.y + tr.h * 0.78);
+        // Track bed
+        ctx.fillStyle = 'rgba(255, 255, 255, .05)';
+        ctx.beginPath(); ctx.roundRect(laneX, tr.y, laneW, tr.h, 3.5); ctx.fill();
+        // Filled clip with subtle staggered audio waveform notches
+        const clipW = Math.max(8, laneW * tr.frac * prog);
+        const col = focused ? '#fbe9a6' : colors[tr.idx % colors.length];
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.roundRect(laneX, tr.y + 1, clipW, tr.h - 2, 3); ctx.fill();
+        // Subtle waveform ticks inside clip
+        ctx.fillStyle = 'rgba(12, 8, 28, .28)';
+        for (let wx = laneX + 5; wx < laneX + clipW - 4; wx += 6) {
+          const wh = ((Math.sin(wx * 0.45 + tr.idx * 2.1) + 1) * 0.5) * (tr.h - 5) + 2;
+          ctx.fillRect(wx, tr.y + (tr.h - wh) / 2, 2, wh);
+        }
+        // Duration tag on right
+        ctx.fillStyle = focused ? '#fff' : 'rgba(240, 224, 248, .85)';
+        ctx.textAlign = 'right';
+        const dTxt = tr.hours < 1 ? `${Math.max(1, Math.round(tr.hours * 60))}m` : `${tr.hours.toFixed(1)}h`;
+        ctx.fillText(dTxt, W - padX, tr.y + tr.h * 0.78);
       }
+      ctx.globalAlpha = 1;
     };
-    const hitDay = (mx, my) => {
-      let best = null, bestD = thick * 1.4;
-      for (const b of blocks) {
-        const mid = ptAt((b.from + b.to) / 2);
-        const d = Math.hypot(mid.x - mx, mid.y - my);
-        if (d < bestD) { bestD = d; best = b.day; }
+    const hitTrack = my => {
+      for (const tr of trackRects) {
+        if (my >= tr.y - 2 && my <= tr.y + tr.h + 2) return tr;
       }
-      return best;
+      return null;
     };
     if (!canvas.dataset.bound) {
       canvas.dataset.bound = '1';
-      const defaultTip = () => root.dataset.language === 'en'
-        ? `${days.length} active days · hover ribbon`
-        : `跨越 ${days.length} 天 · 滑过丝带查看每日`;
+      const defaultTip = () => root.dataset.language === 'en' ? 'Hover any track' : '滑过任意轨查看线程';
       const onMove = ev => {
         const r = canvas.getBoundingClientRect();
-        const di = hitDay(ev.clientX - r.left, ev.clientY - r.top);
-        draw(totalLen, di);
+        const tr = hitTrack(ev.clientY - r.top);
+        draw(1, tr ? tr.idx : null);
         if (tipEl) {
-          if (di !== null && days[di]) {
-            const d = days[di];
-            tipEl.textContent = root.dataset.language === 'en'
-              ? `${d.day.slice(5)} · ${d.prompts} prompts`
-              : `${d.day.slice(5)} · ${d.prompts} 轮提问`;
+          if (tr) {
+            const dTxt = tr.hours < 1 ? `${Math.max(1, Math.round(tr.hours * 60))}m` : `${tr.hours.toFixed(1)}h`;
+            tipEl.textContent = `${dTxt} · ${tr.title}`;
           } else {
             tipEl.textContent = defaultTip();
           }
@@ -603,29 +568,158 @@
       canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
       canvas.addEventListener('click', onMove);
       canvas.addEventListener('pointerleave', () => {
-        draw(totalLen, null);
+        draw(1, null);
         if (tipEl) tipEl.textContent = defaultTip();
       });
     }
-    if (staticEnd || reduced.matches) return draw(totalLen, null);
+    if (staticEnd || reduced.matches) return draw(1, null);
     const t0 = performance.now();
     const anim = now => {
-      const t = Math.min(1, (now - t0) / 1150);
-      draw(totalLen * (1 - Math.pow(1 - t, 3)), null);
-      if (t < 1) requestAnimationFrame(anim);
+      const p = Math.min(1, (now - t0) / 950);
+      draw(1 - Math.pow(1 - p, 3), null);
+      if (p < 1) requestAnimationFrame(anim);
+    };
+    requestAnimationFrame(anim);
+  }
+
+  function paintCassetteDeck(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.tape-canvas');
+    const dataEl = slide?.querySelector('.tape-data');
+    if (!canvas || !dataEl) return;
+    let payload;
+    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
+    const days = payload?.days || [];
+    const totalP = Number(payload?.prompts) || days.reduce((s, d) => s + (d.prompts || 0), 0);
+    if (!days.length || totalP < 2) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const tipEl = slide.querySelector('.tape-tip');
+    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 86;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const reelR = Math.min(24, H * 0.30);
+    const leftCx = reelR + 12, rightCx = W - reelR - 12, cy = H * 0.45;
+    const winL = leftCx + reelR + 14, winR = rightCx - reelR - 14;
+    const winW = Math.max(80, winR - winL), barH = Math.min(28, H * 0.36), barY = cy - barH / 2;
+    const gap = 3;
+    const availW = Math.max(20, winW - gap * Math.max(0, days.length - 1));
+    const maxDay = Math.max(...days.map(d => d.prompts || 1), 1);
+    let curX = winL;
+    const segs = days.map((d, i) => {
+      const w = Math.max(6, ((d.prompts || 1) / totalP) * availW);
+      const seg = { i, x: curX, w, day: d.day, prompts: d.prompts, ratio: (d.prompts || 1) / maxDay };
+      curX += w + gap;
+      return seg;
+    });
+    // Normalize if min-widths overflowed availW slightly
+    const spanUsed = curX - gap - winL;
+    if (spanUsed > winW) {
+      const k = winW / spanUsed;
+      let ax = winL;
+      for (const s of segs) { s.x = ax; s.w *= k; ax += s.w + gap * k; }
+    }
+    const drawReel = (cx, spoolFrac, angle) => {
+      // Magnetic tape wound ring
+      ctx.fillStyle = 'rgba(248, 213, 104, .14)';
+      ctx.beginPath(); ctx.arc(cx, cy, reelR * (0.64 + 0.34 * spoolFrac), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(248, 213, 104, .58)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(cx, cy, reelR, 0, Math.PI * 2); ctx.stroke();
+      // Hub + 3 sprocket teeth
+      ctx.fillStyle = '#0e1320';
+      ctx.beginPath(); ctx.arc(cx, cy, reelR * 0.44, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fbe9a6';
+      ctx.lineWidth = 2;
+      for (let t = 0; t < 3; t++) {
+        const a = angle + (t * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * reelR * 0.22, cy + Math.sin(a) * reelR * 0.22);
+        ctx.lineTo(cx + Math.cos(a) * reelR * 0.56, cy + Math.sin(a) * reelR * 0.56);
+        ctx.stroke();
+      }
+    };
+    const draw = (prog, pointedIdx) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      // Recessed cassette window
+      ctx.fillStyle = 'rgba(6, 10, 22, .65)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, .14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(winL - 6, barY - 6, winW + 12, barH + 12, 8); ctx.fill(); ctx.stroke();
+      drawReel(leftCx, 0.85, prog * 2.4);
+      drawReel(rightCx, 0.55, prog * 3.1);
+      // Multi-day proportional audio tape blocks
+      const palette = ['#7de3ff', '#7cf3c2', '#ffe47a', '#ff9e68', '#b9a5ff', '#ff7aa8'];
+      const revealX = winL + winW * prog;
+      for (const s of segs) {
+        if (s.x >= revealX) break;
+        const dw = Math.min(s.w, revealX - s.x);
+        const focused = pointedIdx === s.i;
+        ctx.globalAlpha = pointedIdx !== null && !focused ? 0.28 : 1;
+        ctx.fillStyle = focused ? '#ffffff' : palette[s.i % palette.length];
+        ctx.beginPath(); ctx.roundRect(s.x, barY, Math.max(2, dw), barH, 4); ctx.fill();
+        // Subtle vertical tape VU lines inside wider blocks
+        if (dw > 16) {
+          ctx.fillStyle = 'rgba(10, 15, 30, .28)';
+          for (let tx = s.x + 5; tx < s.x + dw - 4; tx += 6) {
+            ctx.fillRect(tx, barY + 5, 1.5, barH - 10);
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+      // First & last day captions under cassette window
+      ctx.fillStyle = 'rgba(220, 232, 255, .74)';
+      ctx.font = '600 9.5px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(days[0].day.slice(5), winL - 2, H - 5);
+      if (days.length > 1) {
+        ctx.textAlign = 'right';
+        ctx.fillText(days[days.length - 1].day.slice(5), winR + 2, H - 5);
+      }
+    };
+    const hitSeg = mx => segs.find(s => mx >= s.x - 1 && mx <= s.x + s.w + 1) || null;
+    if (!canvas.dataset.bound) {
+      canvas.dataset.bound = '1';
+      const defaultTip = () => root.dataset.language === 'en'
+        ? `Spanned ${days.length} days · hover track`
+        : `横跨 ${days.length} 天 · 滑过磁轨查看每日`;
+      const onMove = ev => {
+        const r = canvas.getBoundingClientRect();
+        const s = hitSeg(ev.clientX - r.left);
+        draw(1, s ? s.i : null);
+        if (tipEl) {
+          tipEl.textContent = s
+            ? (root.dataset.language === 'en' ? `${s.day.slice(5)} · ${s.prompts} turns` : `${s.day.slice(5)} · ${s.prompts} 轮提问`)
+            : defaultTip();
+        }
+      };
+      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
+      canvas.addEventListener('click', onMove);
+      canvas.addEventListener('pointerleave', () => {
+        draw(1, null);
+        if (tipEl) tipEl.textContent = defaultTip();
+      });
+    }
+    if (staticEnd || reduced.matches) return draw(1, null);
+    const t0 = performance.now();
+    const anim = now => {
+      const p = Math.min(1, (now - t0) / 920);
+      draw(1 - Math.pow(1 - p, 3), null);
+      if (p < 1) requestAnimationFrame(anim);
     };
     requestAnimationFrame(anim);
   }
 
   function paintSlideCanvases(slide, staticEnd = false) {
     if (!slide) return;
-    if (slide.id === 'heatmap') paintIsoCity(slide, staticEnd);
-    else if (slide.id === 'orchestration') paintLapsClock(slide, staticEnd);
-    else if (slide.id === 'mixtape') paintThreadRibbon(slide, staticEnd);
+    if (slide.id === 'heatmap') paintActivityPulse(slide, staticEnd);
+    else if (slide.id === 'orchestration') paintDawConsole(slide, staticEnd);
+    else if (slide.id === 'mixtape') paintCassetteDeck(slide, staticEnd);
   }
 
-  // Interactive Launch Speed row toggle & Cross-Model Handoffs Sankey hover/click
-  document.querySelectorAll('.launch-row').forEach(btn => {
+  // Interactive Release Radar node toggle & Studio Patchbay crew row highlight
+  document.querySelectorAll('.radar-node').forEach(btn => {
     btn.addEventListener('click', () => {
       const pressed = btn.getAttribute('aria-pressed') === 'true';
       btn.setAttribute('aria-pressed', String(!pressed));
@@ -635,28 +729,26 @@
       else tEl.textContent = root.dataset.language === 'en' ? btn.dataset.waitEn : btn.dataset.waitZh;
     });
   });
-  const sankeyWrap = $('.sankey-wrap');
-  if (sankeyWrap) {
-    const ribbons = Array.from(sankeyWrap.querySelectorAll('.sankey-ribbon'));
-    const hLine = $('.handoffs-line');
-    const highlightRibbon = target => {
-      ribbons.forEach(r => {
-        r.style.fillOpacity = target ? (r === target ? '0.96' : '0.14') : (r.classList.contains('is-top') ? '0.92' : '0.42');
-      });
-      if (!hLine) return;
+  const crewBoard = $('.crew-board');
+  if (crewBoard) {
+    const crewRows = Array.from(crewBoard.querySelectorAll('.crew-row'));
+    const cLine = $('.crew-line');
+    const highlightCrew = target => {
+      crewRows.forEach(r => r.classList.toggle('is-active', r === target));
+      if (!cLine) return;
       const en = root.dataset.language === 'en';
       if (target) {
         const f = target.dataset.from, t = target.dataset.to, n = Number(target.dataset.tasks).toLocaleString();
-        hLine.textContent = en ? `${f} gave ${t} ${n} tasks` : `${f} 委派给 ${t} 共 ${n} 次`;
+        cLine.textContent = en ? `Lead ${f} routed ${n} tasks to ${t}` : `主控 ${f} 向 ${t} 路由了 ${n} 次协作`;
       } else {
-        hLine.textContent = en ? hLine.dataset.defaultEn : hLine.dataset.defaultZh;
+        cLine.textContent = en ? cLine.dataset.defaultEn : cLine.dataset.defaultZh;
       }
     };
-    ribbons.forEach(r => {
-      r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') highlightRibbon(r); });
-      r.addEventListener('click', () => highlightRibbon(r.style.fillOpacity === '0.96' ? null : r));
+    crewRows.forEach(r => {
+      r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') highlightCrew(r); });
+      r.addEventListener('click', () => highlightCrew(r.classList.contains('is-active') ? null : r));
     });
-    sankeyWrap.addEventListener('pointerleave', () => highlightRibbon(null));
+    crewBoard.addEventListener('pointerleave', () => highlightCrew(null));
   }
 
   if (target) {

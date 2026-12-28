@@ -1432,7 +1432,7 @@ def _fmt_period_label(start_iso: str, unit: str, lang: str = "zh") -> str:
 
 
 def families_card(metrics: Dict[str, Any]) -> str:
-    """T3-inspired Model Family Shift Timeline (adaptive month/week/day stacked bars)."""
+    """Model Ecosystem Shift Timeline (adaptive month/week/day stacked share chart)."""
     ft = metrics.get("family_timeline") or {}
     periods = ft.get("periods") or []
     leaders = ft.get("leaders") or []
@@ -1447,18 +1447,20 @@ def families_card(metrics: Dict[str, Any]) -> str:
 
     l0_zh, l0_en = fam_lbl(leaders[0])
     if len(leaders) < 2 or switches == 0:
-        title = edition_html(f'今年，你始终站在 <em>{esc(l0_zh)}</em> 这边', f'You stuck with <em>{esc(l0_en)}</em>')
+        title = edition_html(f'这一年，<em>{esc(l0_zh)}</em> 稳坐你的主场', f'<em>{esc(l0_en)}</em> anchored your stack')
     else:
         l1_zh, l1_en = fam_lbl(leaders[1])
         if switches == 1:
-            title = edition_html(f'<em>{esc(l0_zh)}</em> 还是 <em>{esc(l1_zh)}</em>？<br>今年你换过一次主力',
-                                 f'<em>{esc(l0_en)}</em> or <em>{esc(l1_en)}</em>?<br>You switched once')
+            title = edition_html(f'阵营迁徙：从 <em>{esc(l0_zh)}</em> 到 <em>{esc(l1_zh)}</em>',
+                                 f'Stack Shift: <em>{esc(l0_en)}</em> to <em>{esc(l1_en)}</em>')
         else:
-            title = edition_html(f'<em>{esc(l0_zh)}</em> 还是 <em>{esc(l1_zh)}</em>？<br>今年切换了 <em>{count(switches)}</em> 次主力',
-                                 f'<em>{esc(l0_en)}</em> or <em>{esc(l1_en)}</em>?<br>Switched <em>{count(switches)}</em> times')
+            title = edition_html(f'多模轮换：<em>{esc(l0_zh)}</em> × <em>{esc(l1_zh)}</em>',
+                                 f'Multi-Lab Shift: <em>{esc(l0_en)}</em> × <em>{esc(l1_en)}</em>')
     unit_zh = {"month": "按月", "week": "按周", "day": "按日"}.get(unit, "按月")
     unit_en = {"month": "Monthly", "week": "Weekly", "day": "Daily"}.get(unit, "Monthly")
-    sub = ui(f"{unit_zh}模型阵营份额变迁", f"{unit_en} share across model labs")
+    sw_zh = f" · 全年主力换挡 {switches} 次" if switches else " · 全程稳固主场"
+    sw_en = f" · {switches} lead change{'s' if switches != 1 else ''}" if switches else " · Single steady lead"
+    sub = ui(f"{unit_zh}模型家族份额演变{sw_zh}", f"{unit_en} model ecosystem share{sw_en}")
 
     legend = "".join(
         f'<span><i style="background:{FAMILY_COLORS.get(f, "#8E9BB8")}"></i>{ui(*fam_lbl(f))}</span>'
@@ -1484,14 +1486,13 @@ def families_card(metrics: Dict[str, Any]) -> str:
             lbl = ui(_fmt_period_label(p["start"], unit, "zh"), _fmt_period_label(p["start"], unit, "en"))
         cols.append(f'<div class="fam-col"><div class="fam-stack">{"".join(segs)}</div><span>{lbl}</span></div>')
 
-    # Bottom insight: top reigned models if available
     reign_foot = ""
     reign = (metrics.get("model_reign") or {}).get("ranking") or []
     if len(reign) >= 2:
         r0, r1 = reign[0], reign[1]
         zh_f = f'日度榜首：{esc(r0["model"])}（<b>{r0["days"]}</b> 天）领先 {esc(r1["model"])}（{r1["days"]} 天）。'
         en_f = f'Daily leader: {esc(r0["model"])} (<b>{r0["days"]}</b>d) ahead of {esc(r1["model"])} ({r1["days"]}d).'
-        reign_foot = note(ui("阵营脉络", "Model shift"), edition_html(zh_f, en_f))
+        reign_foot = note(ui("阵营脉络", "Ecosystem pulse"), edition_html(zh_f, en_f))
     return (
         headline(title, sub)
         + f'<div class="fam-legend rise">{legend}</div>'
@@ -1500,111 +1501,95 @@ def families_card(metrics: Dict[str, Any]) -> str:
     )
 
 
-def _cash_stack_svg(uid: str, layers: int, muted: bool = False) -> str:
-    """Crisp engraved vector banknote stack inspired by T3 Code Wrapped's SpendSlide."""
-    step, face_h, pad = 4.6, 62, 4
-    stack_h = layers * step
-    total_h = face_h + stack_h + pad * 2
-    p_l, p_m, p_d = ("#6E8B80", "#59756B", "#455E55") if muted else ("#DCF2E4", "#C3E5D0", "#9ECBAE")
-    l_l, l_s = ("#5B766C", "#3B524A") if muted else ("#A5D2B8", "#86BA9D")
-    line = "#182D26" if muted else "#134E38"
-    ink = "#D9EBE4" if muted else "#0B402D"
-    seal = "#203830" if muted else "#0D4833"
-    jitter = (0, 0.6, -0.5, 0.4, -0.7, 0.5, -0.3)
-    leaves = "".join(
-        f'<rect x="{6 + jitter[i % len(jitter)]:.1f}" y="{pad + stack_h - i * step:.1f}" '
-        f'width="188" height="{face_h}" rx="6" fill="url(#bl-{uid})" stroke="{line}" stroke-width="1"/>'
-        for i in range(layers)
-    )
-    band = ""
-    if not muted and layers >= 5:
-        band = (
-            f'<rect x="81" y="{pad}" width="38" height="{face_h + stack_h:.1f}" rx="2" fill="rgba(5,30,21,.26)"/>'
-            f'<rect x="84" y="{pad - 0.5}" width="32" height="{face_h + 0.5}" rx="1.5" fill="#F8EBC9" stroke="#B89A58" stroke-width="1"/>'
-            f'<rect x="84" y="{pad + face_h}" width="32" height="{stack_h + 0.5:.1f}" rx="1" fill="#DFC78E" stroke="#B89A58" stroke-width="1"/>'
-            f'<text x="100" y="{pad + face_h / 2 + 5:.1f}" text-anchor="middle" fill="#0B402D" font-size="14" font-weight="800">$</text>'
-        )
-    return (
-        f'<svg class="cash-svg" viewBox="0 0 200 {total_h:.1f}" aria-hidden="true">'
-        f'<defs><linearGradient id="bp-{uid}" x1="0" y1="0" x2="1" y2="1">'
-        f'<stop offset="0%" stop-color="{p_l}"/><stop offset="55%" stop-color="{p_m}"/><stop offset="100%" stop-color="{p_d}"/></linearGradient>'
-        f'<linearGradient id="bl-{uid}" x1="0" y1="0" x2="1" y2="0">'
-        f'<stop offset="0%" stop-color="{l_s}"/><stop offset="20%" stop-color="{l_l}"/><stop offset="100%" stop-color="{l_s}"/></linearGradient></defs>'
-        f'{leaves}<g transform="translate(0,{pad})">'
-        f'<rect x="6" y="0" width="188" height="{face_h}" rx="6" fill="url(#bp-{uid})" stroke="{line}" stroke-width="1.4"/>'
-        f'<rect x="12" y="5" width="176" height="{face_h - 10}" rx="3.5" fill="none" stroke="{ink}" stroke-width="1.1" stroke-opacity=".68"/>'
-        f'<ellipse cx="100" cy="{face_h / 2:.1f}" rx="19" ry="15" fill="{p_l}" stroke="{ink}" stroke-opacity=".55"/>'
-        f'<ellipse cx="100" cy="{face_h / 2:.1f}" rx="14.5" ry="11.5" fill="{seal}"/>'
-        f'<text x="100" y="{face_h / 2 + 5:.1f}" text-anchor="middle" fill="#ECFAF2" font-size="15" font-weight="800">$</text>'
-        f'</g>{band}</svg>'
-    )
-
-
 def spend_card(metrics: Dict[str, Any]) -> str:
-    """T3-inspired Equivalent API Compute Spend + Prompt-vs-Spend Contrast."""
+    """Original Studio Compute Receipt: thermal slip + Pro subscription equivalent + model share meters."""
     sp = metrics.get("spend")
     if not sp or float(sp.get("total_usd") or 0) < 5.0:
         return ""
-    tot = round(float(sp["total_usd"]))
+    tot_f = float(sp["total_usd"])
+    tot = round(tot_f)
+    sub_mos = float(sp.get("pro_sub_months") or round(tot_f / 200.0, 1))
     title = edition_html(
-        f'按 API 牌价，今年跑了<br><em>${count(tot)}</em> 算力',
-        f'You ran <em>${count(tot)}</em><br>worth of AI compute',
+        f'年度算力小票 · <em>${count(tot)}</em>',
+        f'Compute Receipt · <em>${count(tot)}</em>',
     )
-    contrast = sp.get("contrast")
-    pday = sp.get("peak_day")
-    if contrast and pday:
-        pct = round(float(contrast["spend_share"]) * 100)
-        sub = edition_html(
-            f'你问 <b>{esc(contrast["prompt_label"])}</b> 最多，但 <b>{esc(contrast["spend_label"])}</b> 吃掉了 <b>{pct}%</b> 账单 · 单日峰值 {esc(pday["day"][5:])} <b>${round(pday["usd"]):,}</b>',
-            f'You prompted <b>{esc(contrast["prompt_label"])}</b> most, but <b>{esc(contrast["spend_label"])}</b> took <b>{pct}%</b> of spend · Peak {esc(pday["day"][5:])}: <b>${round(pday["usd"]):,}</b>',
-        )
-    elif contrast:
-        pct = round(float(contrast["spend_share"]) * 100)
-        sub = edition_html(
-            f'你问 <b>{esc(contrast["prompt_label"])}</b> 最多，但 <b>{esc(contrast["spend_label"])}</b> 吃掉了 <b>{pct}%</b> 账单。',
-            f'You prompted <b>{esc(contrast["prompt_label"])}</b> most, but <b>{esc(contrast["spend_label"])}</b> took <b>{pct}%</b> of spend.',
-        )
-    elif pday:
-        sub = edition_html(
-            f'单日最烧钱的一天：{esc(pday["day"])}（约 <b>${round(pday["usd"]):,}</b>）',
-            f'Peak compute day: {esc(pday["day"])} (<b>${round(pday["usd"]):,}</b>)',
-        )
-    else:
-        sub = ui("按各模型公开 API 单价估算", "Estimated at public API list rates")
+    sub = ui(
+        f'统计区间 {sp.get("since", "")} 至 {sp.get("until", "")} · 按公开 API 牌价离线折算',
+        f'{sp.get("since", "")} to {sp.get("until", "")} · Estimated at public API list rates',
+    )
 
     cols_data = list(sp.get("models") or [])[:3]
     rest_usd = float(sp.get("rest_usd") or 0.0)
     if rest_usd >= 1.0:
         cols_data.append({"model": "__rest__", "family": "other", "usd": rest_usd})
     max_u = max((float(c["usd"]) for c in cols_data), default=1.0) or 1.0
-    stacks = []
-    for idx, col in enumerate(cols_data):
+
+    item_rows = []
+    for col in cols_data:
         u = float(col["usd"])
-        layers = max(3, round((u / max_u) * 14))
+        pct = round(u / max(1.0, tot_f) * 100)
+        bar_w = max(4.0, (u / max_u) * 100.0)
         is_rest = col["model"] == "__rest__"
-        pct = round(u / max(1.0, float(sp["total_usd"])) * 100)
-        label_html = ui("其他模型", "The rest") if is_rest else esc(col["model"])
-        mark = "" if is_rest else logo(col["model"])
-        stacks.append(
-            f'<div class="cash-col rise{" is-rest" if is_rest else ""}">'
-            f'<b class="cash-amt">${round(u):,}</b>'
-            f'{_cash_stack_svg(f"s{idx}", layers, muted=is_rest)}'
-            f'<div class="cash-lbl">{mark}<span>{label_html}</span><small>{pct}%</small></div>'
-            '</div>'
+        label_html = ui("其余模型汇总", "Other models") if is_rest else esc(col["model"])
+        mark = '<span class="rc-dot" aria-hidden="true"></span>' if is_rest else logo(col["model"])
+        bar_c = "#7a958d" if is_rest else FAMILY_COLORS.get(col.get("family", ""), "#6ee7b7")
+        item_rows.append(
+            f'<li class="rc-row{" is-rest" if is_rest else ""}">'
+            f'<div class="rc-top"><span class="rc-name">{mark}<b>{label_html}</b></span>'
+            f'<span class="rc-val"><strong>${round(u):,}</strong><small>{pct}%</small></span></div>'
+            f'<div class="rc-bar"><i style="width:{bar_w:.1f}%;background:{bar_c}"></i></div>'
+            '</li>'
         )
+
+    contrast = sp.get("contrast")
+    pday = sp.get("peak_day")
+    meta_rows = []
+    if pday:
+        meta_rows.append(
+            f'<div class="rc-kv"><span>{ui("单日最高算力", "Peak compute day")}</span>'
+            f'<b>{esc(pday["day"])} · ${round(pday["usd"]):,}</b></div>'
+        )
+    if contrast:
+        cpct = round(float(contrast["spend_share"]) * 100)
+        p_lbl = esc(contrast["prompt_label"])
+        s_lbl = esc(contrast["spend_label"])
+        meta_rows.append(
+            f'<div class="rc-note">{edition_html(f"提问主战场在 <b>{p_lbl}</b>，但 <b>{cpct}%</b> 等效算力落在 <b>{s_lbl}</b>", f"Most prompts went to <b>{p_lbl}</b>, while <b>{s_lbl}</b> drove <b>{cpct}%</b> of compute")}</div>'
+        )
+
+    # Subtle perforated thermal-receipt teeth SVG
+    teeth = "".join(f"L{x},10 L{x+10},0 " for x in range(0, 420, 20))
+    zig_top = f'<svg class="rc-teeth top" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0,10 L0,0 {teeth}L420,10 Z" fill="currentColor"/></svg>'
+    zig_bot = f'<svg class="rc-teeth bot" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 {teeth}L420,0 L420,10 L0,10 Z" fill="currentColor"/></svg>'
+
+    receipt = (
+        '<div class="receipt-slip rise">'
+        + zig_top
+        + '<div class="rc-body">'
+        + '<div class="rc-head">'
+        + f'<span>AI WRAPPED · COMPUTE SLIP</span><span>{esc(metrics["year"])}</span>'
+        + '</div>'
+        + '<div class="rc-total">'
+        + f'<div><small>{ui("等效 API 总算力", "EQUIVALENT API VALUE")}</small><strong>${count(tot)}</strong></div>'
+        + f'<div class="rc-eq"><b>≈ {sub_mos:.1f}</b><span>{ui("个月 $200 顶配订阅", "mos of $200 Max")}</span></div>'
+        + '</div>'
+        + '<hr class="rc-dash"/>'
+        + f'<ul class="rc-items">{"".join(item_rows)}</ul>'
+        + ('<hr class="rc-dash"/>' + "".join(meta_rows) if meta_rows else "")
+        + '<div class="rc-barcode" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>'
+        + '</div>'
+        + zig_bot
+        + '</div>'
+    )
     foot = ui(
-        f'统计区间 {sp.get("since", "")} 至 {sp.get("until", "")} · 仅按 Token × 公开 API 牌价折算，并非你的实际订阅付费（公开珍藏卡默认不印金额）。',
-        f'{sp.get("since", "")} to {sp.get("until", "")} · Calculated at API list prices, not what you paid (omitted from share card).',
+        "按缓存折扣后的 Token × 公开 API 牌价折算，非实际订阅支出；公开珍藏卡默认不印金额。",
+        "Estimated from cache-adjusted tokens × public API rates, not subscription spend (omitted from share card).",
     )
-    return (
-        headline(title, sub)
-        + f'<div class="cash-grid cols-{len(stacks)}">{"".join(stacks)}</div>'
-        + f'<p class="spend-foot rise">{foot}</p>'
-    )
+    return headline(title, sub) + receipt + f'<p class="spend-foot rise">{foot}</p>'
 
 
 def launches_card(metrics: Dict[str, Any]) -> str:
-    """T3-inspired New Model Early-Adopter Speed Race Track (log-scale)."""
+    """Original 2026 Release Radar: vertical mission timeline with logarithmic response stems."""
     items = (metrics.get("model_launches") or [])[:6]
     if len(items) < 2:
         return ""
@@ -1613,135 +1598,96 @@ def launches_card(metrics: Dict[str, Any]) -> str:
 
     def fmt_wait(h: float) -> tuple[str, str]:
         if h <= 1.0:
-            return ("1 小时内", "< 1 hour")
+            return ("1 小时内", "< 1h")
         if h < 48.0:
             n = max(1, round(h))
-            return (f"{n} 小时", f"{n}h")
+            return (f"+{n} 小时", f"+{n}h")
         d = max(1, round(h / 24.0))
-        return (f"{d} 天", f"{d}d")
+        return (f"+{d} 天", f"+{d}d")
 
-    if wh <= 1.0:
-        title = edition_html(
-            f'<em>{esc(q["model"])}</em> 发布<br>不到 <em>1 小时</em>你就上手了',
-            f'You tried <em>{esc(q["model"])}</em><br><em>within the hour</em>',
-        )
-    else:
-        w_zh, w_en = fmt_wait(wh)
-        title = edition_html(
-            f'发布仅 <em>{esc(w_zh)}</em>，<br>你就抢先用上了 <em>{esc(q["model"])}</em>',
-            f'It took you <em>{esc(w_en)}</em><br>to try <em>{esc(q["model"])}</em>',
-        )
-    sub = ui("对数时间轴 · 点击任意跑道查看精确尝鲜时刻", "Log time scale · Tap a bar to see exact first-prompt time")
+    w0_zh, w0_en = fmt_wait(wh)
+    title = edition_html(
+        f'<em>{esc(q["model"])}</em> 首发 <em>{esc(w0_zh.lstrip("+"))}</em>，<br>你就按下抢先键',
+        f'Release Radar · <em>{esc(w0_en.lstrip("+"))}</em><br>to <em>{esc(q["model"])}</em>',
+    )
+    sub = ui("2026 新模型首发响应雷达 · 点按任意节点切换精确上手时刻", "2026 model launch response radar · Tap any node for exact timestamp")
 
     max_h = max(36.0, float(items[-1]["wait_hours"]))
     denom = math.log1p(max_h) or 1.0
     rows = []
     for idx, it in enumerate(items):
         h = float(it["wait_hours"])
-        pos = max(0.08, min(1.0, math.log1p(h) / denom))
+        pos = max(0.06, min(0.96, math.log1p(h) / denom))
         w_zh, w_en = fmt_wait(h)
         exact = f'{it.get("tried_date", "")[5:]} {it.get("tried_time", "")}'.strip()
         color = FAMILY_COLORS.get(it["family"], "#7DE3FF")
         rows.append(
-            f'<button type="button" class="launch-row rise{" is-best" if idx == 0 else ""}" '
+            f'<button type="button" class="radar-node rise{" is-best" if idx == 0 else ""}" '
             f'data-wait-zh="{esc(w_zh)}" data-wait-en="{esc(w_en)}" data-exact="{esc(exact)}" aria-pressed="false">'
-            f'<div class="launch-head"><strong>{esc(it["model"])}</strong>'
+            f'<span class="rn-badge" style="--bar-c:{color}">{logo(it["model"])}</span>'
+            f'<div class="rn-main">'
+            f'<div class="rn-top"><strong>{esc(it["model"])}</strong>'
             f'<span class="launch-time">{ui(w_zh, w_en)}</span></div>'
-            f'<div class="launch-track"><span class="launch-bar" style="width:{pos * 100:.1f}%;--bar-c:{color}">'
-            f'{logo(it["model"])}</span></div>'
-            '</button>'
+            f'<div class="rn-stem"><i class="rn-line" style="width:{pos * 100:.1f}%;--bar-c:{color}"></i>'
+            f'<b class="rn-dot" style="left:{pos * 100:.1f}%;--bar-c:{color}"></b></div>'
+            '</div></button>'
         )
-    ticks = [(0.0, "发布", "Launch"), (1.0, "1h", "1h"), (24.0, "1天", "1d"), (168.0, "1周", "1w"), (720.0, "1月", "1mo")]
+    ticks = [(0.0, "首发", "T+0"), (1.0, "1h", "1h"), (24.0, "1天", "1d"), (168.0, "1周", "1w"), (720.0, "1月", "1mo")]
     axis_html = "".join(
         f'<span style="left:{(math.log1p(th) / denom * 100) if th > 0 else 0:.1f}%">{ui(zh, en)}</span>'
         for th, zh, en in ticks if th <= max_h * 1.05
     )
     return (
         headline(title, sub)
-        + f'<div class="launch-list">{"".join(rows)}</div>'
-        + f'<div class="launch-axis rise">{axis_html}</div>'
+        + f'<div class="radar-list">{"".join(rows)}</div>'
+        + f'<div class="radar-axis rise">{axis_html}</div>'
     )
 
 
-def _handoffs_sankey_svg(handoffs: Sequence[Dict[str, Any]]) -> str:
-    """Compact interactive Bezier Sankey ribbon diagram for cross-model agent handoffs."""
-    pairs = list(handoffs)[:5]
-    if not pairs:
+def _crew_dispatch_board(handoffs: Sequence[Dict[str, Any]], total_handoffs: int) -> str:
+    """Original Studio Patchbay / Crew Dispatch Matrix (replaces T3 Bezier Sankey)."""
+    rows = list(handoffs)[:5]
+    if not rows:
         return ""
-    left_totals: Dict[str, Dict[str, Any]] = {}
-    right_totals: Dict[str, Dict[str, Any]] = {}
-    for p in pairs:
-        fm, tm, cnt = p["from"], p["to"], int(p["tasks"])
-        if fm not in left_totals:
-            left_totals[fm] = {"name": fm, "family": p["from_family"], "tasks": 0}
-        left_totals[fm]["tasks"] += cnt
-        if tm not in right_totals:
-            right_totals[tm] = {"name": tm, "family": p["to_family"], "tasks": 0}
-        right_totals[tm]["tasks"] += cnt
+    lead_from = rows[0]["from"]
+    top_to = rows[0]["to"]
+    top_tasks = int(rows[0]["tasks"])
+    max_t = max(int(r["tasks"]) for r in rows) or 1
+    tot_disp = max(1, int(total_handoffs) or sum(int(r["tasks"]) for r in rows))
 
-    def layout_side(nodes_map: Dict[str, Dict[str, Any]], first_name: str) -> Dict[str, Dict[str, Any]]:
-        ordered = sorted(nodes_map.values(), key=lambda x: (x["name"] != first_name, -x["tasks"]))
-        tot = sum(n["tasks"] for n in ordered) or 1
-        gap, least = 10.0, 26.0
-        raw = [max(least, n["tasks"] / tot * 180.0) for n in ordered]
-        scale = (180.0 - gap * max(0, len(ordered) - 1)) / (sum(raw) or 1.0)
-        y = 0.0
-        res = {}
-        for n, rh in zip(ordered, raw):
-            h = rh * scale
-            res[n["name"]] = {**n, "y": y, "h": h, "used": 0.0}
-            y += h + gap
-        return res
-
-    left = layout_side(left_totals, pairs[0]["from"])
-    right = layout_side(right_totals, pairs[0]["to"])
-    ribbons = []
-    for idx, p in enumerate(pairs):
-        a, b = left[p["from"]], right[p["to"]]
-        ah = p["tasks"] / max(1, a["tasks"]) * a["h"]
-        bh = p["tasks"] / max(1, b["tasks"]) * b["h"]
-        ay, by = a["y"] + a["used"], b["y"] + b["used"]
-        a["used"] += ah
-        b["used"] += bh
-        col = FAMILY_COLORS.get(p["from_family"], "#7CF3C2")
-        op = "0.92" if idx == 0 else "0.42"
-        path_d = f"M0,{ay:.1f} C190,{ay:.1f} 190,{by:.1f} 380,{by:.1f} V{by + bh:.1f} C190,{by + bh:.1f} 190,{ay + ah:.1f} 0,{ay + ah:.1f} Z"
-        ribbons.append(
-            f'<path class="sankey-ribbon{" is-top" if idx == 0 else ""}" d="{path_d}" fill="{col}" fill-opacity="{op}" '
-            f'data-from="{esc(p["from"])}" data-to="{esc(p["to"])}" data-tasks="{p["tasks"]}">'
-            f'<title>{esc(p["from"])} → {esc(p["to"])} · {p["tasks"]:,}</title></path>'
+    items_html = []
+    for idx, r in enumerate(rows):
+        t_cnt = int(r["tasks"])
+        share_pct = round(t_cnt / tot_disp * 100)
+        bar_w = max(8.0, (t_cnt / max_t) * 100.0)
+        col = FAMILY_COLORS.get(r["to_family"], "#7CF3C2")
+        items_html.append(
+            f'<button type="button" class="crew-row{" is-top" if idx == 0 else ""}" '
+            f'data-from="{esc(r["from"])}" data-to="{esc(r["to"])}" data-tasks="{t_cnt}">'
+            f'<span class="cr-left">{logo(r["to"])}<b>{esc(r["to"])}</b></span>'
+            f'<span class="cr-meter"><i style="width:{bar_w:.1f}%;--cr-c:{col}"></i></span>'
+            f'<span class="cr-num"><strong>{t_cnt}</strong><small>{share_pct}%</small></span>'
+            '</button>'
         )
 
-    def side_labels(side: Dict[str, Dict[str, Any]], align: str) -> str:
-        out = []
-        for idx, n in enumerate(side.values()):
-            top_pct = (n["y"] + n["h"] / 2) / 180.0 * 100.0
-            cls = " is-dark" if idx == 0 else ""
-            out.append(
-                f'<span class="sankey-node {align}{cls}" style="top:{top_pct:.1f}%">'
-                f'{esc(n["name"])} <small>{n["tasks"]}</small></span>'
-            )
-        return "".join(out)
-
-    top_p = pairs[0]
     head = edition_html(
-        f'<b>{esc(top_p["to"])}</b> 替 <b>{esc(top_p["from"])}</b> 打了 <em>{count(top_p["tasks"])}</em> 份工',
-        f'<b>{esc(top_p["to"])}</b> did <em>{count(top_p["tasks"])}</em> tasks for <b>{esc(top_p["from"])}</b>',
+        f'主控 <b>{esc(lead_from)}</b> 最常联动 <b>{esc(top_to)}</b>（<em>{count(top_tasks)}</em> 次）',
+        f'Lead <b>{esc(lead_from)}</b> paired most with <b>{esc(top_to)}</b> (<em>{count(top_tasks)}</em>×)',
     )
     return (
-        '<div class="handoffs-box rise">'
-        f'<div class="handoffs-head"><span class="handoffs-kicker">{ui("跨模型派单流向", "Cross-model handoffs")}</span>'
-        f'<p class="handoffs-line" data-default-zh="{esc(top_p["to"])} 替 {esc(top_p["from"])} 打了 {top_p["tasks"]:,} 份工" '
-        f'data-default-en="{esc(top_p["to"])} did {top_p["tasks"]:,} tasks for {esc(top_p["from"])}">{head}</p></div>'
-        '<div class="sankey-wrap">'
-        f'<svg viewBox="0 0 380 180" preserveAspectRatio="none" role="img" aria-label="跨模型打工流向图" data-en-label="Cross-model handoffs">{"".join(ribbons)}</svg>'
-        f'{side_labels(left, "left")}{side_labels(right, "right")}'
-        '</div></div>'
+        '<div class="crew-board rise">'
+        '<div class="crew-head">'
+        f'<span class="crew-kicker">{ui("跨模协奏台 · 主控分工", "STUDIO PATCHBAY · MODEL CREW")}</span>'
+        f'<p class="crew-line" data-default-zh="主控 {esc(lead_from)} 最常联动 {esc(top_to)}（{top_tasks:,} 次）" '
+        f'data-default-en="Lead {esc(lead_from)} paired most with {esc(top_to)} ({top_tasks:,}×)">{head}</p>'
+        '</div>'
+        f'<div class="crew-list">{"".join(items_html)}</div>'
+        '</div>'
     )
 
 
 def orchestration_card(metrics: Dict[str, Any]) -> str:
-    """T3-inspired Multi-Agent Orchestration Deck (>24h Concentric Clock / Away Work / Peak Concurrency + Handoffs)."""
+    """Original Multi-Agent Audio DAW Console (Overdrive Mixer Tracks + Crew Patchbay Matrix)."""
     orch = metrics.get("orchestration") or {}
     sw = orch.get("super_workday")
     aw = orch.get("away_work")
@@ -1752,39 +1698,35 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
 
     visual = ""
     if sw:
-        d_s = sw["date"][5:] if len(sw["date"]) >= 10 else sw["date"]
-        hrs_i = round(float(sw["agent_hours"]))
+        hrs_f = float(sw["agent_hours"])
         laps = float(sw["laps"])
         title = edition_html(
-            f'一天 24 小时，Agent 替你<br>干了 <em>{count(hrs_i)}</em> 小时',
-            f'Your agents worked<br><em>{count(hrs_i)} hours</em> in one day',
+            f'一天 24 小时，多轨跑出<br><em>{count(f"{hrs_f:.1f}")}h</em> 算力',
+            f'<em>{count(f"{hrs_f:.1f}")}h</em> of Parallel AI<br>in a Single Day',
         )
         sub = edition_html(
-            f'{esc(sw["date"])} · {count(sw["thread_count"])} 条线程并行，相当于 <b>{laps:.1f} 天</b>工时（滑过圆环查看线程）',
-            f'{esc(sw["date"])} · {count(sw["thread_count"])} threads = <b>{laps:.1f} days</b> of work (hover rings)',
+            f'{esc(sw["date"])} · {count(sw["thread_count"])} 条音轨并行，达人类 24h 极限的 <b>{laps:.1f}×</b>',
+            f'{esc(sw["date"])} · {count(sw["thread_count"])} concurrent tracks = <b>{laps:.1f}×</b> a 24h day',
         )
-        payload = json.dumps({"agent_hours": sw["agent_hours"], "laps": laps, "threads": sw["threads"]}, ensure_ascii=False).replace("<", "\\u003c")
+        payload = json.dumps({"agent_hours": hrs_f, "laps": laps, "threads": sw["threads"]}, ensure_ascii=False).replace("<", "\\u003c")
         visual = (
-            '<div class="laps-stage rise">'
-            '<div class="laps-wrap">'
-            f'<canvas class="laps-canvas" width="480" height="480" aria-label="超 24 小时同心圆时钟" data-en-label="24-hour concentric workday clock"></canvas>'
-            f'<div class="laps-center"><strong>{laps:.1f}</strong><span>{ui("天工时", "days")}</span></div>'
-            '<div class="laps-tip" hidden></div>'
-            f'<script type="application/json" class="laps-data">{payload}</script>'
+            '<div class="daw-stage rise">'
+            '<div class="daw-head">'
+            f'<span>{ui("多轨超频音台 · 24h 满格标尺", "OVERDRIVE MIXER · 24H CAPACITY")}</span>'
+            f'<b class="daw-tip">{ui("滑过任意轨查看线程", "Hover any track")}</b>'
             '</div>'
-            '<div class="laps-legend">'
-            f'<span><i class="l-base"></i>{ui("第 1 圈 · 24 小时内", "Lap 1 · First 24h")}</span>'
-            f'<span><i class="l-extra"></i>{ui("外圈 · 溢出人类一天的工时", "Outer · Overtime beyond 24h")}</span>'
-            '</div></div>'
+            '<canvas class="daw-canvas" width="840" height="236" aria-label="多 Agent 混音超频轨" data-en-label="Multi-agent overdrive mixer console"></canvas>'
+            f'<script type="application/json" class="daw-data">{payload}</script>'
+            '</div>'
         )
     elif aw:
         title = edition_html(
-            f'你离开 <em>{aw["away_hours"]}</em> 小时，<br>Agent 替你干了 <em>{aw["agent_hours"]}</em> 小时',
-            f'Away <em>{aw["away_hours"]}h</em>,<br>agents worked <em>{aw["agent_hours"]}h</em>',
+            f'离座 <em>{aw["away_hours"]}h</em>，<br>后台自动续写 <em>{aw["agent_hours"]}h</em>',
+            f'<em>{aw["agent_hours"]}h</em> Auto-Run<br>While Away <em>{aw["away_hours"]}h</em>',
         )
         sub = edition_html(
-            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · 最多 <b>{aw["max_lanes"]}</b> 路并行持续推进',
-            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · Up to <b>{aw["max_lanes"]}</b> agents active',
+            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · 最多 <b>{aw["max_lanes"]}</b> 轨并行自动推进',
+            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · Up to <b>{aw["max_lanes"]}</b> active tracks',
         )
         lane_rows = "".join(
             '<div class="away-lane">' + "".join(
@@ -1798,11 +1740,11 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
         )
     elif pk:
         title = edition_html(
-            f'同一时刻，最多 <em>{count(pk["count"])}</em> 个<br>Agent 同时替你干活',
-            f'Up to <em>{count(pk["count"])} agents</em><br>running at once',
+            f'同一瞬间，最多 <em>{count(pk["count"])}</em> 轨<br>Agent 并行奏响',
+            f'Peak <em>{count(pk["count"])} Parallel</em><br>Agent Tracks',
         )
         sub = edition_html(
-            f'巅峰时刻：{esc(pk["date"])} {esc(pk["time"])}',
+            f'高能时刻：{esc(pk["date"])} {esc(pk["time"])}',
             f'Peak moment: {esc(pk["date"])} {esc(pk["time"])}',
         )
         lanes = "".join(
@@ -1812,23 +1754,22 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
         )
         visual = f'<div class="conc-chart rise"><div class="conc-now"><span>{esc(pk["time"])}</span></div>{lanes}</div>'
     else:
-        title = ui("跨模型协同编排", "Multi-model orchestration")
-        sub = ui("你的 AI 团队正在互相派活", "Your agents delegated work across models")
+        title = ui("跨模型协奏台", "Multi-model studio console")
+        sub = ui("你的 AI 乐队分工明确", "Your AI crew collaborated across models")
 
-    # Compact summary chips for the remaining orchestration stats so nothing awesome is hidden!
     badges = []
     if pk:
-        badges.append(f'<div><b>{count(pk["count"])}</b><span>{ui("路同时并行峰值", "Peak concurrent")}</span></div>')
+        badges.append(f'<div><b>{count(pk["count"])}</b><span>{ui("轨同时并行峰值", "Peak tracks")}</span></div>')
     if aw:
         aw_h = aw["away_hours"]
-        badges.append(f'<div><b>{aw["agent_hours"]}h</b><span>{ui(f"离线 {aw_h}h 挂机产出", f"Worked while away {aw_h}h")}</span></div>')
+        badges.append(f'<div><b>{aw["agent_hours"]}h</b><span>{ui(f"离座 {aw_h}h 自动产出", f"Auto-run in {aw_h}h gap")}</span></div>')
     if orch.get("handoffs_total"):
-        badges.append(f'<div><b>{count(orch["handoffs_total"])}</b><span>{ui("次跨模派单", "Model handoffs")}</span></div>')
+        badges.append(f'<div><b>{count(orch["handoffs_total"])}</b><span>{ui("次跨模协作", "Crew dispatches")}</span></div>')
     elif metrics["totals"].get("phone_prompts"):
-        badges.append(f'<div><b>{count(metrics["totals"]["phone_prompts"])}</b><span>{ui("次手机遥控", "Phone prompts")}</span></div>')
+        badges.append(f'<div><b>{count(metrics["totals"]["phone_prompts"])}</b><span>{ui("次手机遥控", "Mobile prompts")}</span></div>')
     badge_strip = f'<div class="orch-stats rise">{"".join(badges[:3])}</div>' if badges else ""
-    sankey = _handoffs_sankey_svg(hf) if hf else ""
-    return headline(title, sub) + visual + sankey + badge_strip
+    board = _crew_dispatch_board(hf, int(orch.get("handoffs_total") or 0)) if hf else ""
+    return headline(title, sub) + visual + board + badge_strip
 
 
 def before_active_card(metrics: Dict[str, Any], editorial: Dict[str, Any],
@@ -1910,10 +1851,10 @@ def clock_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
 
 
 def heatmap_card(metrics: Dict[str, Any]) -> str:
-    """v8 3D Isometric Prompt Skyline City Canvas + 365-day Activity Heatmap."""
+    """Original 365-Day Starlight Frequency Spectrum Canvas + 2-Band Activity Heatmap."""
     d, streak = metrics["busiest_day"], metrics["streak"]
     days = 366 if calendar.isleap(calendar_year(metrics)) else 365
-    result = (headline(ui("年度爆肝城市", "Your year as a city")) if d["date"] else
+    result = (headline(ui("全年星光声纹", "365-Day Activity Pulse")) if d["date"] else
               headline(ui("星光日历", "Your activity calendar")))
     daily_pairs = [
         {"day": dk, "prompts": int(cnt)}
@@ -1922,16 +1863,16 @@ def heatmap_card(metrics: Dict[str, Any]) -> str:
     ]
     if d["date"] and daily_pairs:
         date = dt.date.fromisoformat(d["date"])
-        city_json = json.dumps({"daily": daily_pairs, "record": d["date"]}, ensure_ascii=False).replace("<", "\\u003c")
+        wave_json = json.dumps({"daily": daily_pairs, "record": d["date"], "year": calendar_year(metrics)}, ensure_ascii=False).replace("<", "\\u003c")
         result += (
-            '<div class="iso-city-wrap rise">'
-            '<div class="iso-city-head">'
+            '<div class="pulse-stage rise">'
+            '<div class="pulse-head">'
             f'<b data-en="{MONTH_NAMES_EN[date.month-1].title()} {date.day} · Peak {d["messages"]:,} msgs">'
-            f'巅峰日 {date.month} 月 {date.day} 日 · {d["messages"]:,} 条</b>'
-            f'<span class="iso-tip">{ui("滑过任意大楼查看当日", "Hover any tower")}</span>'
+            f'最高峰 {date.month} 月 {date.day} 日 · {d["messages"]:,} 条</b>'
+            f'<span class="pulse-tip">{ui("滑动声波查看任意一天", "Scrub spectrum for any day")}</span>'
             '</div>'
-            '<canvas class="city-canvas" width="840" height="330" aria-label="3D 等距日历城市" data-en-label="3D isometric daily activity city"></canvas>'
-            f'<script type="application/json" class="city-data">{city_json}</script>'
+            '<canvas class="wave-canvas" width="840" height="250" aria-label="全年星光频率声波谱" data-en-label="365-day starlight activity waveform"></canvas>'
+            f'<script type="application/json" class="wave-data">{wave_json}</script>'
             '</div>'
         )
     else:
@@ -2117,21 +2058,21 @@ def month_card(m: Dict[str, Any], ed: Dict[str, Any], metrics: Dict[str, Any]) -
 
 
 def mixtape_card(metrics: Dict[str, Any]) -> str:
-    """v8 Longest Chats × Serpentine Folded Thread Ribbon Canvas."""
+    """Original Longest Chats × Cassette Multi-Day Track Deck Canvas."""
     ls = metrics.get("longest_session") or {}
     ls_days = metrics.get("longest_session_days") or []
-    ribbon_html = ""
+    deck_html = ""
     if ls.get("turns", 0) >= 8 and ls_days:
         total_p = sum(int(d["prompts"]) for d in ls_days) or int(ls["turns"])
-        thread_json = json.dumps({"prompts": total_p, "days": ls_days, "title": ls.get("title", "")}, ensure_ascii=False).replace("<", "\\u003c")
-        ribbon_html = (
-            '<div class="thread-stage rise">'
-            '<div class="thread-head">'
-            f'<strong>{edition_html(f"最长单聊 · <em>{count(total_p)}</em> 轮", f"Longest thread · <em>{count(total_p)}</em> prompts")}</strong>'
-            f'<span class="thread-tip">{ui(f"跨越 {len(ls_days)} 天 · 滑过丝带查看每日", f"{len(ls_days)} active days · hover ribbon")}</span>'
+        tape_json = json.dumps({"prompts": total_p, "days": ls_days, "title": ls.get("title", "")}, ensure_ascii=False).replace("<", "\\u003c")
+        deck_html = (
+            '<div class="tape-deck rise">'
+            '<div class="tape-head">'
+            f'<strong>{edition_html(f"SIDE A · 最长单聊 <em>{count(total_p)}</em> 轮", f"SIDE A · <em>{count(total_p)}</em>-turn session")}</strong>'
+            f'<span class="tape-tip">{ui(f"横跨 {len(ls_days)} 天 · 滑过磁轨查看每日", f"Spanned {len(ls_days)} days · hover track")}</span>'
             '</div>'
-            '<canvas class="thread-canvas" width="840" height="230" aria-label="最长单聊蛇形丝带" data-en-label="Longest conversation ribbon"></canvas>'
-            f'<script type="application/json" class="thread-data">{thread_json}</script>'
+            '<canvas class="tape-canvas" width="840" height="172" aria-label="最长单聊磁带音轨" data-en-label="Longest conversation cassette track"></canvas>'
+            f'<script type="application/json" class="tape-data">{tape_json}</script>'
             '</div>'
         )
 
@@ -2141,9 +2082,9 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
                 f'<p>{esc(s["date"])} · {esc(s["app"])}</p>'
                 f'</div><strong>{count(s["turns"])} <small>{ui("轮", "turns")}</small></strong></li>')
 
-    limit = 4 if ribbon_html else 5
+    limit = 4 if deck_html else 5
     rows = "".join(session_row(i, s) for i, s in enumerate(metrics.get("mixtape_top10", [])[:limit], 1))
-    return headline(ui("聊到忘了时间", "The longest chats")) + ribbon_html + (
+    return headline(ui("聊到忘了时间", "The longest chats")) + deck_html + (
         f'<ol class="tracks">{rows}</ol>' if rows else quiet_scene(9, ui("这张清单暂时留白。", "No conversations yet.")))
 
 
@@ -2852,13 +2793,13 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         page("spend", "等效 API 账单", spend_html)
     launch_html = launches_card(metrics)
     if launch_html:
-        page("launches", "抢鲜试新榜", launch_html)
+        page("launches", "新模型首发雷达", launch_html)
     orch_html = orchestration_card(metrics)
     if orch_html:
-        page("orchestration", "多 Agent 编排", orch_html)
+        page("orchestration", "AI 多轨混音台", orch_html)
 
     page("clock", "深夜亮灯时刻", clock_card(metrics, editorial))
-    page("heatmap", "年度爆肝城市", heatmap_card(metrics))
+    page("heatmap", "全年星光声纹", heatmap_card(metrics))
     page("words", "年度口头禅", words_card(metrics, editorial))
     page("mixtape", "深聊收藏", mixtape_card(metrics))
 
@@ -2886,8 +2827,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
 
     en_titles = {
         "opening": "First meeting", "numbers": "Numbers & words", "apps": "Tools & models",
-        "families": "Model shift", "spend": "API compute", "launches": "Early adopter",
-        "orchestration": "Agent orchestration", "clock": "After dark", "heatmap": "Activity city",
+        "families": "Model shift", "spend": "Compute receipt", "launches": "Release radar",
+        "orchestration": "Multi-track console", "clock": "After dark", "heatmap": "Activity pulse",
         "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
         "persona": "Personality", "share-card": "Collector card",
     }
@@ -3175,7 +3116,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.0 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.1 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -3248,7 +3189,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "8.0.0",
+        "version": "8.1.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],
