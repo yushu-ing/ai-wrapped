@@ -186,7 +186,7 @@ function checkPage() {
   if (!target && document.querySelector('.toolbar').scrollWidth>innerWidth+1) issues.push('toolbar overflow');
   if (target) {
     if (document.getAnimations().length) issues.push('export has live animations');
-    if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],#transition-stage[data-effect],main[data-turn],#whale-stage.swimming,.digit-tray,video[src]')) issues.push('export has motion layers');
+    if (document.querySelector('#webgl-stage.live,#webgl-stage[data-renderer],main[data-turn],.digit-tray,video[src]')) issues.push('export has motion layers');
     if (!target.matches('.reader-page') && !document.fonts.check('32px "Wrapped Display"', '年5')) issues.push('font not ready');
     if (document.querySelector('dialog[open]') || document.querySelector('nav').offsetHeight) issues.push('overlay');
     if (document.querySelectorAll('.slide.export-target').length !== 1) issues.push('not single');
@@ -210,11 +210,11 @@ async function verify(browser) {
   p.on('request', r => { if (/^https?:/.test(r.url())) problems.push('network request'); });
   await p.goto(report+'?skipIntro=1');
   const ids = await p.locator('.slide').evaluateAll(els => els.map(e => e.id));
-  const months = Array.from({length:12},(_,i) => 'month-'+String(i+1).padStart(2,'0'));
-  assert.deepEqual(ids.filter(id=>/^month-\d/.test(id)),months);
+  assert.equal(ids[0], 'opening');
+  assert.equal(ids.at(-1), 'share-card');
   const extras = await p.locator('template[id^="edition-"]').evaluateAll(t=>t.map(e=>e.id.slice(8)));
-  const variants = [...ids,'opening&side=B','share-card&side=B','finale&theme=red','finale&theme=green',...ids.map(id=>id+'&lang=en'),
-    'opening&side=B&lang=en','share-card&side=B&lang=en','finale&theme=green&lang=en','finale&theme=red&lang=en',
+  const variants = [...ids,'opening&side=B','share-card&side=B',...ids.map(id=>id+'&lang=en'),
+    'opening&side=B&lang=en','share-card&side=B&lang=en',
     ...extras.flatMap(id=>[id+'&edition=full',id+'&edition=full&lang=en'])];
   const ready = () => p.evaluate(async () => { await document.fonts.ready; await new Promise(r=>requestAnimationFrame(r)); });
   for (const [width,height] of [[540,720],[540,960],[1080,1440],[1080,1920],[640,480]]) {
@@ -261,14 +261,6 @@ async function verify(browser) {
       assert.equal(await p.locator('.current').getAttribute('id'),id);
       const faults = await p.evaluate(checkPage);
       if (faults.length) problems.push({lang,width,height,id,faults});
-      if (extras.includes(id)) {
-        assert.equal(await p.locator('.current').getAttribute('data-beat'),'1');
-        await p.keyboard.press('ArrowRight');
-        assert.equal(await p.locator('.current').getAttribute('id'),id);
-        assert.equal(await p.locator('.current').getAttribute('data-beat'),'2');
-        const pairFaults = await p.evaluate(checkPage);
-        if (pairFaults.length) problems.push({lang,width,height,id,beat:2,pairFaults});
-      }
     }
   }
   console.log('Story layouts checked. Issues:',JSON.stringify(problems).slice(0,4500));
@@ -278,8 +270,6 @@ async function verify(browser) {
   await p.waitForSelector('#intro-theater.ready');
   await p.click('#start');
   const current = () => p.locator('.current').getAttribute('id');
-  assert.equal(await current(),'cover');
-  await p.keyboard.press('ArrowRight');
   assert.equal(await current(),'opening');
   await p.click('.flip-card');
   assert.equal(await p.locator('.flip-card').getAttribute('aria-pressed'),'true');
@@ -289,9 +279,6 @@ async function verify(browser) {
   assert.equal(await current(),'numbers');
   assert.ok(await p.locator('#numbers .counter').evaluateAll(els=>els.length >= 4 && els.every(c=>c.textContent===c.dataset.final)));
   await p.keyboard.press('ArrowUp');
-  await p.keyboard.press('ArrowLeft');
-  assert.equal(await current(),'cover');
-  await p.keyboard.press('Space');
   assert.equal(await current(),'opening');
   const cdp = await p.context().newCDPSession(p);
   for (const [type, x] of [['touchStart',325],['touchMove',260],['touchMove',92],['touchEnd',0]]) {
@@ -299,28 +286,13 @@ async function verify(browser) {
   }
   assert.equal(await current(),'numbers');
   await p.keyboard.press('ArrowDown');
-  assert.equal(await current(),'word-duel');
-  await p.keyboard.press('ArrowDown');
-  await p.keyboard.press('ArrowDown');
-  await p.click('.string[data-to="month-10"]');
-  assert.equal(await current(),'month-10');
+  assert.equal(await current(),'apps');
   await p.click('#scroll');
-  assert.equal(await p.locator('.jumps [aria-current]').getAttribute('data-to'),'month-10');
   await p.click('.jumps [data-to="month-12"]');
   await p.click('#story');
   assert.equal(await current(),'month-12');
-  for (let i=ids.indexOf('month-12');i<ids.indexOf('finale');i++) {
-    if (extras.includes(ids[i])) await p.keyboard.press('ArrowRight');
-    await p.keyboard.press('ArrowRight');
-  }
-  assert.equal(await current(),'finale');
-  await p.click('[data-theme=green]');
-  assert.equal(await p.locator('#finale').getAttribute('data-swatch'),'green');
   await p.click('#replay');
   await p.click('#start');
-  await p.click('#scroll');
-  await p.click('.jumps [data-to="month-01"]');
-  assert.equal(await p.locator('.jumps [aria-current]').getAttribute('data-to'),'month-01');
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.click('#replay');
   await p.click('#skip');
@@ -339,19 +311,16 @@ async function verify(browser) {
   assert.equal(await p.locator('#percent').textContent(),'100%');
   await p.click('#start');
   await p.keyboard.press('ArrowRight');
-  await p.keyboard.press('ArrowRight');
   await p.waitForSelector('.counter .digit-tray');
   const properties = await p.evaluate(() => [...new Set(document.getAnimations().flatMap(a =>
     a.effect.getKeyframes().flatMap(k => Object.keys(k))))]);
   assert.deepEqual(properties.filter(k => !['offset','computedOffset','easing','composite','opacity','transform','strokeDashoffset'].includes(k)),[]);
   await p.waitForFunction(()=>!document.querySelector('.counter .digit-tray'));
   assert.ok(await p.locator('.counter').evaluateAll(els => els.every(c => c.textContent === c.dataset.final)));
-  for (let i=2;i<9;i++) await p.keyboard.press('ArrowRight');
-  assert.equal(await current(),'words');
   await p.waitForFunction(()=>!document.querySelector('.leaving'));
   assert.equal(await p.locator('.slide:visible').count(),1);
   assert.deepEqual(problems,[]);
-  console.log('Intro, replay, motion, keyboard, swipe, flip, month jumps, themes and offline check passed.');
+  console.log('Intro, replay, motion, keyboard, swipe, flip, month jumps and offline check passed.');
 }
 
 // Deterministic frame times check duration and easing independently of the

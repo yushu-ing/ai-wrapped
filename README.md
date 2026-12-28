@@ -1,20 +1,20 @@
-# AI Wrapped 7.1 · 我的年度 AI 报告
+# AI Wrapped 8.0 · 我的年度 AI 报告
 
-从第一句提问，到今年最常说的那几个字，AI Wrapped 把本地和网页导出的对话做成一本可以翻阅的年报。打开报告默认读中文，在顶部工具栏可以切到英文。每个自然月都有入口。
+从第一句提问，到等效 API 算力账单、多 Agent 并发编排与 16 款 3D 盲盒珍藏卡，AI Wrapped 把本地和网页导出的对话做成一本干脆利落的年度报告。打开报告默认读中文，在顶部工具栏可一键切到英文。
 
-## 这一版有什么
+## v8.0 这一版有什么（加法 × 减法）
 
-- **个人海报和当月新闻分开读。** 个人页轮换六种构图，展示大数字、应用占比、每日曲线和一句高光。完整手记留在 Markdown。2026 年无本地记录的月份展示两段式科技新闻。
-- **一次滑动看一则新闻，还有跨月回响。** 2026 年下半年有记录的月份，翻过个人海报，品牌标志先从右侧进入，展开第一则大事。再滑一次，第二则插入同一页，并在对应月份弹出「短命项目回响」（例如 3 月顺风上线的腾讯 QClaw、9 月官宣停运、12 月 24 日正式停服，以及 Sora 消费端、ChatGPT Atlas 关停）。月份和具体日期用大字标出。全景和导出图同时展示两则。
-- **滚轮向下，画面也会向左。** 故事模式有七种转场。八月由蓝色鲸鱼娘推开旧页，身后带着一串气泡。离线 WebGL 星空随章节和手势改变颜色、速度与视角。
-- **纯净人机字数正面硬刚。** 「字海回响」独立章节基于 Codex 块级 `provenance`、Kimi `origin.kind`、Antigravity 原生子代理识别与 T3 消息级 `createdBy` 剥离技能注入与代理互发提示，同屏对比真实人类输入字数与 AI 回复字数、放大倍数、双色能量条、《三体》全集与 A4 纸张数，并透明披露已过滤注入量与后台委派协作场次。
-- **在手机上看清每一天。** 日历分上、下半年两排，每天一格。星轨的月份、日期、夜景楼群的数字和 24 小时曲线的刻度同步放大。深聊清单一行一条标题。
-- **第 16 飞星舰双回收与年度之最。** 2026 年 12 月 21–22 日第 16 飞双回收实拍，对应月份（5/7/9/11/12 月）同步挂上星舰状态徽章。年度之最使用旋转玻璃金环，最后可以挑选三色海报。
-- **16 款 2026 主题盲盒珍藏卡 × 4090 Blender 3D 雕塑卡背与物理撕包（方案 B 一发入魂锁死）。** 翻到 `share-card`，金属卡包悬浮于金色星盘与双星轨之中；向右划开金色封口或轻触即可播放 RTX 4090 Blender Cycles 60fps 物理撕包动画（实体卡先背面朝外滑出展示雕塑金蓝星盘卡背，再 180° 翻转揭晓卡面），按真实概率梯度揭晓属于你的 1 款 3:4 艺术珍藏卡（含黑猫口头禅、海上日出、金属黑胶、凌晨终端、养龙虾、24K 金条内存荒、美加墨世界杯 106'、震惊瘫坐、雾海上的奶蛙、蓝色大肥鱼、十三年落日、星舰 F16、重返月球、**722 篇数学证明 7% 隐藏款**，以及 **0.5% 绝版 BLG S16 夺冠 / 0.5% CS2 科隆 Major**），聚焦五项核心个人数据；支持点击卡面或「卡背」按钮 3D 翻面欣赏 Blender Cycles 渲染的蓝金矶镂星盘卡背与专属编号铭牌，支持离线一键下载满版 `1080×1440` 正/背面高清 PNG 与原生分享（亦支持 `--side B` 导出卡背）。
-- **倒数第二页解压彩蛋小游戏（`swat-game`）。** 紧接盲盒珍藏卡、位于尾声 `ada-stinger` 之前，隐藏 20 秒限时离线小游戏：挥动 ChatGPT 螺旋网格苍蝇拍，拍飞乱窜的 Claude 图标与 403/Opus 目标，支持桌面鼠标跟随、手机触屏即拍、连击段位与可选 Web Audio 合成音效。
-- 页数随记录和新闻增减。2026 年若有完整榜单、七月至十二月有记录、其余月份无记录，共 37 页（含倒数第二页彩蛋小游戏与尾声）。全年都有记录时共 43 页。新闻第二条与全文共用当月新闻页码。
+- **黄金 14–20 页极简节奏，单文件大幅减重。** 彻底删去重复的独立封面、四季、星轨、星舰、皇冠、旧版三色海报与尾声页，删除 9 个重体积旧素材（~2.3 MB），并将 2026 年所有空白月折叠为一页「科技快进总览（`before-active`）」。有记录的活跃月采用「1 页个人月卡 + 底部新闻锚点条」，点「月报 ↗」可按需展开双语全文，不再强迫连滑两倍页数。
+- **总览 × 人机字海硬刚（`numbers`）+ 搭档 × 模型主权色带（`apps`）。** 同屏展示年度四大核心指标、真实人类输出 vs AI 回复字数倍率、《三体》/A4 纸折算与过滤注入量；搭档页整合 4090 黑胶转盘、每日模型主权色带、清洗掉推理档位后缀的 Top 模型榜与 Claude 封号雷达。
+- **五大 T3 风格深度数据章节与交互式 Canvas 2D 引擎：**
+  - **模型阵营变迁（`families`）**：按活跃周期自适应月/周/日堆叠图，量化你的模型主力迁移与「换帅」次数。
+  - **等效 API 算力账单（`spend`）**：结合 Codex / Antigravity / Claude Code / T3 缓存读写 Token，按离线公开 API 牌价估算等效美元花费，配「提问最多 vs 账单最高」反差文案与矢量叠钞柱图。
+  - **2026 抢鲜试新榜（`launches`）**：对数时间轴跑道对比 2026 各大旗舰模型发布后的首次上手耗时，点击跑道切换精确尝鲜时刻。
+  - **多 Agent 编排（`orchestration`）**：融合 T3 `provider_turns` 与 `subagents`，动态呈现「超 24 小时同心圆时钟 Canvas」「离线挂机打工泳道」或「并发峰值泳道」，叠加可交互跨模型派单贝塞尔桑基图。
+  - **3D 等距爆肝城市（`heatmap`）× 夜间静默睡眠带（`clock`）× 最长单聊蛇形丝带（`mixtape`）**：鼠标悬停/点按查看每日柱状天际线与多日对话轨迹。
+- **灵魂人格 × 行为职衔 × 16 款盲盒珍藏卡压轴收官。** `persona` 将四维雷达、年度行为职衔金徽（如「空中交通管制员」「跨模总指挥」）、核心主题与年度寄语合而为一；最后一页 `share-card` 保留 **16 款 2026 主题盲盒珍藏卡 × 4090 Blender 3D 雕塑卡背与物理撕包**，支持 3D 翻面、离线 `1080×1440` 正/背面高清 PNG 下载与 Safari 兼容剪贴板分享；「ChatGPT 苍蝇拍 · 拍飞 403」解压小游戏改为底栏按需弹窗（`#swat-modal`）。
 
-**采集和渲染只用 Python 标准库。** 字体、图标、插图、视频、文案和脚本一起写入独立的 `index.html`。浏览器离线打开即可阅读。渲染时传入 `--no-video` 可省略电影，`--no-mascot` 可省略跑动精灵与鲸鱼娘卡，`--no-game` 可关闭尾声小游戏，`--card <id>` 可预览指定盲盒卡面，`--lang en` 可让网页初次打开就显示英文，`--brand off` 可隐藏工作室出品署名，`--brand-qr <图片>` 可替换为自定义二维码。系统开启减少动态效果或进入单卡导出时，自动显示静态终值。PNG 导出需要本机 Chrome、Chromium 或 Edge。
+**采集和渲染只用 Python 标准库。** 字体、图标、插图、4 段精简 4090 视频（总计仅 ~543 KB）、文案和脚本全部离线内嵌进单个 `index.html`。渲染时传入 `--no-video` 可省略视频，`--no-mascot` 可在抽卡池避开同人鲸鱼娘卡，`--no-game` 可关闭解压小游戏弹窗，`--card <id>` 可预览指定盲盒卡面，`--lang en` 可设为英文初始语言，`--brand off` 可隐藏工作室署名，`--brand-qr <图片>` 可替换为自定义二维码。系统开启减少动态效果或进入单卡导出时，所有 Canvas 引擎与数字滚轮自动绘制静态终帧。PNG 导出需要本机 Chrome、Chromium 或 Edge。
 
 ## 安装 Skill
 
@@ -61,13 +61,13 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py --metrics ~/AI-Wrapped/2026/
 | 入口 | 操作 |
 | --- | --- |
 | 卡片故事 | 用触屏、鼠标拖动、触控板或滚轮上下或左右翻页，也可用方向键或空格。点第一问翻面，按 Esc 切至全景。 |
-| 逐月全景 | 用顶部 01–12 月份栏或星轨直达任一月。亮色月份有本地记录。点击「重看开场」可重播。 |
-| 新闻全文 | 在两则新闻的页首点「阅读全文」，点「返回本月大事」或按 Esc 回到原来的阅读位置。 |
+| 逐月全景 | 用顶部活跃月份栏直达任一活跃月；点击「重播」可重看开场。 |
+| 新闻全文 | 在活跃月卡底部新闻条点「月报 ↗」就地展开完整双语新闻，点「← 返回个人月卡」或按 Esc 回到个人月卡。 |
 | 报告语言 | 工具栏的地球按钮切换整份网页。默认中文。`?lang=en`、`?lang=zh` 优先于生成网页时选定的初始语言。 |
-| 分享海报 | 在 `finale` 选择配色，换色同时影响背景与星光。 |
-| 快捷入口 | `?skipIntro=1` 跳过开场，`?card=opening&side=B` / `?card=share-card&side=B` 查看背面，`?card=finale&theme=red` 查看晚霞红海报。 |
+| 互动图表与彩蛋 | 悬停/点击 3D 城市、超 24h 同心圆时钟、跨模桑基流向、蛇形丝带与抢鲜跑道查看详情；珍藏卡底栏可一键翻看 3D 卡背、下载原图或打开 20 秒解压小游戏。 |
+| 快捷入口 | `?skipIntro=1` 跳过开场，`?card=opening&side=B` / `?card=share-card&side=B` 查看背面，`?card=month-12&edition=full` 导出完整月报。 |
 
-星轨每列按日期分段，亮度随消息量变化。夜景楼群统计 **22:00–次日 05:30 的双方消息**，每条归入它实际发生的当地月份。楼下引文只取 **00:00–05:30 的用户提问**。模型份额按带模型标记的消息计算。口头禅和常用词只统计用户提问。
+夜景楼群统计 **22:00–次日 05:30 的双方消息**，24 小时曲线自动阴影标出**夜间静默睡眠带**，楼下引文只取 **00:00–05:30 的用户提问**。模型份额按带模型标记的消息计算并自动清洗推理档位后缀。口头禅和常用词只统计用户提问。
 
 ## 自定义每月新闻
 
@@ -95,20 +95,20 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py --metrics ~/AI-Wrapped/2026/
 
 ```bash
 python3 skills/ai-wrapped/scripts/export_cards.py \
-  --html ./my-ai-wrapped/index.html --preset card --cards cover,month-10,news-10,starship,crowns,finale \
+  --html ./my-ai-wrapped/index.html --preset card --cards core \
   --out ./my-ai-wrapped/cards
 python3 skills/ai-wrapped/scripts/export_cards.py \
-  --html ./my-ai-wrapped/index.html --preset story --cards opening,finale \
-  --side B --theme green --out ./my-ai-wrapped/stories
+  --html ./my-ai-wrapped/index.html --preset story --cards opening,share-card \
+  --side B --out ./my-ai-wrapped/stories
 python3 skills/ai-wrapped/scripts/export_cards.py \
   --html ./my-ai-wrapped/index.html --preset card --cards months --lang en \
   --out ./my-ai-wrapped/cards
 python3 skills/ai-wrapped/scripts/export_cards.py \
-  --html ./my-ai-wrapped/index.html --cards news --edition full --lang en \
+  --html ./my-ai-wrapped/index.html --cards month-12 --edition full --lang en \
   --out ./my-ai-wrapped/cards
 ```
 
-`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选）、`months`（12 个自然月）、`news`（活跃月之后的独立新闻）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)。例如 `month-10` 选择十月月卡，`news-10` 选择它后面的新闻。无记录的月份直接在月卡上展示全文。`--edition full` 优先导出当月全文，文件名带 `-full`。英文导出再加 `-en`，开场背面与不同海报配色也有独立后缀。也可在 HTML 路径后加 `?card=month-10&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
+`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选核心卡）、`months`（所有活跃自然月）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)（如 `numbers,spend,launches,orchestration,heatmap,share-card`）。`--edition full` 导出活跃月对应的完整双语新闻全文，文件名带 `-full`。英文导出再加 `-en`，开场与珍藏卡背面附加 `-back`。也可在 HTML 路径后加 `?card=month-12&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
 
 ## 图片来源与分享
 

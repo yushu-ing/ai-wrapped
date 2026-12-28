@@ -216,39 +216,43 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn("七月热敏小票大爆发", html_doc)
         self.assertIn('id="month-01"', html_doc)
         self.assertIn('id="month-12"', html_doc)
+        self.assertIn('id="before-active"', html_doc)
         self.assertIn("intro-theater", html_doc)
         self.assertNotIn('id="panorama"', html_doc)
-        self.assertNotIn("直接看 1–12 月", html_doc)
+        self.assertNotIn('id="cover"', html_doc)
+        self.assertNotIn('id="seasons"', html_doc)
+        self.assertNotIn('id="starship"', html_doc)
+        self.assertNotIn('id="crowns"', html_doc)
+        self.assertNotIn('id="finale"', html_doc)
+        self.assertNotIn('id="ada-stinger"', html_doc)
+        self.assertIn('id="swat-modal"', html_doc)
         self.assertIn("flip-card", html_doc)
-        self.assertIn('class="matrix rise"', html_doc)
         self.assertIn('class="skyline"', html_doc)
-        self.assertIn("星海蓝", html_doc)
         self.assertIn('class="flip-toggle rise"', html_doc)
-        self.assertIn("森林绿", html_doc)
-        self.assertIn("晚霞红", html_doc)
+        self.assertIn('class="city-canvas"', html_doc)
         self.assertIn("data-count=", html_doc)
         self.assertIn("较上个活跃月", html_doc)
         self.assertIn("聊到忘了时间", html_doc)
         self.assertEqual(html_doc.count('class="tower"'), 12)
         self.assertEqual(html_doc.count('class="disc"'), 4)
         self.assertEqual(html_doc.count('class="trait rise"'), 4)
-        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 7 + len(rw.NEWS_PHOTOS))
+        # 3 base JPEGs + 1 card_pack_bg + 2 active news photos (months 01 & 03)
+        self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 6)
         self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
         self.assertFalse("setInterval(" in html_doc or "https://fonts." in html_doc)
         self.assertFalse(re.search(r'<(?:script|img|link)\b[^>]+(?:src|href)="https?://', html_doc))
         index = ec.CardIndex()
         index.feed(html_doc)
-        self.assertEqual(len(index.ids), 31 + metrics["totals"]["active_months"])
-        self.assertEqual(ec.select_cards("months", index.ids), [f"month-{n:02}" for n in range(1, 13)])
-        self.assertEqual(index.ids[-9:], ["starship", "mixtape", "persona", "models",
-                                          "crowns", "finale", "share-card", "swat-game", "ada-stinger"])
+        self.assertEqual(index.ids[0], "opening")
+        self.assertEqual(index.ids[-2:], ["persona", "share-card"])
+        self.assertEqual(ec.select_cards("months", index.ids), ["month-01", "month-03", "month-07", "month-11", "month-12"])
         self.assertNotIn("starship-log", index.ids)
         self.assertIn("story-mode", html_doc)
-        self.assertEqual(len(ec.select_cards("news", index.ids)), 5)
         for month in metrics["months"]:
-            position = index.ids.index("month-" + month["key"])
             if month["active"]:
-                self.assertEqual(index.ids[position+1], "news-" + month["key"])
+                self.assertIn(f'<template id="edition-month-{month["key"]}"', html_doc)
+            else:
+                self.assertNotIn(f'id="month-{month["key"]}"', html_doc)
         self.assertEqual(md_doc.count("月科技新闻**"), 6)
         self.assertNotIn("## 星舰飞行志", md_doc)
         self.assertIn("## 12 个月逐月年终总结", md_doc)
@@ -355,11 +359,17 @@ class TestV3Data(unittest.TestCase):
         self.assertNotIn(data["personality"]["code"], rw.render_markdown(data, ed))
         self.assertNotIn("0 个日子", ed["year_end_letter"])
         doc = rw.render_html(data, ed)
-        self.assertEqual(doc.count("本月暂无本机记录"), 12)
+        # v8 collapses all 12 empty 2026 months into ONE dense before-active fast-forward slide
+        self.assertIn('id="before-active"', doc)
+        self.assertIn('bf-timeline is-dense', doc)
+        self.assertNotIn('id="month-01"', doc)
         self.assertNotIn('class="jump-active ', doc)
         self.assertNotIn('id="models"', doc)
         self.assertNotIn('id="crowns"', doc)
-        self.assertEqual(doc.count('class="slide reader-page quiet"'), 12)
+        self.assertNotIn('id="families"', doc)
+        self.assertNotIn('id="spend"', doc)
+        self.assertNotIn('id="launches"', doc)
+        self.assertNotIn('id="orchestration"', doc)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(rw, "ASSETS", pathlib.Path(folder)):
             self.assertEqual(rw.embedded_art(), "")
 
@@ -423,7 +433,7 @@ class TestV3Export(unittest.TestCase):
             self.assertNotRegex(body.group(), r"\.textContent\s*=|\.offset\w+|\.getBoundingClientRect\(")
         art = rw.embedded_art()
         self.assertNotIn(":root", art)
-        self.assertEqual(art.count("data:image/jpeg;base64,"), 5)
+        self.assertEqual(art.count("data:image/jpeg;base64,"), 3)
         self.assertEqual(art.count("data:image/webp;base64,"), 3)
 
     def test_netease_palette_and_cinema_loops(self):
@@ -432,31 +442,32 @@ class TestV3Export(unittest.TestCase):
         for bad in ("#24150d", "#713a21", "#775109", "#fae6cf"):
             self.assertNotIn(bad, styles.lower())
             self.assertFalse(any(bad in "".join(t).lower() for t in rw.MONTH_THEMES))
-        # Deduplicated 4090 Cycles 60fps loops payload & opt-out
+        # Deduplicated 4090 Cycles 60fps loops payload (v8 slimmed to 3 ambient + 1 pack) & opt-out
         loops_tag = rw.embedded_cinema_loops(True)
         self.assertIn('id="cinema-3d"', loops_tag)
         payload = json.loads(re.search(r">(\{.*\})<", loops_tag).group(1))
         self.assertEqual(set(payload.keys()), set(rw.CINEMA_LOOPS) | {rw.PACK_VIDEO})
+        self.assertEqual(len(payload), 4)
         self.assertEqual(rw.embedded_cinema_loops(False), "")
         data = TestV3Data.series([TestV3Data.msg("2026-10-12T23:30", text="做一个网易云风格年度报告")])
         ed = rw.build_default_editorial(data)
         doc_with = rw.render_html(data, ed, include_video=True)
         doc_without = rw.render_html(data, ed, include_video=False)
         self.assertIn('id="cinema-3d"', doc_with)
-        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 8)
+        self.assertEqual(doc_with.count('<video class="cinema-bg"'), 4)
         self.assertEqual(doc_with.count('<video class="pack-video"'), 1)
-        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 9)
-        self.assertEqual(doc_with.count('data-loop="hero_horizon"'), 2)
+        self.assertEqual(doc_with.count('aria-hidden="true"></video>'), 5)
+        self.assertEqual(doc_with.count('data-loop="hero_horizon"'), 1)
         self.assertEqual(doc_with.count('data-loop="crystal_vinyl"'), 2)
+        self.assertEqual(doc_with.count('data-loop="night_moon_sky"'), 1)
         self.assertIn('data-loop="crystal_vinyl"', doc_with.split('</dialog>')[0])
-        self.assertEqual(len(payload), 7)
         for key, encoded in payload.items():
             fname = (key + ".mp4") if key == rw.PACK_VIDEO else (key + "_loop.mp4")
             source = rw.ASSETS / "cinema3d" / fname
             self.assertEqual(base64.b64decode(encoded), source.read_bytes())
             self.assertEqual(doc_with.count(encoded), 1)
-        self.assertIn('id="starship"', doc_without)
-        self.assertIn(base64.b64encode((rw.ASSETS / "art/starship_catch.jpg").read_bytes()).decode(), doc_without)
+        self.assertIn('id="share-card"', doc_without)
+        self.assertIn(base64.b64encode((rw.ASSETS / "art/hero_horizon.jpg").read_bytes()).decode(), doc_without)
         self.assertNotIn('id="cinema-3d"', doc_without)
         self.assertEqual(doc_without.count("<video "), 0)
 
@@ -650,87 +661,83 @@ class TestV6Story(unittest.TestCase):
     def sections(doc):
         return dict(re.findall(r'<section id="([\w-]+)"(.*?)</section>', doc, re.S))
 
+    @staticmethod
+    def templates(doc):
+        return dict(re.findall(r'<template id="([\w-]+)"[^>]*>(.*?)</template>', doc, re.S))
+
     def test_each_month_gets_its_own_issue_or_headline(self):
         doc = self.report()
         cards = self.sections(doc)
+        editions = self.templates(doc)
         ids = list(cards)
-        self.assertEqual(ec.select_cards("months",ids), [f"month-{i:02}" for i in range(1, 13)])
-        self.assertEqual(ec.select_cards("news",ids), [f"news-{i:02}" for i in range(7, 13)])
+        self.assertEqual(ec.select_cards("months", ids), [f"month-{i:02}" for i in range(7, 13)])
+        self.assertEqual(ec.select_cards("news", ids), [])
         self.assertEqual(set(rw.ISSUES), {f"{i:02}" for i in range(1, 13)})
-        for n in range(1, 13):
+        # Months 1..6 (inactive) collapse into ONE before-active fast-forward slide
+        self.assertIn("before-active", cards)
+        for n in range(1, 7):
+            self.assertNotIn(f"month-{n:02}", cards)
+            self.assertIn(f">{n:02}<", cards["before-active"])
+        # Active months 7..12 each have an inline .month-dispatch bar AND on-demand full bilingual <template>
+        for n in range(7, 13):
             key = f"{n:02}"
             page = cards[f"month-{key}"]
-            self.assertEqual('class="kpis rise"' in page, n >= 7)
-            self.assertEqual('class="reader-body"' in page, n < 7)
-            self.assertIn(f'data-to="month-{key}"', cards["month-echo"])
-            self.assertNotIn('class="news-strip', page)
-            if n >= 7:
-                self.assertNotIn('class="press-date"', page)
-                self.assertNotIn('class="issue-toggle"', page)
-                self.assertEqual(ids[ids.index("month-"+key)+1], "news-"+key)
-                page = cards[f"news-{key}"]
-                self.assertIn('data-beat="2"', page)
-                self.assertEqual(page.count('class="event"'), 2)
-            self.assertEqual(page.count('class="issue-month"'), 1)
-            self.assertIn(f'>{key} 月<', page)
+            self.assertIn('class="kpis rise"', page)
+            self.assertIn('class="month-dispatch rise"', page)
+            self.assertIn('class="issue-toggle md-btn"', page)
+            tpl = editions[f"edition-month-{key}"]
+            self.assertEqual(tpl.count('class="issue-month"'), 1)
+            self.assertIn(f'>{key} 月<', tpl)
             for lang in ("zh", "en"):
                 article = rw.ISSUES[key][lang]
                 self.assertGreaterEqual(len(article["paragraphs"]), 2)
-                titles = [article["title"]] if n<7 else [event[lang]["title"] for event in rw.ISSUES[key]["beats"]]
-                for title in titles:
-                    self.assertIn(rw.esc(title), re.sub(r"<[^>]+>", "", page))
-        self.assertIn("养龙虾", cards["month-02"])
-        self.assertIn("武BOT", cards["month-02"])
-        self.assertIn("500 元", cards["month-02"])
-        self.assertIn("The Lobster Rush", cards["month-02"])
-        self.assertIn("Claude Opus 4.6", cards["month-02"])
-        self.assertIn("阿尔忒弥斯 2 号", cards["month-04"])
-        self.assertIn("九章四号", cards["month-05"])
-        self.assertIn("iPhone Duo", cards["news-09"])
-        self.assertIn("GTA VI", cards["news-11"])
-        self.assertIn("High-NA EUV", cards["news-07"])
-        self.assertIn("GPT-Ada 邀请预览", cards["ada-stinger"])
-        self.assertEqual(list(cards)[-4:], ["finale", "share-card", "swat-game", "ada-stinger"])
+                self.assertIn(rw.esc(article["title"]), re.sub(r"<[^>]+>", "", tpl))
+        self.assertIn("养龙虾", cards["before-active"])
+        self.assertIn("重返月球", cards["before-active"])
+        self.assertIn("iPhone Duo", editions["edition-month-09"])
+        self.assertIn("GTA VI", editions["edition-month-11"])
+        self.assertIn("High-NA EUV", editions["edition-month-07"])
+        self.assertEqual(list(cards)[-2:], ["persona", "share-card"])
+        self.assertIn('id="swat-modal"', doc)
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
 
     def test_news_photos_shared_across_languages_and_scoped_to_their_article(self):
-        doc = self.report()
-        pages = self.sections(doc)
+        doc = self.report()  # active months 7..12 -> no Jan..May news photos embedded (saves ~345 KB!)
         all_active = self.report(range(1, 13))
+        all_editions = self.templates(all_active)
         other_year = self.report((), year="2024")
-        custom = self.report(edits={"months": {"01": {"chronicle": False}, "02": {"chronicle": "本月自定义"}}})
+        custom = self.report(range(1, 13), edits={"months": {"01": {"chronicle": False}, "02": {"chronicle": "本月自定义"}}})
         for key, rel in rw.NEWS_PHOTOS.items():
             month = int(key)
             data = (rw.ASSETS / rel).read_bytes()
             self.assertTrue(data.startswith(b"\xff\xd8"))
             encoded = base64.b64encode(data).decode("ascii")
-            self.assertEqual(doc.count(encoded), 1)
+            self.assertEqual(doc.count(encoded), 0)
             self.assertEqual(all_active.count(encoded), 1)
-            self.assertEqual(pages[f"month-{key}"].count(f'data-photo="{key}"'), 2)
+            self.assertEqual(all_editions[f"edition-month-{key}"].count(f'data-photo="{key}"'), 2)
             self.assertNotIn(encoded, other_year)
             self.assertEqual(encoded in custom, month > 2)
         for unillustrated in ("06", "07"):
-            self.assertNotIn('class="news-hero"', pages[f"month-{unillustrated}"])
+            self.assertNotIn('class="news-hero"', all_editions[f"edition-month-{unillustrated}"])
         self.assertNotIn('class="news-hero"', other_year)
         self.assertNotIn('SpaceX Starship ignition during IFT-5', other_year)
         self.assertEqual(set(rw.NEWS_PHOTOS), {"01", "02", "03", "04", "05"})
-        self.assertIn("NASA 公共领域实拍", pages["month-04"])
-        self.assertIn("NASA Public Domain", pages["month-04"])
-        self.assertIn("第 5 飞资料图", pages["month-05"])
-        self.assertIn("Flight 5 archive", pages["month-05"])
-        self.assertIn("第 12 飞", pages["month-05"])
-        self.assertIn("Codex CLI 产品资料图", pages["month-02"])
-        for document, prefix in ((doc, "month-"), (all_active, "news-")):
-            index = ec.CardIndex()
-            index.feed(document)
-            self.assertEqual(index.illustrated, {prefix+k for k in rw.NEWS_PHOTOS})
-            self.assertTrue(index.illustrated_card("month-04", "full"))
-            self.assertTrue(index.illustrated_card("month-05", "full"))
-            self.assertEqual(index.illustrated_card("month-05", "auto"), prefix=="month-")
-            self.assertFalse(index.illustrated_card("month-06", "full"))
+        self.assertIn("NASA 公共领域实拍", all_editions["edition-month-04"])
+        self.assertIn("NASA Public Domain", all_editions["edition-month-04"])
+        self.assertIn("第 5 飞资料图", all_editions["edition-month-05"])
+        self.assertIn("Flight 5 archive", all_editions["edition-month-05"])
+        self.assertIn("第 12 飞", all_editions["edition-month-05"])
+        self.assertIn("Codex CLI 产品资料图", all_editions["edition-month-02"])
+        index = ec.CardIndex()
+        index.feed(all_active)
+        self.assertEqual(index.illustrated, {f"month-{k}" for k in rw.NEWS_PHOTOS})
+        self.assertTrue(index.illustrated_card("month-04", "full"))
+        self.assertTrue(index.illustrated_card("month-05", "full"))
+        self.assertFalse(index.illustrated_card("month-05", "auto"))
+        self.assertFalse(index.illustrated_card("month-06", "full"))
         for term in ("NASA Public Domain", "CC BY 2.0", "Steve Jurvetson", "Apache License", "OpenClaw Foundation", "Nous Research"):
-            self.assertIn(term, doc)
+            self.assertIn(term, all_active)
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(rw, 'ASSETS', pathlib.Path(tmp)):
             self.assertNotIn('class="news-hero"', rw.issue_card(2, "2026", rw.ISSUES["02"]))
 
@@ -738,19 +745,14 @@ class TestV6Story(unittest.TestCase):
         doc = self.report((4, 8))
         cards = self.sections(doc)
         self.assertNotIn('jump-intro', doc)
-        self.assertNotIn('jump-cover', cards["cover"])
-        self.assertIn('jump-issue" data-to="month-04"', cards["month-03"])
-        self.assertIn('jump-issue" data-to="month-08"', cards["month-05"])
-        self.assertNotIn('jump-issue', cards["month-09"])
+        self.assertIn('jump-bf" data-to="month-04"', cards["before-active"])
         self.assertEqual(doc.count('class="active-month"'), 2)
-        self.assertEqual(doc.count('class="quiet-month"'), 10)
+        self.assertEqual(doc.count('class="quiet-month"'), 0)
         self.assertTrue(set(re.findall(r'data-to="([^"]+)"', doc)) <= cards.keys())
 
     def test_dated_editions_highlight_literal_phrases_in_either_format(self):
         dates = ("05–30", "05–19", "04–20", "01–26", "13–28", "08–30",
                  "01–28", "09–16", "03–29", "06–26", "13–23", "11–24")
-        pairs = {7: ("16–24", ""), 8: ("13–16", ""), 9: ("09", "03–29"),
-                 10: ("06", "07–26"), 11: ("18–19", "20–23"), 12: ("21–22", "11–21")}
         for month, day in enumerate(dates, 1):
             issue = rw.ISSUES[f"{month:02d}"]
             prefix = f"2026.{month:02d}"
@@ -767,26 +769,11 @@ class TestV6Story(unittest.TestCase):
                 self.assertIn(len(expected), (1, 2, 3))
                 for phrase in expected:
                     self.assertIn(f'<mark class="hl">{rw.esc(phrase)}</mark>', layout)
-            if month not in pairs:
-                self.assertNotIn("beats", issue)
-                continue
-            paired = rw.breaking_stage(month, issue)
-            self.assertEqual(len(issue["beats"]), 2)
-            for beat, day in zip(issue["beats"], pairs[month]):
-                self.assertEqual(beat["date"], prefix + ("."+day if day else ""))
-                self.assertEqual(paired.count(f'class="press-date">{beat["date"]}<'), 1)
-                self.assertIn(f'data-brand="{beat["brand"]}"', paired)
-                for lang in ("zh", "en"):
-                    self.assertIn(rw.esc(beat[lang]["lead"]), re.sub(r"<[^>]+>", "", paired))
-                    self.assertEqual(len(beat[lang]["focus"]), 1)
-                    self.assertIn(f'<mark class="hl">{rw.esc(beat[lang]["focus"][0])}</mark>', paired)
         active = self.report(range(1, 13))
-        self.assertEqual(active.count('<template id="edition-news-'), 6)
-        self.assertNotIn('class="slide reader-page quiet"', active)
-        self.assertEqual(active.count('class="slide reader-page"'), 6)
-        # No model tags in this fixture. Twelve active months each have an independent news page, plus penultimate swat-game.
-        self.assertEqual(len(self.sections(active)), 42)
-        self.assertNotIn('id="edition-news-', self.report(()))
+        self.assertEqual(active.count('<template id="edition-month-'), 12)
+        # v8 compressed deck: opening + numbers + apps + clock + heatmap + words + mixtape + 12 months + persona + share-card = 21
+        self.assertEqual(len(self.sections(active)), 21)
+        self.assertNotIn('id="edition-month-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
         for lang in ("zh", "en"):
@@ -803,21 +790,15 @@ class TestV6Story(unittest.TestCase):
     def test_six_posters_and_six_reader_layouts_follow_the_calendar(self):
         active = self.report(range(1, 13))
         posters = self.sections(active)
-        readers = self.sections(self.report(()))
         self.assertEqual(len(set(rw.POSTER_LAYOUTS)), 6)
         self.assertEqual(len(set(rw.READER_LAYOUTS)), 6)
         for month in range(1, 13):
             key = f"month-{month:02}"
-            poster, reader = posters[key], readers[key]
+            poster = posters[key]
             layout = rw.READER_LAYOUTS[(month-1) % 6]
             self.assertIn(f'data-layout="{rw.POSTER_LAYOUTS[(month-1) % 6]}"', poster)
-            self.assertIn(f'data-layout="{layout}"', reader)
-            news = f"news-{month:02}"
-            if month >= 7:
-                self.assertIn(f'<template id="edition-{news}" data-layout="{layout}"', active)
-            else:
-                self.assertIn(f'data-layout="{layout}"', posters[news])
-                self.assertIn('class="reader-body"', posters[news])
+            self.assertIn(f'<template id="edition-{key}" data-layout="{layout}"', active)
+            reader = rw.issue_card(month, "2026", rw.ISSUES[f"{month:02}"])
             self.assertEqual('class="month-ring rise"' in poster, month in (2,8))
             self.assertEqual('class="summit"' in poster, month in (5,11))
             self.assertEqual('class="reader-hero"' in reader, month in (2,8))
@@ -843,13 +824,12 @@ class TestV6Story(unittest.TestCase):
         custom = {"zh": "重读 <原文> 与 A+B", "en": "A+B and news", "date": "<b>7 July</b>",
                   "highlight": {"zh": "<原文>", "en": "A+B"}}
         doc = self.report(edits={"months": {"07": {"chronicle": custom}}})
-        card = self.sections(doc)["news-07"]
-        self.assertIn('<mark class="hl">&lt;原文&gt;</mark>', card)
-        self.assertIn('<mark class="hl">A+B</mark>', card)
-        self.assertIn('&lt;b&gt;7 July&lt;/b&gt;', card)
+        tpl = self.templates(doc)["edition-month-07"]
+        self.assertIn('<mark class="hl">&lt;原文&gt;</mark>', tpl)
+        self.assertIn('<mark class="hl">A+B</mark>', tpl)
+        self.assertIn('&lt;b&gt;7 July&lt;/b&gt;', tpl)
         self.assertNotIn('2026.07.08', doc)
-        self.assertNotIn('edition-news-07', doc)
-        self.assertNotIn('Grok 4.5', card)
+        self.assertNotIn('Grok 4.5', tpl)
         self.assertIn('class="press-date">2026.07</span>',
                       rw.issue_card(7, "2026", rw.month_news({"target_year_int": 2026}, 7, {"chronicle": "自定义"})))
 
@@ -858,9 +838,10 @@ class TestV6Story(unittest.TestCase):
                                   TestV3Data.msg("2026-07-31T23:00"),
                                   TestV3Data.msg("2026-07-31T23:05")])
         cards = self.sections(rw.render_html(data, rw.build_default_editorial(data), False))
-        for key, style in {"heatmap": "push-up", "month-03": "deck-3d", "month-08": "whale-push-left",
-                           "clock": "push-left", "starship": "warp-zoom", "swat-game": "warp-zoom",
-                           "news-07": "logo-burst", "apps": "iris-bloom"}.items():
+        # v8 restrained transition grammar: warp-zoom for climax slides, push-left for narrative flow
+        for key, style in {"numbers": "warp-zoom", "persona": "warp-zoom", "share-card": "warp-zoom",
+                           "opening": "push-left", "apps": "push-left", "clock": "push-left",
+                           "heatmap": "push-left", "month-07": "push-left"}.items():
             self.assertIn(f'data-transition="{style}"', cards[key])
         self.assertIn('stroke-dashoffset="0.62500"', rw.orbit(.375, "test"))
         self.assertIn('width:37.5000%', rw.share_line(.375))
@@ -880,17 +861,20 @@ class TestV6Story(unittest.TestCase):
             "07": {"chronicle": "编辑手记"},
         }})
         cards = self.sections(report)
+        editions = self.templates(report)
         self.assertNotIn("ada-stinger", cards)
         self.assertNotIn("GPT-6 Astra", report)
-        self.assertIn("&lt;龙虾&gt;", cards["month-01"])
-        self.assertIn("News &amp; notes", cards["month-01"])
-        self.assertIn('data-brand="openclaw"', cards["month-01"])
-        self.assertEqual(cards["news-07"].count("编辑手记"), 2)
-        self.assertIn('class="custom-issue"', cards["news-07"])
-        self.assertIn("本月未检测到本地记录", cards["month-02"])
-        quiet = self.sections(self.report(edits={"months": {"02": {"chronicle": False}, "7": {"chronicle": False}}}))
-        self.assertNotIn("Lobster Rush", quiet["month-02"])
-        self.assertNotIn("news-07", quiet)
+        # Quiet custom month 01 lands in before-active with escaped HTML
+        self.assertIn("&lt;龙虾&gt;", cards["before-active"])
+        self.assertIn("News &amp; notes", cards["before-active"])
+        self.assertIn('data-brand="openclaw"', cards["before-active"])
+        # Active custom month 07 renders in month-07 dispatch bar & edition-month-07 template
+        self.assertIn("编辑手记", cards["month-07"])
+        self.assertEqual(editions["edition-month-07"].count("编辑手记"), 2)
+        self.assertIn('class="custom-issue"', editions["edition-month-07"])
+        quiet_doc = self.report(edits={"months": {"02": {"chronicle": False}, "7": {"chronicle": False}}})
+        self.assertNotIn("Lobster Rush", self.sections(quiet_doc)["before-active"])
+        self.assertNotIn("edition-month-07", self.templates(quiet_doc))
 
     def test_real_assets_and_safe_fallbacks_for_brand_families(self):
         matches = {
@@ -942,43 +926,28 @@ class TestV6Story(unittest.TestCase):
     def test_year_specific_flights_and_whale_embed(self):
         doc = self.report()
         cards = self.sections(doc)
-        self.assertIn("starship", cards)
+        # v8 removed deprecated heavy starship/crowns/finale/whale-sprite assets
+        self.assertNotIn("starship", cards)
         self.assertNotIn("starship-log", cards)
-        self.assertIn('id="brand-spacex" fill="currentColor" viewBox="40 0 2176 831"', doc)
-        for name in ("deepseek_whale_girl.webp", "crown_monolith.jpg"):
-            encoded = base64.b64encode((rw.ASSETS / "art" / name).read_bytes()).decode()
-            self.assertEqual(doc.count(encoded), 1)
-        self.assertNotIn("starship_orbit_3d", doc)
-        self.assertNotIn("starship", self.sections(self.report((7,), "2024")))
+        self.assertNotIn("crowns", cards)
+        for retired in ("art/deepseek_whale_girl.webp", "art/crown_monolith.jpg",
+                        "art/starship_catch.jpg", "art/finale_aurora.jpg",
+                        "cinema3d/starship_catch_loop.mp4", "cinema3d/crown_monolith_loop.mp4"):
+            self.assertFalse((rw.ASSETS / retired).exists(), retired)
         no_movies = rw.embedded_cinema_loops(True, "<section></section>")
         self.assertFalse(no_movies)
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(rw, "ASSETS", pathlib.Path(folder)):
-            self.assertNotEqual(rw.transition_for("month-08"), "whale-push-left")
             self.assertFalse(rw.embedded_cinema_loops())
 
     def test_running_sprite_frames_attribution_and_opt_out(self):
-        sprite = (rw.ASSETS / "art/deepseek_whale_girl.webp").read_bytes()
-        self.assertEqual(sprite[:4], b"RIFF")
-        self.assertEqual(sprite[8:12], b"WEBP")
-        chunks = []
-        offset = 12
-        while offset < len(sprite):
-            key, size = struct.unpack_from("<4sI", sprite, offset)
-            chunks.append((key, sprite[offset+8:offset+8+size]))
-            offset += 8 + size + (size & 1)
-        vp8x = dict(chunks)[b"VP8X"]
-        self.assertEqual(vp8x[0] & 0x12, 0x12)  # animated and transparent
-        self.assertEqual([1+int.from_bytes(vp8x[i:i+3],"little") for i in (4,7)], [440,400])
-        frames = [int.from_bytes(chunk[12:15],"little") for key,chunk in chunks if key == b"ANMF"]
-        self.assertEqual(frames, [105]*4)
-        self.assertEqual(dict(chunks)[b"ANIM"][4:6], b"\x00\x00")
-        doc = self.report()
-        for term in ("上善无形", "ZipZipPipe", "CC BY-NC-SA 4.0", "EDMOK/fishrunning", "蓝色大肥鱼档案馆"):
-            self.assertIn(term, doc)
+        # v8 preserves whale fan-art attribution ONLY when collector card 10-blue-whale-girl is drawn
         data = TestV3Data.series([TestV3Data.msg("2026-08-08T02:00")])
-        plain = rw.render_html(data, rw.build_default_editorial(data), include_mascot=False)
+        ed = rw.build_default_editorial(data)
+        whale_doc = rw.render_html(data, ed, include_video=False, card_choice="10-blue-whale-girl")
+        for term in ("上善无形", "ZipZipPipe", "CC BY-NC-SA 4.0", "EDMOK/fishrunning", "蓝色大肥鱼档案馆"):
+            self.assertIn(term, whale_doc)
+        plain = rw.render_html(data, ed, include_video=False, include_mascot=False, card_choice="01-cat-catchphrase")
         self.assertIn('data-transition="push-left"', self.sections(plain)["month-08"])
-        self.assertNotIn(base64.b64encode(sprite).decode(), plain)
         self.assertNotIn("ZipZipPipe", plain)
 
     def test_two_heatmap_bands_retain_dates_weekdays_and_daily_counts(self):
@@ -1055,7 +1024,7 @@ class TestV6Story(unittest.TestCase):
         ed = rw.build_default_editorial(data)
         cards = self.sections(rw.render_html(data, ed))
         self.assertIn('data-final="300.2万"', cards["month-12"])
-        for key in ("cover", "numbers", "word-duel", "apps", "clock", "heatmap", "month-12", "mixtape", "finale"):
+        for key in ("numbers", "apps", "clock", "heatmap", "month-12", "mixtape"):
             self.assertIn('class="counter"', cards[key], key)
 
     def test_word_duel_card_counts_ratios_and_scales(self):
@@ -1089,6 +1058,8 @@ class TestV6Story(unittest.TestCase):
     def test_short_lived_project_callbacks_across_months(self):
         # Verify Mar QClaw debut echoes cleanly into Sep notice & Dec shutdown, plus Apr/Aug sunsets
         data = TestV3Data.series([
+            TestV3Data.msg("2026-03-10T12:00"),
+            TestV3Data.msg("2026-04-10T12:00"),
             TestV3Data.msg("2026-08-14T12:00"),
             TestV3Data.msg("2026-09-10T12:00"),
             TestV3Data.msg("2026-12-24T12:00"),
@@ -1096,26 +1067,26 @@ class TestV6Story(unittest.TestCase):
         ed = rw.build_default_editorial(data)
         doc = rw.render_html(data, ed)
         md = rw.render_markdown(data, ed)
-        cards = self.sections(doc)
-        self.assertIn('class="echo-strip" data-kind="launch"', cards["month-03"])
-        self.assertIn("QClaw", cards["month-03"])
-        self.assertIn('class="echo-strip" data-kind="sunset"', cards["month-04"])
-        self.assertIn("Sora", cards["month-04"])
-        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-08"])
-        self.assertIn("ChatGPT Atlas", cards["news-08"])
-        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-09"])
-        self.assertIn("WorkBuddy", cards["news-09"])
-        self.assertIn('class="echo-strip" data-kind="sunset"', cards["news-12"])
-        self.assertIn("停止运营", cards["news-12"])
+        editions = self.templates(doc)
+        self.assertIn('class="echo-strip" data-kind="launch"', editions["edition-month-03"])
+        self.assertIn("QClaw", editions["edition-month-03"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', editions["edition-month-04"])
+        self.assertIn("Sora", editions["edition-month-04"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', editions["edition-month-08"])
+        self.assertIn("ChatGPT Atlas", editions["edition-month-08"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', editions["edition-month-09"])
+        self.assertIn("WorkBuddy", editions["edition-month-09"])
+        self.assertIn('class="echo-strip" data-kind="sunset"', editions["edition-month-12"])
+        self.assertIn("停止运营", editions["edition-month-12"])
         self.assertIn("03.10 顺风上线", md)
         self.assertIn("12.24 正式停服", md)
-        # Every echo strip carries clean English copy without CJK leakage
         for mk in ("03", "04", "08", "09", "12"):
             en_echo = rw.ISSUES[mk]["echo"]["en"]
             self.assertNotRegex(en_echo["badge"] + en_echo["text"], r"[\u4e00-\u9fff]")
 
     def test_monthly_starship_status_badges_and_flight_16_footage_copy(self):
         data = TestV3Data.series([
+            TestV3Data.msg("2026-05-15T12:00"),
             TestV3Data.msg("2026-07-24T12:00"),
             TestV3Data.msg("2026-09-28T12:00"),
             TestV3Data.msg("2026-11-14T12:00"),
@@ -1124,28 +1095,25 @@ class TestV6Story(unittest.TestCase):
         ed = rw.build_default_editorial(data)
         doc = rw.render_html(data, ed)
         md = rw.render_markdown(data, ed)
-        cards = self.sections(doc)
-        self.assertIn('flight-strip" data-kind="fail"', cards["month-05"])
-        self.assertIn("星舰 F12", cards["month-05"])
-        self.assertIn('flight-strip" data-kind="fail"', cards["news-07"])
-        self.assertIn("星舰 F13", cards["news-07"])
-        self.assertIn('flight-strip" data-kind="ok"', cards["news-09"])
-        self.assertIn("星舰 F14", cards["news-09"])
-        self.assertIn('flight-strip" data-kind="mixed"', cards["news-11"])
-        self.assertIn("星舰 F15", cards["news-11"])
-        self.assertIn("F16 双回收", cards["news-12"])
-        self.assertIn("2026.12.21–22", cards["starship"])
-        self.assertIn("双筷子接住星舰", cards["starship"])
+        editions = self.templates(doc)
+        self.assertIn('flight-strip" data-kind="fail"', editions["edition-month-05"])
+        self.assertIn("星舰 F12", editions["edition-month-05"])
+        self.assertIn('flight-strip" data-kind="fail"', editions["edition-month-07"])
+        self.assertIn("星舰 F13", editions["edition-month-07"])
+        self.assertIn('flight-strip" data-kind="ok"', editions["edition-month-09"])
+        self.assertIn("星舰 F14", editions["edition-month-09"])
+        self.assertIn('flight-strip" data-kind="mixed"', editions["edition-month-11"])
+        self.assertIn("星舰 F15", editions["edition-month-11"])
+        self.assertIn("星舰 F16 · 双回收", editions["edition-month-12"])
         for mk in ("05", "07", "09", "11", "12"):
             en_fl = rw.ISSUES[mk]["flight"]["en"]
             self.assertNotRegex(en_fl["badge"] + en_fl["text"], r"[\u4e00-\u9fff]")
             self.assertIn(rw.ISSUES[mk]["flight"]["zh"]["badge"], md)
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
-        ids = ["cover", "month-echo", "month-02", "month-07", "news-07", "starship", "finale"]
-        self.assertEqual(ec.select_cards("news", ids), ["news-07"])
+        ids = ["opening", "numbers", "apps", "families", "before-active", "month-02", "month-07", "persona", "share-card"]
         self.assertEqual(ec.select_cards("months", ids), ["month-02", "month-07"])
-        self.assertEqual(ec.select_cards("core", ids), ["cover", "month-echo", "month-02", "starship", "finale"])
+        self.assertEqual(ec.select_cards("core", ids), ["opening", "numbers", "apps", "families", "before-active", "persona", "share-card"])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(ec, "find_browser", return_value="chrome"):
             path = pathlib.Path(directory) / "index.html"
             path.write_text("".join(f'<section class="slide" id="{key}"></section>' for key in ids))
@@ -1817,7 +1785,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
 
         idx = ec.CardIndex()
         idx.feed(doc_vid)
-        self.assertEqual(idx.ids[-4:], ["finale", "share-card", "swat-game", "ada-stinger"])
+        self.assertEqual(idx.ids[-2:], ["persona", "share-card"])
         self.assertIn("share-card", ec.DEFAULT_CARDS)
         self.assertIn("share-card", ec.select_cards("core", idx.ids))
 
@@ -1832,7 +1800,9 @@ class TestV67CollectorShareCard(unittest.TestCase):
         # Never used Claude -> must NOT falsely brag "Claude 0 封号 · 稳如老狗"
         self.assertNotIn("稳如老狗", sec)
         self.assertIn("Codex", sec)
-        self.assertIn("gemini-4-neon-xhigh", sec)
+        # v8 normalizes effort suffixes cleanly via public_model_name()
+        self.assertIn("Gemini 4 Neon", sec)
+        self.assertNotIn("gemini-4-neon-xhigh", sec)
         self.assertNotIn('data-pack-video="card_pack_open"', TestV6Story.sections(doc_novid)["share-card"])
 
         # Dynamic Claude ban note ONLY appears when Claude was actually used or bans reported (zero pill chips!)
@@ -1851,12 +1821,12 @@ class TestV67CollectorShareCard(unittest.TestCase):
         self.assertIn("Claude 封号 ×5", c_danger)
         self.assertIn("越封越勇", c_danger)
 
-        # Non-2026 report: share-card draws only from timeless editions; swat-game closes report (no ada-stinger)
+        # Non-2026 report: share-card draws only from timeless editions and closes the report
         m25 = TestV3Data.series([TestV3Data.msg("2025-05-01T10:00")], "2025")
         doc25 = rw.render_html(m25, rw.build_default_editorial(m25), include_video=False)
         idx25 = ec.CardIndex()
         idx25.feed(doc25)
-        self.assertEqual(idx25.ids[-3:], ["finale", "share-card", "swat-game"])
+        self.assertEqual(idx25.ids[-2:], ["persona", "share-card"])
         cid25 = re.search(r'data-card-id="([^"]+)"', doc25).group(1)
         self.assertTrue(next(c for c in rw.CARD_CATALOG if c["id"] == cid25)["timeless"])
 
@@ -1891,14 +1861,17 @@ class TestV67CollectorShareCard(unittest.TestCase):
         self.assertIn('data-card-flip', doc_blg)
         self.assertIn('class="cc-face cc-back"', doc_blg)
         self.assertIn('NO. 15 / 16 · UR · 0.5%', doc_blg)
-        self.assertIn('id="swat-game"', doc_blg)
+        # v8 moved swat arcade into on-demand #swat-modal triggered from share-card
+        self.assertIn('id="swat-modal"', doc_blg)
+        self.assertIn('data-open-swat', doc_blg)
         self.assertIn('data-swat-arena', doc_blg)
         self.assertIn('#brand-openai', doc_blg)
         self.assertIn('#brand-claude', doc_blg)
 
-        # --no-game omits closing bonus arcade cleanly
+        # --no-game omits bonus arcade modal & trigger cleanly
         doc_nogame = rw.render_html(metrics, ed, include_video=False, include_game=False, card_choice="math")
-        self.assertNotIn('id="swat-game"', doc_nogame)
+        self.assertNotIn('id="swat-modal"', doc_nogame)
+        self.assertNotIn('data-open-swat', TestV6Story.sections(doc_nogame)["share-card"])
         self.assertIn('data-card-id="14-math-722"', doc_nogame)
 
         # --no-mascot excludes fan-art whale card from automatic blind-box draws
@@ -2090,6 +2063,163 @@ class TestV67CollectorShareCard(unittest.TestCase):
                 self.assertEqual(ec.main(["--html", str(source), "--cards", "cover", "--preset", "card"]), 0)
                 self.assertEqual(ec.main(["--html", str(source), "--cards", "cover", "--preset", "story"]), 0)
             self.assertEqual(seen_names, ["01-cover.png", "01-cover-story.png"])
+
+
+class TestV80T3InspiredAndCompression(unittest.TestCase):
+    def test_public_model_name_and_offline_api_spend(self):
+        # Effort/reasoning suffixes stripped cleanly so variants unify
+        self.assertEqual(cc.public_model_name("gemini-4-neon-xhigh"), "Gemini 4 Neon")
+        self.assertEqual(cc.public_model_name("Gemini 4 Neon (High)"), "Gemini 4 Neon")
+        self.assertEqual(cc.public_model_name("gpt-6.3-astra-medium"), "GPT-6.3 Astra")
+        self.assertEqual(cc.public_model_name("claude-opus-4-6-max"), "Claude Opus 4.6")
+        self.assertEqual(cc.public_model_name("deepseek-v4-pro"), "DeepSeek V4")
+
+        # Equivalent API spend with cached read/write discount: (model, t_in, t_cr, t_cw, t_out)
+        usd_std = cc.estimate_turn_usd("gpt-6.3-astra", 1_000_000, 0, 0, 100_000)
+        usd_cached = cc.estimate_turn_usd("gpt-6.3-astra", 1_000_000, 900_000, 0, 100_000)
+        self.assertGreater(usd_std, usd_cached)
+        self.assertGreater(usd_cached, 0)
+        self.assertEqual(cc.estimate_turn_usd("", 1000, 0, 0, 1000), 0.0)
+
+    def test_quiet_window_family_timeline_launches_and_orchestration(self):
+        tz = dt.timezone(dt.timedelta(hours=8))
+        # Quiet window: active 09:00..23:59, silent 01:00..08:00
+        hourly = [4, 0, 0, 0, 0, 0, 0, 0, 1, 15, 22, 30, 28, 25, 30, 35, 32, 28, 20, 18, 25, 30, 22, 12]
+        qw = cc._compute_quiet_window(hourly)
+        self.assertIsNotNone(qw)
+        self.assertEqual((qw["from"], qw["to"]), (1, 9))
+        self.assertEqual(qw["length"], 8)
+
+        # Full v8 aggregation exercising families, spend, launches, orchestration, city, thread ribbon & behavior title
+        sessions = []
+        # 1. Early adopter launch hits (GPT-6.2 Astra released 2026-11-17T18:00Z)
+        # Plus multi-day longest thread across 3 days (12 user turns)
+        long_msgs = []
+        base_l = dt.datetime(2026, 11, 17, 20, 30, tzinfo=dt.timezone.utc).timestamp()  # 2.5h after GPT-6.2 Astra launch!
+        for d in range(3):
+            for k in range(4):
+                ts = base_l + d * 86400 + k * 600
+                long_msgs.append(cc.MessageRec(ts, "user", f"重构架构第 {d}-{k} 步", model="gpt-6.2-astra"))
+                long_msgs.append(cc.MessageRec(ts + 120, "assistant", "已完成架构重构与测试。" * 10,
+                                               model="gpt-6.2-astra", tokens_in=50_000, tokens_out=12_000, tokens_cache_read=30_000))
+        sessions.append(cc.SessionRec("codex", "Codex", "s-long", title="架构重构主线", project="WrappedV8", messages=long_msgs))
+
+        # 2. Late-November shift to Gemini (higher spend, fewer prompts -> contrast headline!)
+        nov_msgs = []
+        nov_base = dt.datetime(2026, 11, 26, 10, 0, tzinfo=tz).timestamp()
+        for k in range(6):
+            ts = nov_base + k * 900
+            nov_msgs.append(cc.MessageRec(ts, "user", f"Gemini 深度设计 {k}", model="gemini-4-neon-xhigh"))
+            nov_msgs.append(cc.MessageRec(ts + 180, "assistant", "详细设计方案如下。" * 15,
+                                          model="gemini-4-neon-xhigh", tokens_in=4_000_000, tokens_out=400_000, tokens_cache_read=1_000_000))
+        sessions.append(cc.SessionRec("antigravity", "Antigravity", "s-nov", title="视觉系统设计", project="WrappedV8", messages=nov_msgs))
+
+        # 3. Super workday (>24h combined agent runtime on 2026-12-20) + Away work + Cross-model handoffs via t3_extra
+        dec_base = dt.datetime(2026, 12, 20, 10, 0, tzinfo=tz).timestamp()
+        provider_turns = []
+        for agent_i in range(12):
+            # 12 concurrent agents running 2.5h each (<=3h realism cap) = 30.0h > 24h in one calendar day!
+            provider_turns.append({
+                "thread_id": f"t3-th-{agent_i}",
+                "native_ids": [],
+                "title": f"并行任务 {agent_i}",
+                "started_at": dec_base + 1800,
+                "ended_at": dec_base + 1800 + 9000,
+                "model": "gpt-6.3-astra",
+                "usage_status": "",
+                "local_command": False,
+            })
+        # Human prompts: 4 quick bursts at 10:00, then a 5h break until 15:05 while agents keep working!
+        dec_msgs = []
+        for k in range(4):
+            dec_msgs.append(cc.MessageRec(dec_base + k * 60, "user", f"启动六个子代理并行干活 {k}", model="gpt-6.3-astra"))
+            dec_msgs.append(cc.MessageRec(dec_base + k * 60 + 20, "assistant", "已派发。", model="gpt-6.3-astra", tokens_in=100_000, tokens_out=20_000))
+        for k in range(2):
+            dec_msgs.append(cc.MessageRec(dec_base + 5 * 3600 + 300 + k * 60, "user", f"回来验收成果 {k}", model="gpt-6.3-astra"))
+            dec_msgs.append(cc.MessageRec(dec_base + 5 * 3600 + 330 + k * 60, "assistant", "全部完成。", model="gpt-6.3-astra", tokens_in=100_000, tokens_out=20_000))
+        sessions.append(cc.SessionRec("codex", "Codex", "s-dec", title="并发冲刺", project="WrappedV8", messages=dec_msgs))
+        t3_extra = {
+            "provider_turns": provider_turns,
+            "handoffs": [
+                {"thread_id": "t3-th-0", "ended_at": dec_base + 7200, "from_model": "gemini-4-neon-xhigh", "to_model": "gpt-6.3-astra"}
+                for _ in range(12)
+            ],
+            "phone_prompts": 15,
+        }
+        metrics = cc.aggregate_year(sessions, "2026", tz, [], user_name="Tester", t3_extra=t3_extra)
+        self.assertGreaterEqual(metrics["spend"]["total_usd"], 10.0)
+        self.assertEqual(metrics["spend"]["contrast"]["prompt_family"], "openai")
+        self.assertEqual(metrics["spend"]["contrast"]["spend_family"], "gemini")
+        self.assertIsNotNone(metrics["family_timeline"])
+        self.assertGreaterEqual(len(metrics["family_timeline"]["periods"]), 3)
+        self.assertGreaterEqual(metrics["family_timeline"]["switches"], 1)
+        self.assertTrue(any("GPT-6.2 Astra" in x["model"] and x["wait_hours"] < 4.0 for x in metrics["model_launches"]))
+        self.assertGreaterEqual(metrics["orchestration"]["peak_concurrent"]["count"], 6)
+        self.assertIsNotNone(metrics["orchestration"]["super_workday"])
+        self.assertGreater(metrics["orchestration"]["super_workday"]["agent_hours"], 24.0)
+        self.assertIsNotNone(metrics["orchestration"]["away_work"])
+        self.assertGreater(metrics["orchestration"]["away_work"]["away_hours"], 2.0)
+        self.assertEqual(metrics["orchestration"]["handoffs"][0]["from"], "Gemini 4 Neon")
+        self.assertEqual(metrics["orchestration"]["handoffs"][0]["to"], "GPT-6.3 Astra")
+        self.assertEqual(metrics["orchestration"]["handoffs"][0]["tasks"], 12)
+        self.assertEqual(len(metrics["longest_session_days"]), 3)
+        self.assertTrue(metrics["behavior_title"].get("zh"))
+
+        ed = rw.build_default_editorial(metrics)
+        html_doc = rw.render_html(metrics, ed, include_video=False)
+        cards = TestV6Story.sections(html_doc)
+        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "persona", "share-card"):
+            self.assertIn(sid, cards, f"Missing v8 slide {sid}")
+        self.assertIn('class="laps-canvas"', cards["orchestration"])
+        self.assertIn('class="sankey-ribbon', cards["orchestration"])
+        self.assertIn('class="cash-svg"', cards["spend"])
+        self.assertIn('class="launch-row rise is-best"', cards["launches"])
+        self.assertIn('class="city-canvas"', cards["heatmap"])
+        self.assertIn('class="thread-canvas"', cards["mixtape"])
+        self.assertIn('class="behavior-badge rise"', cards["persona"])
+        self.assertIn('class="quiet-band"', cards["clock"])
+
+        md_doc = rw.render_markdown(metrics, ed)
+        self.assertIn("等效 API 算力账单", md_doc)
+        self.assertIn("## Agent 编排与深度画像", md_doc)
+        self.assertIn("抢鲜试新最快", md_doc)
+
+    def test_t3_v8_scheduled_import_mobile_turns_and_subagent_handoffs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            db = root / ".t3" / "userdata" / "statev2.sqlite"
+            db.parent.mkdir(parents=True)
+            conn = sqlite3.connect(str(db))
+            conn.execute("CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT, thread_id TEXT, driver TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, default_provider TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT, provider TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_messages (message_id TEXT, thread_id TEXT, run_id TEXT, role TEXT, text TEXT, created_at TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_provider_turns (turn_id TEXT, thread_id TEXT, provider_thread_id TEXT, state TEXT, started_at TEXT, completed_at TEXT, payload_json TEXT)")
+            conn.execute("CREATE TABLE orchestration_v2_projection_subagents (subagent_id TEXT, thread_id TEXT, run_id TEXT, driver TEXT, origin TEXT, completed_at TEXT, payload_json TEXT)")
+            conn.execute("INSERT INTO orchestration_v2_projection_provider_threads VALUES ('pt-p','th-p','antigravity',?)", (json.dumps({"nativeThreadRef": {"nativeId": "nat-p"}}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_threads VALUES ('th-p','主线程','antigravity',?)", (json.dumps({"modelSelection": {"model": "gemini-4-neon-xhigh"}}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_threads VALUES ('import:old','导入历史','codex',?)", (json.dumps({}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_runs VALUES ('r1','th-p','antigravity',?)", (json.dumps({"modelSelection": {"model": "gemini-4-neon-xhigh"}}),))
+            # Mobile human message + scheduledTaskId automated message
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m1','th-p','r1','user','手机发来的真实消息','2026-12-01T10:00:00Z',?)",
+                         (json.dumps({"createdBy": "user", "creationSource": "mobile"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_messages VALUES ('m2','th-p','r2','user','自动定时任务推送','2026-12-01T11:00:00Z',?)",
+                         (json.dumps({"createdBy": "user", "scheduledTaskId": "sched-99"}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_provider_turns VALUES ('turn-1','th-p','pt-p','completed','2026-12-01T10:00:00Z','2026-12-01T10:05:00Z',?)",
+                         (json.dumps({"turnTokenUsage": {"usageStatus": "complete", "models": ["gemini-4-neon-xhigh"], "inputTokens": 12000, "outputTokens": 3000, "cachedInputTokens": 4000}}),))
+            conn.execute("INSERT INTO orchestration_v2_projection_subagents VALUES ('sub-1','th-p','r1','codex','app_owned','2026-12-01T10:03:00Z',?)",
+                         (json.dumps({"model": "gpt-6.3-astra"}),))
+            conn.commit()
+            conn.close()
+            with mock.patch.object(pathlib.Path, "home", return_value=root):
+                ctx = cc.collect_t3_context()
+            self.assertEqual(ctx["phone_prompts"], 1)
+            self.assertEqual(len(ctx["agent_msg_fps"].get("nat-p", set())), 1)  # scheduledTaskId stripped!
+            self.assertEqual(len(ctx["provider_turns"]), 1)
+            self.assertEqual(ctx["provider_turns"][0]["cached_input_tokens"], 4000)
+            self.assertEqual(len(ctx["handoffs"]), 1)
+            self.assertEqual(ctx["handoffs"][0]["from_model"], "gemini-4-neon-xhigh")
+            self.assertEqual(ctx["handoffs"][0]["to_model"], "gpt-6.3-astra")
 
 
 if __name__ == "__main__":

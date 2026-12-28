@@ -37,7 +37,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "7.1.0"
+SCRIPT_VERSION = "8.0.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -788,7 +788,11 @@ def _asst_prefix_fp(text: str) -> str:
 
 
 class MessageRec:
-    __slots__ = ("ts", "role", "text", "chars", "model", "tokens_in", "tokens_out", "msg_id", "full_fp")
+    __slots__ = (
+        "ts", "role", "text", "chars", "model",
+        "tokens_in", "tokens_out", "tokens_cache_read", "tokens_cache_write",
+        "msg_id", "full_fp",
+    )
 
     def __init__(
         self,
@@ -801,6 +805,8 @@ class MessageRec:
         tokens_out: int = 0,
         msg_id: str = "",
         full_fp: str = "",
+        tokens_cache_read: int = 0,
+        tokens_cache_write: int = 0,
     ) -> None:
         self.ts = ts
         self.role = role  # "user" or "assistant"
@@ -809,6 +815,8 @@ class MessageRec:
         self.model = _sanitize_unicode(model or "")
         self.tokens_in = tokens_in
         self.tokens_out = tokens_out
+        self.tokens_cache_read = tokens_cache_read
+        self.tokens_cache_write = tokens_cache_write
         self.msg_id = msg_id
         self.full_fp = full_fp or _full_msg_fp(text)
 
@@ -943,6 +951,8 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
         excluded_chars = 0
         msgs: List[MessageRec] = []
         seen_item_ids: Set[str] = set()
+        last_total_tok_sig: Optional[Tuple[int, int, int, int]] = None
+        pending_tok = [0, 0, 0, 0]  # in, cache_read, cache_write, out
         try:
             fallback_ts = fp.stat().st_mtime
         except OSError:
@@ -986,6 +996,36 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
                     if not project and payload.get("cwd"):
                         project = project_name_from_cwd(payload.get("cwd"))
                         project_key = project_key_from_cwd(payload.get("cwd"))
+                elif otype == "event_msg" and isinstance(payload, dict) and payload.get("type") == "token_count":
+                    info = payload.get("info")
+                    if isinstance(info, dict):
+                        tot_u = info.get("total_token_usage") or {}
+                        last_u = info.get("last_token_usage") or {}
+                        if isinstance(last_u, dict) and last_u:
+                            sig = (
+                                int(tot_u.get("input_tokens") or 0),
+                                int(tot_u.get("cached_input_tokens") or 0),
+                                int(tot_u.get("cache_write_input_tokens") or 0),
+                                int(tot_u.get("output_tokens") or 0),
+                            ) if isinstance(tot_u, dict) and tot_u else None
+                            if sig is None or sig != last_total_tok_sig:
+                                if sig is not None:
+                                    last_total_tok_sig = sig
+                                li = int(last_u.get("input_tokens") or 0)
+                                lcr = int(last_u.get("cached_input_tokens") or 0)
+                                lcw = int(last_u.get("cache_write_input_tokens") or 0)
+                                lo = int(last_u.get("output_tokens") or 0)
+                                if li > 0 or lo > 0:
+                                    if msgs and msgs[-1].role == "assistant":
+                                        msgs[-1].tokens_in += li
+                                        msgs[-1].tokens_cache_read += lcr
+                                        msgs[-1].tokens_cache_write += lcw
+                                        msgs[-1].tokens_out += lo
+                                    else:
+                                        pending_tok[0] += li
+                                        pending_tok[1] += lcr
+                                        pending_tok[2] += lcw
+                                        pending_tok[3] += lo
                 elif otype == "response_item" and isinstance(payload, dict):
                     if payload.get("type") == "message":
                         item_id = str(payload.get("id") or "")
@@ -1010,8 +1050,14 @@ def collect_codex(target_year: Optional[int], discovery_only: bool = False) -> T
                             if txt and ts:
                                 msgs.append(MessageRec(
                                     ts=ts, role="assistant", text=txt[:400], chars=len(txt),
-                                    model=current_model, msg_id=item_id, full_fp=_full_msg_fp(txt),
+                                    model=current_model,
+                                    tokens_in=pending_tok[0],
+                                    tokens_cache_read=pending_tok[1],
+                                    tokens_cache_write=pending_tok[2],
+                                    tokens_out=pending_tok[3],
+                                    msg_id=item_id, full_fp=_full_msg_fp(txt),
                                 ))
+                                pending_tok = [0, 0, 0, 0]
         except Exception:
             continue
 
@@ -1242,7 +1288,9 @@ def collect_antigravity(target_year: Optional[int], discovery_only: bool = False
                         if isinstance(si, int) and ("PLANNER_RESPONSE", si) in full_by_step:
                             raw_c = full_by_step[("PLANNER_RESPONSE", si)]
                     if isinstance(raw_c, str) and raw_c.strip() and ts:
-                        t_in = int(obj.get("input_tokens") or 0) + int(obj.get("cache_read_tokens") or 0)
+                        t_cr = int(obj.get("cache_read_tokens") or 0)
+                        t_cw = int(obj.get("cache_creation_tokens") or obj.get("cache_write_tokens") or 0)
+                        t_in = int(obj.get("input_tokens") or 0) + t_cr + t_cw
                         t_out = int(obj.get("output_tokens") or 0)
                         clean_asst = raw_c.strip()
                         msgs.append(
@@ -1254,6 +1302,8 @@ def collect_antigravity(target_year: Optional[int], discovery_only: bool = False
                                 model=current_model,
                                 tokens_in=t_in,
                                 tokens_out=t_out,
+                                tokens_cache_read=t_cr,
+                                tokens_cache_write=t_cw,
                                 full_fp=_full_msg_fp(clean_asst),
                             )
                         )
@@ -1343,7 +1393,9 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                     seen_msg_ids.add(mid)
                 model = normalize_model(msg_obj.get("model"))
                 usage = msg_obj.get("usage") or {}
-                t_in = int(usage.get("input_tokens") or 0) + int(usage.get("cache_read_input_tokens") or 0)
+                t_cr = int(usage.get("cache_read_input_tokens") or 0)
+                t_cw = int(usage.get("cache_creation_input_tokens") or 0)
+                t_in = int(usage.get("input_tokens") or 0) + t_cr + t_cw
                 t_out = int(usage.get("output_tokens") or 0)
                 if otype == "user":
                     raw_u = extract_text_from_content(msg_obj.get("content"))
@@ -1365,6 +1417,8 @@ def collect_claude_code(target_year: Optional[int], discovery_only: bool = False
                                 model=model,
                                 tokens_in=t_in,
                                 tokens_out=t_out,
+                                tokens_cache_read=t_cr,
+                                tokens_cache_write=t_cw,
                             )
                         )
         except Exception:
@@ -1582,9 +1636,13 @@ def collect_t3_context() -> Dict[str, Any]:
         "titles": {},
         "delegated_native_ids": set(),
         "scheduled_native_ids": set(),
+        "imported_native_ids": set(),
         "agent_msg_fps": collections.defaultdict(set),
         "human_msg_fps": collections.defaultdict(set),
         "agent_asst_sigs": collections.defaultdict(list),
+        "provider_turns": [],
+        "handoffs": [],
+        "phone_prompts": 0,
     }
     try:
         t3_db = pathlib.Path.home() / ".t3/userdata/statev2.sqlite"
@@ -1597,11 +1655,15 @@ def collect_t3_context() -> Dict[str, Any]:
     titles: Dict[str, str] = {}
     delegated_native_ids: Set[str] = set()
     scheduled_native_ids: Set[str] = set()
+    imported_native_ids: Set[str] = set()
     native_to_thread: Dict[str, str] = {}
     thread_to_natives: Dict[str, Set[str]] = collections.defaultdict(set)
     agent_msg_fps: Dict[str, Set[str]] = collections.defaultdict(set)
     human_msg_fps: Dict[str, Set[str]] = collections.defaultdict(set)
     agent_asst_sigs: Dict[str, List[Tuple[str, int, Optional[float], bool]]] = collections.defaultdict(list)
+    provider_turns: List[Dict[str, Any]] = []
+    handoffs: List[Dict[str, Any]] = []
+    phone_prompts = 0
     available = False
 
     try:
@@ -1747,7 +1809,15 @@ def collect_t3_context() -> Dict[str, Any]:
                     if role == "user":
                         cby = str(pd.get("createdBy") or "").lower()
                         sender_t = pd.get("senderThreadId")
-                        is_agent = (cby == "agent") or bool(sender_t)
+                        sched_tid = pd.get("scheduledTaskId")
+                        is_import_thread = (not rid_s) and (tid_s.startswith("import:") or tid_s.startswith("thread:import:"))
+                        is_async_answer = mid_s.startswith("async-answer:")
+                        if is_import_thread:
+                            for nid in nids:
+                                imported_native_ids.add(nid)
+                        is_agent = (cby == "agent") or bool(sender_t) or bool(sched_tid) or is_async_answer
+                        if not is_agent and cby == "user" and str(pd.get("creationSource") or "").lower() == "mobile":
+                            phone_prompts += 1
                         if mid_s:
                             msg_is_agent_user[mid_s] = is_agent
                         if rid_s:
@@ -1788,6 +1858,107 @@ def collect_t3_context() -> Dict[str, Any]:
                     is_sched = tid_s in scheduled_threads
                     for nid in thread_to_natives.get(tid_s, ()):
                         agent_asst_sigs[nid].append((pfx, clen, ts_a, is_sched))
+
+        # Read T3 provider turns for exact concurrency/away-work/>24h-workday spans & token reconciliation
+        if "orchestration_v2_projection_provider_turns" in tables:
+            ptcols = {r[1] for r in cur.execute("PRAGMA table_info('orchestration_v2_projection_provider_turns')")}
+            if {"thread_id", "started_at", "completed_at", "payload_json"} <= ptcols:
+                has_del_at = "deleted_at" in tcols
+                has_def_prov = "default_provider" in tcols
+                has_pt_id = "provider_thread_id" in ptcols
+                pt_sql = (
+                    "SELECT turn.thread_id, "
+                    f"{'turn.provider_thread_id' if has_pt_id else 'NULL'}, "
+                    "turn.started_at, turn.completed_at, turn.payload_json, "
+                    f"{'thread.default_provider' if has_def_prov else 'NULL'}, thread.payload_json "
+                    "FROM orchestration_v2_projection_provider_turns AS turn "
+                    "JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = turn.thread_id "
+                    f"WHERE {'thread.deleted_at IS NULL AND ' if has_del_at else ''}turn.completed_at IS NOT NULL"
+                )
+                for tid, ptid, s_at, e_at, pjson, def_prov, tpjson in cur.execute(pt_sql):
+                    ts_e = parse_timestamp(e_at)
+                    ts_s = parse_timestamp(s_at)
+                    if ts_e is None:
+                        continue
+                    tid_s = str(tid or "")
+                    pd = {}
+                    if pjson:
+                        try:
+                            pd = json.loads(pjson)
+                        except Exception:
+                            pd = {}
+                    tu = pd.get("turnTokenUsage") if isinstance(pd.get("turnTokenUsage"), dict) else {}
+                    t_models = tu.get("models") if isinstance(tu.get("models"), list) else []
+                    raw_model = (t_models[0] if t_models else None) or pd.get("model")
+                    if not raw_model and tpjson:
+                        try:
+                            tpd = json.loads(tpjson)
+                            ms = tpd.get("modelSelection") if isinstance(tpd.get("modelSelection"), dict) else {}
+                            raw_model = ms.get("model")
+                        except Exception:
+                            pass
+                    nids_for_t = list(thread_to_natives.get(tid_s, ()))
+                    provider_turns.append({
+                        "thread_id": tid_s,
+                        "native_ids": nids_for_t,
+                        "title": thread_titles.get(tid_s, ""),
+                        "started_at": ts_s,
+                        "ended_at": ts_e,
+                        "driver": str(def_prov or ""),
+                        "model": normalize_model(raw_model),
+                        "usage_status": str(tu.get("usageStatus") or ""),
+                        "local_command": bool(tu.get("localCommand")),
+                        "input_tokens": int(tu.get("inputTokens") or 0),
+                        "cached_input_tokens": int(tu.get("cachedInputTokens") or 0),
+                        "cache_creation_tokens": int(tu.get("cacheCreationTokens") or 0),
+                        "output_tokens": int(tu.get("outputTokens") or 0),
+                    })
+
+        # Read T3 cross-model subagent handoffs (origin = 'app_owned')
+        if "orchestration_v2_projection_subagents" in tables:
+            subcols = {r[1] for r in cur.execute("PRAGMA table_info('orchestration_v2_projection_subagents')")}
+            if {"thread_id", "completed_at", "payload_json"} <= subcols:
+                has_origin = "origin" in subcols
+                has_driver = "driver" in subcols
+                has_run = "run_id" in subcols and "orchestration_v2_projection_runs" in tables
+                sub_sql = (
+                    "SELECT sub.thread_id, sub.completed_at, "
+                    f"{'run.provider' if has_run else 'NULL'}, "
+                    f"{'run.payload_json' if has_run else 'NULL'}, "
+                    f"{'sub.driver' if has_driver else 'NULL'}, "
+                    "sub.payload_json "
+                    "FROM orchestration_v2_projection_subagents AS sub "
+                    + ("LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = sub.run_id " if has_run else "")
+                    + f"WHERE {'sub.origin = \"app_owned\" AND ' if has_origin else ''}sub.completed_at IS NOT NULL"
+                )
+                for tid, e_at, f_drv, r_json, t_drv, s_json in cur.execute(sub_sql):
+                    ts_e = parse_timestamp(e_at)
+                    if ts_e is None:
+                        continue
+                    f_mod = ""
+                    t_mod = ""
+                    if r_json:
+                        try:
+                            rpd = json.loads(r_json)
+                            ms = rpd.get("modelSelection") if isinstance(rpd.get("modelSelection"), dict) else {}
+                            f_mod = normalize_model(ms.get("model"))
+                        except Exception:
+                            pass
+                    if s_json:
+                        try:
+                            spd = json.loads(s_json)
+                            t_mod = normalize_model(spd.get("model"))
+                        except Exception:
+                            pass
+                    if f_mod and t_mod:
+                        handoffs.append({
+                            "thread_id": str(tid or ""),
+                            "ended_at": ts_e,
+                            "from_driver": str(f_drv or ""),
+                            "from_model": f_mod,
+                            "to_driver": str(t_drv or ""),
+                            "to_model": t_mod,
+                        })
     except Exception:
         return empty
     finally:
@@ -1798,9 +1969,13 @@ def collect_t3_context() -> Dict[str, Any]:
         "titles": titles,
         "delegated_native_ids": delegated_native_ids,
         "scheduled_native_ids": scheduled_native_ids,
+        "imported_native_ids": imported_native_ids,
         "agent_msg_fps": agent_msg_fps,
         "human_msg_fps": human_msg_fps,
         "agent_asst_sigs": agent_asst_sigs,
+        "provider_turns": provider_turns,
+        "handoffs": handoffs,
+        "phone_prompts": phone_prompts,
     }
 
 
@@ -3579,6 +3754,518 @@ def detect_claude_bans(sessions: Iterable[SessionRec], year: Optional[int], tz: 
 # Aggregation Pipeline
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# v8.0 Model Families, Public Naming, API-Equivalent Pricing & Launch Radar
+# ---------------------------------------------------------------------------
+
+FAMILY_LABELS: Dict[str, Tuple[str, str]] = {
+    "claude": ("Claude", "Claude"),
+    "openai": ("OpenAI", "OpenAI"),
+    "gemini": ("Gemini", "Gemini"),
+    "deepseek": ("DeepSeek", "DeepSeek"),
+    "kimi": ("Kimi", "Kimi"),
+    "qwen": ("Qwen", "Qwen"),
+    "minimax": ("MiniMax", "MiniMax"),
+    "other": ("其他", "Other"),
+}
+
+# Offline public API list rates (USD per 1M tokens): (input, cache_read, cache_write, output)
+# Strictly used to estimate API-equivalent compute value (not actual subscription cost).
+_API_RATE_RULES: List[Tuple[re.Pattern, Tuple[float, float, float, float]]] = [
+    (re.compile(r"claude.*opus[- _.]*(?:4[._-]5|4[._-]6|5)", re.I), (5.0, 0.50, 6.25, 25.0)),
+    (re.compile(r"claude.*opus", re.I), (15.0, 1.50, 18.75, 75.0)),
+    (re.compile(r"claude.*(?:sonnet|fable)", re.I), (3.0, 0.30, 3.75, 15.0)),
+    (re.compile(r"claude.*haiku", re.I), (1.0, 0.10, 1.25, 5.0)),
+    (re.compile(r"gpt[- _.]*6.*(?:astra|pro)", re.I), (2.5, 0.25, 2.50, 15.0)),
+    (re.compile(r"gpt[- _.]*6", re.I), (1.25, 0.125, 1.25, 10.0)),
+    (re.compile(r"(?:gpt[- _.]*5|codex)", re.I), (1.75, 0.175, 1.75, 14.0)),
+    (re.compile(r"gpt[- _.]*4\.1[- _.]*mini|gpt[- _.]*4o[- _.]*mini", re.I), (0.40, 0.10, 0.40, 1.60)),
+    (re.compile(r"gpt[- _.]*4", re.I), (2.50, 1.25, 2.50, 10.0)),
+    (re.compile(r"\bo[34](?:[- _.]*mini)?\b", re.I), (2.00, 0.50, 2.00, 8.00)),
+    (re.compile(r"gemini.*(?:flash|carbon|helium|lite)", re.I), (0.50, 0.05, 0.50, 3.00)),
+    (re.compile(r"gemini|neon|hydrogen", re.I), (2.00, 0.20, 2.00, 12.00)),
+    (re.compile(r"deepseek.*r1", re.I), (0.55, 0.14, 0.55, 2.19)),
+    (re.compile(r"deepseek", re.I), (0.28, 0.028, 0.28, 0.42)),
+    (re.compile(r"kimi|moonshot", re.I), (0.60, 0.15, 0.60, 2.50)),
+    (re.compile(r"qwen", re.I), (0.40, 0.10, 0.40, 1.60)),
+    (re.compile(r"minimax|abab", re.I), (0.30, 0.03, 0.30, 1.20)),
+]
+
+# Major 2026 model launch UTC timestamps (YYYY-MM-DDTHH:00:00Z) for Early-Adopter Speed ranking.
+MODEL_LAUNCHES_2026: Dict[str, Tuple[str, str, str]] = {
+    "claude-opus-4-6": ("Opus 4.6", "claude", "2026-02-05T17:00:00Z"),
+    "claude-sonnet-4-6": ("Sonnet 4.6", "claude", "2026-02-17T17:00:00Z"),
+    "gpt-5.3-codex": ("GPT-5.3 Codex", "openai", "2026-02-05T18:00:00Z"),
+    "gpt-5.4": ("GPT-5.4", "openai", "2026-03-05T18:00:00Z"),
+    "gemini-3.1-pro": ("Gemini 3.1 Pro", "gemini", "2026-02-19T17:00:00Z"),
+    "deepseek-v4": ("DeepSeek V4", "deepseek", "2026-08-21T12:00:00Z"),
+    "kimi-k2.6": ("Kimi K2.6", "kimi", "2026-07-14T10:00:00Z"),
+    "claude-opus-5-5": ("Opus 5.5", "claude", "2026-09-22T16:00:00Z"),
+    "gpt-6-sol": ("GPT-6 Sol", "openai", "2026-09-22T18:00:00Z"),
+    "gpt-6-luna": ("GPT-6 Luna", "openai", "2026-09-22T18:00:00Z"),
+    "claude-sonnet-5-5": ("Sonnet 5.5", "claude", "2026-09-28T19:00:00Z"),
+    "gpt-6.1-sol": ("GPT-6.1 Sol", "openai", "2026-09-29T17:00:00Z"),
+    "claude-haiku-5-5": ("Haiku 5.5", "claude", "2026-10-07T18:00:00Z"),
+    "gpt-6.1-terra": ("GPT-6.1 Terra", "openai", "2026-10-26T18:00:00Z"),
+    "claude-fable-5-2": ("Fable 5.2", "claude", "2026-11-09T19:00:00Z"),
+    "gemini-4-carbon": ("Gemini 4 Carbon", "gemini", "2026-11-10T19:00:00Z"),
+    "gpt-6.2-sol": ("GPT-6.2 Sol", "openai", "2026-11-17T18:00:00Z"),
+    "gpt-6.2-astra": ("GPT-6.2 Astra", "openai", "2026-11-17T18:00:00Z"),
+    "gemini-4-neon": ("Gemini 4 Neon", "gemini", "2026-11-18T23:00:00Z"),
+    "gpt-6.3-astra": ("GPT-6.3 Astra", "openai", "2026-12-11T19:00:00Z"),
+    "claude-sonnet-5-6": ("Sonnet 5.6", "claude", "2026-12-21T19:00:00Z"),
+    "claude-opus-5-6": ("Opus 5.6", "claude", "2026-12-21T19:00:00Z"),
+}
+
+_SOURCE_FAMILY_FALLBACK: Dict[str, str] = {
+    "claude-code": "claude",
+    "claude-web": "claude",
+    "claudeAgent": "claude",
+    "codex": "openai",
+    "chatgpt": "openai",
+    "antigravity": "gemini",
+    "gemini-cli": "gemini",
+    "gemini-web": "gemini",
+    "deepseek": "deepseek",
+    "kimi-code": "kimi",
+    "qwen-code": "qwen",
+    "minimax-code": "minimax",
+}
+
+
+def model_family_of(model: str, source_id: str = "") -> str:
+    m = (model or "").lower()
+    if any(k in m for k in ("claude", "opus", "sonnet", "haiku", "fable", "anthropic")):
+        return "claude"
+    if any(k in m for k in ("gpt", "codex", "o1", "o3", "o4", "openai", "astra", "luna", "terra")):
+        return "openai"
+    if any(k in m for k in ("gemini", "neon", "carbon", "helium", "hydrogen", "google")):
+        return "gemini"
+    if "deepseek" in m:
+        return "deepseek"
+    if "kimi" in m or "moonshot" in m:
+        return "kimi"
+    if "qwen" in m:
+        return "qwen"
+    if "minimax" in m or "abab" in m:
+        return "minimax"
+    return _SOURCE_FAMILY_FALLBACK.get(source_id, "other")
+
+
+def public_model_name(model: str) -> str:
+    """Clean, readable public model display name (strips effort suffixes & normalizes aliases)."""
+    s = (model or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"\s*\((?:Minimal|Low|Medium|High|XHigh|Max)\)\s*$", "", s, flags=re.I)
+    s = re.sub(r"[- _]+(?:minimal|low|medium|high|xhigh|max)$", "", s, flags=re.I)
+    s = re.sub(r"-(?:202\d{5}|latest|preview)$", "", s, flags=re.I)
+    low = s.lower()
+    if low in ("gemini-neon", "gemini neon", "gemini-4-neon"):
+        return "Gemini 4 Neon"
+    if low in ("gemini-carbon", "gemini carbon", "gemini-4-carbon"):
+        return "Gemini 4 Carbon"
+    if low in ("gemini-helium", "gemini helium", "gemini-4-helium"):
+        return "Gemini 4 Helium"
+    if low in ("gemini-hydrogen", "gemini hydrogen", "gemini-4-hydrogen"):
+        return "Gemini 4 Hydrogen"
+    # Normalize claude-opus-5-6 -> Claude Opus 5.6, claude-sonnet-4-6 -> Claude Sonnet 4.6
+    m_cl = re.match(r"^(?:claude[- _]*)?(opus|sonnet|haiku|fable)[- _]*(\d+)(?:[- _.](\d+))?", s, re.I)
+    if m_cl:
+        tier = m_cl.group(1).title()
+        ver = f"{m_cl.group(2)}.{m_cl.group(3)}" if m_cl.group(3) else m_cl.group(2)
+        return f"Claude {tier} {ver}"
+    # Normalize gpt-6.3-astra -> GPT-6.3 Astra, gpt-5.3-codex -> GPT-5.3 Codex
+    m_gpt = re.match(r"^gpt[- _]*(\d+(?:\.\d+)?)(?:[- _]+([a-z][a-z0-9-]*))?$", s, re.I)
+    if m_gpt:
+        ver = m_gpt.group(1)
+        tail = " ".join(w.title() for w in (m_gpt.group(2) or "").split("-") if w)
+        return f"GPT-{ver} {tail}".strip()
+    m_gem = re.match(r"^gemini[- _]*(\d+(?:\.\d+)?)[- _]+([a-z][a-z0-9 -]*)$", s, re.I)
+    if m_gem:
+        tail = " ".join(w.title() for w in re.split(r"[- _]+", m_gem.group(2)) if w)
+        return f"Gemini {m_gem.group(1)} {tail}"
+    m_ds = re.match(r"^deepseek[- _]*(v\d+(?:\.\d+)?|r\d+)(?:[- _]+([a-z]+))?", s, re.I)
+    if m_ds:
+        return f"DeepSeek {m_ds.group(1).upper()}"
+    m_km = re.match(r"^kimi[- _]*(k\d+(?:\.\d+)?)", s, re.I)
+    if m_km:
+        return f"Kimi {m_km.group(1).upper()}"
+    return s
+
+
+def _launch_slug_of(model: str) -> str:
+    clean = public_model_name(model).lower()
+    if not clean:
+        return ""
+    if clean.startswith("claude "):
+        rest = clean[7:].replace(" ", "-").replace(".", "-")
+        return f"claude-{rest}"
+    return clean.replace(" ", "-")
+
+
+def lookup_model_rate(model: str) -> Optional[Tuple[float, float, float, float]]:
+    if not model:
+        return None
+    for pat, rates in _API_RATE_RULES:
+        if pat.search(model):
+            return rates
+    return None
+
+
+def estimate_turn_usd(model: str, t_in: int, t_cr: int, t_cw: int, t_out: int) -> float:
+    rates = lookup_model_rate(model)
+    if rates is None or (t_in <= 0 and t_out <= 0):
+        return 0.0
+    r_in, r_cr, r_cw, r_out = rates
+    cached = min(max(0, t_in), max(0, t_cr))
+    cache_w = min(max(0, t_in - cached), max(0, t_cw))
+    uncached = max(0, t_in - cached - cache_w)
+    usd = (uncached * r_in + cached * r_cr + cache_w * r_cw + max(0, t_out) * r_out) / 1_000_000.0
+    return usd if (usd > 0 and math.isfinite(usd)) else 0.0
+
+
+def _compute_quiet_window(hourly: Sequence[int]) -> Optional[Dict[str, int]]:
+    total = sum(hourly)
+    if total < 40:
+        return None
+    threshold = total / 24.0 / 4.0
+    best_from, best_len = 0, 0
+    for start in range(24):
+        length = 0
+        while length < 24 and hourly[(start + length) % 24] < threshold:
+            length += 1
+        if length > best_len:
+            best_from, best_len = start, length
+    if best_len < 3:
+        return None
+    return {"from": best_from, "to": (best_from + best_len) % 24, "length": best_len}
+
+
+def _compute_family_timeline(daily_fam: Dict[str, collections.Counter]) -> Optional[Dict[str, Any]]:
+    if not daily_fam:
+        return None
+    days_sorted = sorted(daily_fam.keys())
+    d0 = dt.date.fromisoformat(days_sorted[0])
+    d1 = dt.date.fromisoformat(days_sorted[-1])
+    span_days = (d1 - d0).days + 1
+    unit = "month" if span_days > 84 else ("week" if span_days > 14 else "day")
+    min_msgs = {"month": 15, "week": 6, "day": 2}[unit]
+
+    def p_start(d_obj: dt.date) -> str:
+        if unit == "month":
+            return f"{d_obj.year:04d}-{d_obj.month:02d}-01"
+        if unit == "week":
+            mon = d_obj - dt.timedelta(days=d_obj.weekday())
+            return mon.isoformat()
+        return d_obj.isoformat()
+
+    by_p: Dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    for ds, cnt in daily_fam.items():
+        by_p[p_start(dt.date.fromisoformat(ds))].update(cnt)
+
+    # Enumerate contiguous periods between first and last
+    periods_keys: List[str] = []
+    cur = dt.date.fromisoformat(p_start(d0))
+    end = dt.date.fromisoformat(p_start(d1))
+    while cur <= end:
+        periods_keys.append(cur.isoformat())
+        if unit == "month":
+            cur = dt.date(cur.year + (1 if cur.month == 12 else 0), 1 if cur.month == 12 else cur.month + 1, 1)
+        elif unit == "week":
+            cur += dt.timedelta(days=7)
+        else:
+            cur += dt.timedelta(days=1)
+
+    periods_out: List[Dict[str, Any]] = []
+    leaders_seq: List[str] = []
+    fam_totals: collections.Counter = collections.Counter()
+    for pk in periods_keys:
+        c = by_p.get(pk)
+        tot = sum(c.values()) if c else 0
+        if tot >= min_msgs and c:
+            shares = {f: round(v / tot, 4) for f, v in c.most_common() if v > 0}
+            lead = c.most_common(1)[0][0]
+            leaders_seq.append(lead)
+            fam_totals.update(c)
+            periods_out.append({"start": pk, "total": tot, "leader": lead, "shares": shares})
+        else:
+            periods_out.append({"start": pk, "total": tot, "leader": None, "shares": None})
+
+    # Trim leading/trailing sparse periods
+    valid_idx = [i for i, p in enumerate(periods_out) if p["shares"] is not None]
+    if len(valid_idx) < (2 if unit == "month" else 3):
+        return None
+    periods_out = periods_out[valid_idx[0]:valid_idx[-1] + 1]
+    switches = sum(1 for i in range(1, len(leaders_seq)) if leaders_seq[i] != leaders_seq[i - 1])
+    lead_counts = collections.Counter(leaders_seq)
+    top_fams = [f for f, _ in fam_totals.most_common() if f != "other"]
+    if not top_fams:
+        return None
+    top_leaders = [f for f, _ in lead_counts.most_common() if f != "other"] or top_fams[:1]
+    return {
+        "unit": unit,
+        "switches": switches,
+        "leaders": top_leaders[:3],
+        "families_present": [f for f, _ in fam_totals.most_common(6)],
+        "periods": periods_out,
+    }
+
+
+def _compute_orchestration(
+    turn_spans: List[Dict[str, Any]],
+    user_prompt_ts: List[float],
+    handoff_rows: List[Dict[str, Any]],
+    tz: Optional[dt.tzinfo],
+) -> Dict[str, Any]:
+    """Compute multi-agent peak concurrency, while-you-were-away hours, >24h workday & cross-model handoffs."""
+    out: Dict[str, Any] = {}
+    # Filter working spans: 5s .. 3h (longer spans are usually idle waits for human input)
+    work = [
+        sp for sp in turn_spans
+        if sp["ended_at"] > sp["started_at"] + 5.0 and (sp["ended_at"] - sp["started_at"]) <= 10800.0
+    ]
+
+    # 1. Peak concurrent agents via sweep-line
+    if work:
+        events: List[Tuple[float, int]] = []
+        for sp in work:
+            events.append((sp["started_at"], 1))
+            events.append((sp["ended_at"], -1))
+        events.sort(key=lambda e: (e[0], e[1]))
+        open_n = best_n = 0
+        peak_at = 0.0
+        for t_ev, delta in events:
+            open_n += delta
+            if open_n > best_n:
+                best_n = open_n
+                peak_at = t_ev
+        if best_n >= 2:
+            active_at = sorted(
+                [sp for sp in work if sp["started_at"] <= peak_at < sp["ended_at"]],
+                key=lambda sp: sp["started_at"],
+            )
+            before = max(300.0, min(7200.0, max((peak_at - sp["started_at"]) for sp in active_at) * 1.1))
+            after = max(300.0, min(7200.0, max((sp["ended_at"] - peak_at) for sp in active_at) * 1.1))
+            loc_peak = _ts_to_dt(peak_at, tz)
+            out["peak_concurrent"] = {
+                "count": best_n,
+                "at": loc_peak.isoformat() if loc_peak else "",
+                "date": loc_peak.strftime("%Y-%m-%d") if loc_peak else "",
+                "time": loc_peak.strftime("%H:%M") if loc_peak else "",
+                "spans": [
+                    {
+                        "start_rel": round(max(0.0, 1.0 - (peak_at - sp["started_at"]) / before), 4),
+                        "end_rel": round(min(1.0, (sp["ended_at"] - peak_at) / after), 4),
+                        "dur_min": max(1, round((sp["ended_at"] - sp["started_at"]) / 60.0)),
+                    }
+                    for sp in active_at[:16]
+                ],
+            }
+
+        # 2. While You Were Away (3h-16h break between human prompts where agent work > away time)
+        pts = sorted(user_prompt_ts)
+        best_away: Optional[Dict[str, Any]] = None
+        if len(pts) >= 2:
+            import bisect
+            work_sorted = sorted(work, key=lambda sp: sp["started_at"])
+            work_starts = [sp["started_at"] for sp in work_sorted]
+            for i in range(1, len(pts)):
+                s_ts, e_ts = pts[i - 1], pts[i]
+                away_h = (e_ts - s_ts) / 3600.0
+                if away_h < 3.0 or away_h > 16.0:
+                    continue
+                clipped = []
+                tot_s = 0.0
+                # Max working span is 3h (10800s), so any overlapping span starts >= s_ts - 10800
+                lo = bisect.bisect_left(work_starts, s_ts - 10800.0)
+                for sp in work_sorted[lo:]:
+                    if sp["started_at"] >= e_ts:
+                        break
+                    if sp["ended_at"] <= s_ts:
+                        continue
+                    cs = max(sp["started_at"], s_ts)
+                    ce = min(sp["ended_at"], e_ts)
+                    if ce > cs:
+                        tot_s += (ce - cs)
+                        clipped.append({"s": cs, "e": ce, "tid": sp["thread_id"]})
+                agent_h = tot_s / 3600.0
+                if agent_h > away_h and (best_away is None or agent_h > best_away["agent_hours"]):
+                    # Greedy lane packing
+                    lanes: List[List[Dict[str, Any]]] = []
+                    for c_sp in clipped:
+                        placed = False
+                        for ln in lanes:
+                            if ln[-1]["e"] <= c_sp["s"]:
+                                ln.append(c_sp)
+                                placed = True
+                                break
+                        if not placed:
+                            lanes.append([c_sp])
+                    loc_s = _ts_to_dt(s_ts, tz)
+                    loc_e = _ts_to_dt(e_ts, tz)
+                    span_len = max(1.0, e_ts - s_ts)
+                    best_away = {
+                        "date": loc_s.strftime("%Y-%m-%d") if loc_s else "",
+                        "start_time": loc_s.strftime("%H:%M") if loc_s else "",
+                        "end_time": loc_e.strftime("%H:%M") if loc_e else "",
+                        "away_hours": round(away_h, 1),
+                        "agent_hours": round(agent_h, 1),
+                        "max_lanes": len(lanes),
+                        "lanes": [
+                            [
+                                {
+                                    "l": round((x["s"] - s_ts) / span_len, 4),
+                                    "w": round(max(0.005, (x["e"] - x["s"]) / span_len), 4),
+                                }
+                                for x in ln[:40]
+                            ]
+                            for ln in lanes[:12]
+                        ],
+                    }
+        if best_away:
+            out["away_work"] = best_away
+
+        # 3. Super Workday (>24 combined agent-hours in a single local day)
+        day_hours: Dict[str, float] = collections.defaultdict(float)
+        day_threads: Dict[str, Dict[str, float]] = collections.defaultdict(lambda: collections.defaultdict(float))
+        thread_labels: Dict[str, str] = {}
+        for sp in work:
+            loc_s = _ts_to_dt(sp["started_at"], tz)
+            if loc_s is None:
+                continue
+            dkey = loc_s.strftime("%Y-%m-%d")
+            hrs = (sp["ended_at"] - sp["started_at"]) / 3600.0
+            day_hours[dkey] += hrs
+            tid = sp["thread_id"]
+            day_threads[dkey][tid] += hrs
+            if sp.get("title") and tid not in thread_labels:
+                thread_labels[tid] = sp["title"][:44]
+        if day_hours:
+            best_d, best_h = max(day_hours.items(), key=lambda kv: kv[1])
+            if round(best_h) > 24:
+                th_list = sorted(day_threads[best_d].items(), key=lambda kv: -kv[1])
+                out["super_workday"] = {
+                    "date": best_d,
+                    "agent_hours": round(best_h, 1),
+                    "laps": round(best_h / 24.0, 2),
+                    "thread_count": len(th_list),
+                    "threads": [
+                        {"hours": round(h, 2), "title": thread_labels.get(tid, "")}
+                        for tid, h in th_list[:24]
+                    ],
+                }
+
+    # 4. Cross-model handoffs (excluding self-delegation)
+    pair_cnt: collections.Counter = collections.Counter()
+    pair_meta: Dict[Tuple[str, str], Tuple[str, str]] = {}
+    for row in handoff_rows:
+        fm = public_model_name(row.get("from_model") or "")
+        tm = public_model_name(row.get("to_model") or "")
+        if not fm or not tm or fm == tm:
+            continue
+        key = (fm, tm)
+        pair_cnt[key] += 1
+        pair_meta[key] = (
+            model_family_of(fm, row.get("from_driver") or ""),
+            model_family_of(tm, row.get("to_driver") or ""),
+        )
+    tot_h = sum(pair_cnt.values())
+    if tot_h >= 5:
+        out["handoffs_total"] = tot_h
+        out["handoffs"] = [
+            {
+                "from": fm,
+                "from_family": pair_meta[(fm, tm)][0],
+                "to": tm,
+                "to_family": pair_meta[(fm, tm)][1],
+                "tasks": cnt,
+            }
+            for (fm, tm), cnt in pair_cnt.most_common(8)
+        ]
+    return out
+
+
+def _pick_behavior_title(
+    orch: Dict[str, Any],
+    launches: List[Dict[str, Any]],
+    fam_tl: Optional[Dict[str, Any]],
+    clock: Dict[str, Any],
+    longest_turns: int,
+    total_messages: int,
+) -> Dict[str, str]:
+    """Deterministic behavior title based on concrete personal thresholds (zero fake global percentiles)."""
+    if orch.get("peak_concurrent", {}).get("count", 0) >= 4:
+        n = orch["peak_concurrent"]["count"]
+        return {
+            "id": "air_traffic_controller",
+            "zh": "空中交通管制员",
+            "en": "Air Traffic Controller",
+            "reason_zh": f"同一时刻最多调度 {n} 个 Agent 并行开工",
+            "reason_en": f"Ran up to {n} agents simultaneously",
+        }
+    if orch.get("away_work", {}).get("agent_hours", 0) >= 6:
+        ah = orch["away_work"]["agent_hours"]
+        return {
+            "id": "absentee_boss",
+            "zh": "甩手大掌柜",
+            "en": "Absentee Boss",
+            "reason_zh": f"离开电脑期间，Agent 替你干了 {ah:.1f} 小时",
+            "reason_en": f"Agents put in {ah:.1f} hours while you were away",
+        }
+    if orch.get("handoffs_total", 0) >= 20:
+        ht = orch["handoffs_total"]
+        return {
+            "id": "middle_manager",
+            "zh": "跨模调度官",
+            "en": "Orchestrator",
+            "reason_zh": f"全年跨模型委派协作 {ht:,} 次",
+            "reason_en": f"Orchestrated {ht:,} cross-model handoffs",
+        }
+    if launches and launches[0]["wait_hours"] <= 12:
+        top_l = launches[0]
+        return {
+            "id": "early_adopter",
+            "zh": "闪电尝鲜官",
+            "en": "First Mover",
+            "reason_zh": f"{top_l['model']} 发布后不到 {max(1, round(top_l['wait_hours']))} 小时你就上手了",
+            "reason_en": f"Tried {top_l['model']} within {max(1, round(top_l['wait_hours']))}h of launch",
+        }
+    if total_messages and (clock.get("night_messages_total", 0) / max(1, total_messages)) >= 0.35:
+        pct = round(clock["night_messages_total"] / max(1, total_messages) * 100)
+        return {
+            "id": "night_shift",
+            "zh": "深夜值班长",
+            "en": "Night Shift",
+            "reason_zh": f"{pct}% 的对话发生在 22:00 之后",
+            "reason_en": f"{pct}% of your chats happened after 10 PM",
+        }
+    if longest_turns >= 60:
+        return {
+            "id": "deep_diver",
+            "zh": "单线程狂魔",
+            "en": "Deep Diver",
+            "reason_zh": f"单条对话连聊 {longest_turns} 轮不换场",
+            "reason_en": f"Kept a single thread going for {longest_turns} turns",
+        }
+    if fam_tl and fam_tl.get("switches", 0) >= 2:
+        sw = fam_tl["switches"]
+        return {
+            "id": "free_agent",
+            "zh": "多模游侠",
+            "en": "Free Agent",
+            "reason_zh": f"在不同模型阵营之间切换了 {sw} 次主力",
+            "reason_en": f"Switched primary model family {sw} times",
+        }
+    return {
+        "id": "steady_builder",
+        "zh": "稳健实干派",
+        "en": "Steady Builder",
+        "reason_zh": "把 AI 融入了日常每一次推进",
+        "reason_en": "Built steadily with AI throughout the year",
+    }
+
+
 def aggregate_year(
     all_sessions: List[SessionRec],
     year_arg: str,
@@ -3591,6 +4278,7 @@ def aggregate_year(
     claude_errors: Iterable[Tuple[float, str, str]] = (),
     claude_bans: Optional[int] = None,
     cutoff: Optional[float] = None,
+    t3_extra: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     # Separate delegated subagents and automated/scheduled background runs cleanly from human conversations
     active_sessions = all_sessions if include_subagents else [s for s in all_sessions if not s.is_subagent and not s.is_automated]
@@ -3696,6 +4384,19 @@ def aggregate_year(
     model_months: Dict[str, Set[int]] = collections.defaultdict(set)
     model_days: Dict[str, Set[str]] = collections.defaultdict(set)
     session_catalog: List[Dict[str, Any]] = []
+    # v8 T3-inspired analytics accumulators
+    daily_family_msgs: Dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    daily_public_model_msgs: Dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    first_model_try: Dict[str, Tuple[float, str, str]] = {}
+    session_spend_by_key: Dict[Tuple[str, str], float] = collections.defaultdict(float)
+    session_spend_by_day: Dict[Tuple[str, str], float] = collections.defaultdict(float)
+    session_spend_total_by_sid: Dict[str, float] = collections.defaultdict(float)
+    spend_earliest_ts: Optional[float] = None
+    spend_latest_day: str = ""
+    all_user_prompt_ts: List[float] = []
+    local_turn_spans: List[Dict[str, Any]] = []
+    longest_session_days: List[Dict[str, Any]] = []
+    burst_merged_prompts = 0
 
     # Seasonal buckets: spring(3-5), summer(6-8), autumn(9-11), winter(12,1,2)
     season_defs = [
@@ -3784,6 +4485,9 @@ def aggregate_year(
         sess_has_late = False
         per_month_msgs: Dict[str, List[Tuple[dt.datetime, MessageRec]]] = collections.defaultdict(list)
         per_season_msgs: Dict[str, List[Tuple[dt.datetime, MessageRec]]] = collections.defaultdict(list)
+        sess_day_prompts: collections.Counter = collections.Counter()
+        last_u_ts: Optional[float] = None
+        last_prompt_ts_in_sess: Optional[float] = None
 
         for idx_m, (loc, m) in enumerate(y_msgs):
             mk = f"{loc.month:02d}"
@@ -3828,6 +4532,8 @@ def aggregate_year(
             daily_apps[day_s][s.source_label] += 1
             hourly_msgs[loc.hour] += 1
             weekday_msgs[loc.weekday()] += 1
+            fam = model_family_of(m.model, s.source_id)
+            daily_family_msgs[day_s][fam] += 1
 
             if s.project:
                 pkey = s.project_key or s.project.lower()
@@ -3846,8 +4552,20 @@ def aggregate_year(
                 sb["models"][m.model] += 1
                 model_months[m.model].add(loc.month)
                 model_days[m.model].add(day_s)
+                pm_name = public_model_name(m.model)
+                if pm_name:
+                    daily_public_model_msgs[day_s][pm_name] += 1
+                    l_slug = _launch_slug_of(m.model)
+                    if l_slug and (l_slug not in first_model_try or m.ts < first_model_try[l_slug][0]):
+                        first_model_try[l_slug] = (m.ts, pm_name, fam)
 
             if m.role == "user":
+                if last_prompt_ts_in_sess is not None and 0 <= (m.ts - last_prompt_ts_in_sess) < 2.0:
+                    burst_merged_prompts += 1
+                last_prompt_ts_in_sess = m.ts
+                last_u_ts = m.ts
+                all_user_prompt_ts.append(m.ts)
+                sess_day_prompts[day_s] += 1
                 global_user_msgs += 1
                 global_user_chars += m.chars
                 user_hourly_msgs[loc.hour] += 1
@@ -3913,6 +4631,28 @@ def aggregate_year(
                 mb["assistant_chars"] += m.chars
                 global_asst_msgs += 1
                 global_asst_chars += m.chars
+                if last_u_ts is not None and 5.0 <= (m.ts - last_u_ts) <= 10800.0:
+                    local_turn_spans.append({
+                        "thread_id": f"{s.source_id}:{s.session_id}",
+                        "native_id": s.session_id,
+                        "started_at": last_u_ts,
+                        "ended_at": m.ts,
+                        "title": safe_title[:60],
+                    })
+                    last_u_ts = None
+                if (m.tokens_in > 0 or m.tokens_out > 0) and m.model:
+                    u_cost = estimate_turn_usd(
+                        m.model, m.tokens_in, m.tokens_cache_read, m.tokens_cache_write, m.tokens_out
+                    )
+                    if u_cost > 0:
+                        pm_name = public_model_name(m.model) or m.model
+                        session_spend_by_key[(s.session_id, pm_name)] += u_cost
+                        session_spend_by_day[(s.session_id, day_s)] += u_cost
+                        session_spend_total_by_sid[s.session_id] += u_cost
+                        if spend_earliest_ts is None or m.ts < spend_earliest_ts:
+                            spend_earliest_ts = m.ts
+                        if day_s > spend_latest_day:
+                            spend_latest_day = day_s
 
         # Track longest marathon session globally, per month (sliced strictly to that month!),
         # per season (sliced strictly to that season!) & in mixtape catalog
@@ -3933,6 +4673,10 @@ def aggregate_year(
         }
         if sess_user_turns > longest_session_global.get("turns", 0):
             longest_session_global = {k: v for k, v in sess_summary.items() if k not in ("source_id", "session_id")}
+            longest_session_days = [
+                {"day": dk, "prompts": cnt}
+                for dk, cnt in sorted(sess_day_prompts.items())
+            ]
 
         for mk_s, sub_msgs in per_month_msgs.items():
             m_turns = sum(1 for _, mm in sub_msgs if mm.role == "user")
@@ -4301,6 +5045,204 @@ def aggregate_year(
     if opening_chat:
         opening_chat = {k: v for k, v in opening_chat.items() if k != "ts"}
 
+    # --- v8.0 T3-Inspired Analytics: Quiet Window, Family Shift, Model Reign, Spend, Launches, Orchestration ---
+    quiet_window = _compute_quiet_window(user_hourly_msgs if sum(user_hourly_msgs) >= 40 else hourly_msgs)
+    family_timeline = _compute_family_timeline(daily_family_msgs)
+
+    # Model Reign: which model won each calendar day
+    reign_days_list: List[Dict[str, Any]] = []
+    reign_counter: collections.Counter = collections.Counter()
+    reign_family: Dict[str, str] = {}
+    for dk in sorted(daily_public_model_msgs.keys()):
+        c_mod = daily_public_model_msgs[dk]
+        if not c_mod:
+            continue
+        top_m = c_mod.most_common(1)[0][0]
+        fam_m = model_family_of(top_m)
+        reign_days_list.append({"day": dk, "model": top_m, "family": fam_m})
+        reign_counter[top_m] += 1
+        reign_family[top_m] = fam_m
+    model_reign: Optional[Dict[str, Any]] = None
+    if len(reign_days_list) >= 3 and len(reign_counter) >= 1:
+        model_reign = {
+            "days": reign_days_list,
+            "ranking": [
+                {"model": m_name, "family": reign_family[m_name], "days": d_cnt}
+                for m_name, d_cnt in reign_counter.most_common(6)
+            ],
+        }
+
+    # Reconcile T3 Code provider turns (strictly deduplicated against native disk spend/spans!)
+    t3_covered_nids: Set[str] = set()
+    t3_turn_spans: List[Dict[str, Any]] = []
+    t3_spend_by_key: Dict[Tuple[str, str], float] = collections.defaultdict(float)
+    t3_spend_by_day: Dict[Tuple[str, str], float] = collections.defaultdict(float)
+    t3_handoffs_filtered: List[Dict[str, Any]] = []
+    if t3_extra:
+        for pt in t3_extra.get("provider_turns") or ():
+            ts_e = pt.get("ended_at")
+            if ts_e is None:
+                continue
+            loc_e = _ts_to_dt(ts_e, tz)
+            if loc_e is None or (cutoff is not None and ts_e > cutoff):
+                continue
+            if target_year is not None and loc_e.year != target_year:
+                continue
+            nids_pt = pt.get("native_ids") or []
+            for nid in nids_pt:
+                t3_covered_nids.add(nid)
+            ts_s = pt.get("started_at")
+            if ts_s is not None and ts_e > ts_s:
+                t3_turn_spans.append({
+                    "thread_id": pt["thread_id"],
+                    "started_at": ts_s,
+                    "ended_at": ts_e,
+                    "title": redact_text(pt.get("title") or "", redact_pii=redact_pii)[:60],
+                })
+            if pt.get("usage_status") == "complete" and not pt.get("local_command") and pt.get("model"):
+                usd_pt = estimate_turn_usd(
+                    pt["model"],
+                    int(pt.get("input_tokens") or 0),
+                    int(pt.get("cached_input_tokens") or 0),
+                    int(pt.get("cache_creation_tokens") or 0),
+                    int(pt.get("output_tokens") or 0),
+                )
+                if usd_pt > 0:
+                    pm_name = public_model_name(pt["model"]) or pt["model"]
+                    d_str = loc_e.strftime("%Y-%m-%d")
+                    key_id = nids_pt[0] if nids_pt else pt["thread_id"]
+                    t3_spend_by_key[(key_id, pm_name)] += usd_pt
+                    t3_spend_by_day[(key_id, d_str)] += usd_pt
+                    if spend_earliest_ts is None or ts_e < spend_earliest_ts:
+                        spend_earliest_ts = ts_e
+                    if d_str > spend_latest_day:
+                        spend_latest_day = d_str
+        for hr in t3_extra.get("handoffs") or ():
+            ts_e = hr.get("ended_at")
+            if ts_e is None:
+                continue
+            loc_e = _ts_to_dt(ts_e, tz)
+            if loc_e is None or (cutoff is not None and ts_e > cutoff):
+                continue
+            if target_year is not None and loc_e.year != target_year:
+                continue
+            t3_handoffs_filtered.append(hr)
+
+    # Merge native-disk spend & T3-turn spend via max() per (session/thread, model) so we NEVER double count
+    merged_spend_by_model: Dict[str, float] = collections.defaultdict(float)
+    all_spend_keys = set(session_spend_by_key.keys()) | set(t3_spend_by_key.keys())
+    for sk in all_spend_keys:
+        usd_val = max(session_spend_by_key.get(sk, 0.0), t3_spend_by_key.get(sk, 0.0))
+        if usd_val > 0:
+            merged_spend_by_model[sk[1]] += usd_val
+    merged_day_spend: Dict[str, float] = collections.defaultdict(float)
+    all_day_keys = set(session_spend_by_day.keys()) | set(t3_spend_by_day.keys())
+    for dk in all_day_keys:
+        usd_val = max(session_spend_by_day.get(dk, 0.0), t3_spend_by_day.get(dk, 0.0))
+        if usd_val > 0:
+            merged_day_spend[dk[1]] += usd_val
+
+    spend_out: Optional[Dict[str, Any]] = None
+    total_usd = sum(merged_spend_by_model.values())
+    if total_usd >= 5.0 and spend_earliest_ts is not None:
+        sorted_m_usd = sorted(merged_spend_by_model.items(), key=lambda kv: -kv[1])
+        top_m_usd = [
+            {"model": m_name, "family": model_family_of(m_name), "usd": round(u, 2)}
+            for m_name, u in sorted_m_usd[:3]
+        ]
+        rest_usd = round(sum(u for _, u in sorted_m_usd[3:]), 2)
+        by_fam_usd: Dict[str, float] = collections.defaultdict(float)
+        for m_name, u in sorted_m_usd:
+            by_fam_usd[model_family_of(m_name)] += u
+        top_spend_fam = max(by_fam_usd.items(), key=lambda kv: kv[1]) if by_fam_usd else ("other", 0.0)
+        # Prompt leader by family over the year
+        fam_prompt_tot: collections.Counter = collections.Counter()
+        for c_f in daily_family_msgs.values():
+            fam_prompt_tot.update(c_f)
+        top_prompt_fam = fam_prompt_tot.most_common(1)[0][0] if fam_prompt_tot else "other"
+        spend_share = (top_spend_fam[1] / total_usd) if total_usd > 0 else 0.0
+        contrast = None
+        if (
+            top_prompt_fam != top_spend_fam[0]
+            and top_prompt_fam != "other"
+            and top_spend_fam[0] != "other"
+            and spend_share >= 0.50
+        ):
+            contrast = {
+                "prompt_family": top_prompt_fam,
+                "prompt_label": FAMILY_LABELS.get(top_prompt_fam, (top_prompt_fam, top_prompt_fam))[0],
+                "spend_family": top_spend_fam[0],
+                "spend_label": FAMILY_LABELS.get(top_spend_fam[0], (top_spend_fam[0], top_spend_fam[0]))[0],
+                "spend_share": round(spend_share, 4),
+            }
+        peak_day_spend = None
+        if merged_day_spend:
+            pd_k, pd_u = max(merged_day_spend.items(), key=lambda kv: kv[1])
+            if pd_u >= 1.0:
+                peak_day_spend = {"day": pd_k, "usd": round(pd_u, 2)}
+        loc_since = _ts_to_dt(spend_earliest_ts, tz)
+        spend_out = {
+            "total_usd": round(total_usd, 2),
+            "since": loc_since.strftime("%Y-%m-%d") if loc_since else "",
+            "until": spend_latest_day or (loc_since.strftime("%Y-%m-%d") if loc_since else ""),
+            "models": top_m_usd,
+            "rest_usd": rest_usd,
+            "peak_day": peak_day_spend,
+            "contrast": contrast,
+        }
+
+    # Model Launch Early-Adopter Speed (2026 releases)
+    launches_out: List[Dict[str, Any]] = []
+    if target_year == 2026:
+        for slug, (disp_name, fam_l, launch_iso) in MODEL_LAUNCHES_2026.items():
+            hit = first_model_try.get(slug)
+            if not hit:
+                continue
+            tried_ts = hit[0]
+            launch_ts = parse_timestamp(launch_iso)
+            if launch_ts is None or tried_ts < launch_ts:
+                continue
+            wait_h = (tried_ts - launch_ts) / 3600.0
+            loc_tried = _ts_to_dt(tried_ts, tz)
+            launches_out.append({
+                "slug": slug,
+                "model": disp_name,
+                "family": fam_l,
+                "launched_at": launch_iso,
+                "tried_at": loc_tried.isoformat() if loc_tried else "",
+                "tried_date": loc_tried.strftime("%Y-%m-%d") if loc_tried else "",
+                "tried_time": loc_tried.strftime("%H:%M") if loc_tried else "",
+                "wait_hours": round(wait_h, 2),
+            })
+        launches_out.sort(key=lambda x: x["wait_hours"])
+        if len(launches_out) < 2 or launches_out[0]["wait_hours"] > 168.0:
+            launches_out = []
+
+    # Merge turn spans: T3 exact provider turns + non-T3 local turns (deduped by native_id)
+    merged_spans = list(t3_turn_spans) + [
+        sp for sp in local_turn_spans if sp.get("native_id") not in t3_covered_nids
+    ]
+    orchestration_out = _compute_orchestration(merged_spans, all_user_prompt_ts, t3_handoffs_filtered, tz)
+
+    clock_dict: Dict[str, Any] = {
+        "hourly": hourly_msgs,
+        "user_hourly": user_hourly_msgs,
+        "peak_hour": peak_hour_global,
+        "weekday": weekday_msgs,
+        "weekday_labels": weekday_names,
+        "peak_weekday": weekday_names[peak_weekday_idx],
+        "late_night_total": sum(m["late_night_count"] for m in months_out),
+        "night_messages_total": total_night_22_0530,
+        "late_night_moments": dedup_late,
+    }
+    if quiet_window:
+        clock_dict["quiet_window"] = quiet_window
+
+    behavior_title = _pick_behavior_title(
+        orchestration_out, launches_out, family_timeline, clock_dict,
+        longest_session_global.get("turns", 0), total_messages,
+    )
+
     return {
         "schema_version": SCRIPT_VERSION,
         "generated_at": now.isoformat(),
@@ -4331,6 +5273,8 @@ def aggregate_year(
             "automated_assistant_chars": automated_asst_chars,
             "excluded_input_messages": excluded_input_msgs,
             "excluded_input_chars": excluded_input_chars,
+            "burst_merged_prompts": burst_merged_prompts,
+            "phone_prompts": int((t3_extra or {}).get("phone_prompts") or 0),
             "avg_user_chars": round(avg_user_chars, 1),
         },
         "opening_chat": opening_chat or {},
@@ -4344,17 +5288,8 @@ def aggregate_year(
         "peak_month": peak_month,
         "busiest_day": busiest_day,
         "longest_session": longest_session_global,
-        "clock": {
-            "hourly": hourly_msgs,
-            "user_hourly": user_hourly_msgs,
-            "peak_hour": peak_hour_global,
-            "weekday": weekday_msgs,
-            "weekday_labels": weekday_names,
-            "peak_weekday": weekday_names[peak_weekday_idx],
-            "late_night_total": sum(m["late_night_count"] for m in months_out),
-            "night_messages_total": total_night_22_0530,
-            "late_night_moments": dedup_late,
-        },
+        "longest_session_days": longest_session_days,
+        "clock": clock_dict,
         "daily_heatmap": dict(sorted(daily_msgs.items())),
         "top_apps": top_apps,
         "top_models": top_models,
@@ -4362,6 +5297,12 @@ def aggregate_year(
         "top_keywords": top_keywords,
         "top_catchphrases": top_catchphrases,
         "personality": personality,
+        "behavior_title": behavior_title,
+        "family_timeline": family_timeline,
+        "model_reign": model_reign,
+        "spend": spend_out,
+        "model_launches": launches_out,
+        "orchestration": orchestration_out,
         "months": months_out,
     }
 
@@ -4415,6 +5356,30 @@ def build_prompt_digest(metrics: Dict[str, Any], max_digest_chars: int = DEFAULT
     reun = metrics.get("reunion") or {}
     if reun.get("name"):
         lines.append(f"- **久别重逢**: `{reun['name']}` 间隔 {reun['gap_days']} 天后在 {reun['return_date']} 再次回归")
+    sp = metrics.get("spend")
+    if sp and sp.get("total_usd"):
+        sp_line = f"- **等效 API 账单（牌价折算，非实付）**: 约 ${sp['total_usd']:,.0f}"
+        if sp.get("peak_day"):
+            sp_line += f"（单日峰值 {sp['peak_day']['day']} ${sp['peak_day']['usd']:,.0f}）"
+        if sp.get("contrast"):
+            c = sp["contrast"]
+            sp_line += f"；反差：提问最多 `{c['prompt_label']}`，账单占比最高 `{c['spend_label']}` ({round(c['spend_share']*100)}%)"
+        lines.append(sp_line)
+    ln = metrics.get("model_launches") or []
+    if ln:
+        lines.append(f"- **抢鲜试新最快**: `{ln[0]['model']}` 发布后 {ln[0]['wait_hours']:.1f} 小时上手")
+    orch = metrics.get("orchestration") or {}
+    if orch.get("peak_concurrent"):
+        lines.append(f"- **多 Agent 并发峰值**: 同一时刻最多 {orch['peak_concurrent']['count']} 个 Agent 并行（{orch['peak_concurrent']['date']} {orch['peak_concurrent']['time']}）")
+    if orch.get("away_work"):
+        aw = orch["away_work"]
+        lines.append(f"- **离线挂机打工**: 你离开 {aw['away_hours']} 小时，Agent 替你干了 {aw['agent_hours']} 小时")
+    if orch.get("super_workday"):
+        sw = orch["super_workday"]
+        lines.append(f"- **超 24 小时工作日**: {sw['date']} 并行累计 {sw['agent_hours']} 小时（相当于 {sw['laps']} 天）")
+    if orch.get("handoffs"):
+        hf = orch["handoffs"][0]
+        lines.append(f"- **跨模型打工 Top 1**: `{hf['from']}` → `{hf['to']}` 委派 {hf['tasks']} 次")
     lines.append("")
 
     if metrics["clock"]["late_night_moments"]:
@@ -4779,6 +5744,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         claude_errors=claude_log_errors(tz) if wanted("claude-code") else (),
         claude_bans=args.claude_bans,
         cutoff=cutoff,
+        t3_extra=t3_ctx if t3_ctx.get("available") else None,
     )
 
     if args.as_of:

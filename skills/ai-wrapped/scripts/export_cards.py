@@ -27,9 +27,9 @@ from urllib.parse import urlencode
 from typing import List, Optional, Sequence, Tuple
 
 
-DEFAULT_CARDS = ("cover", "opening", "numbers", "word-duel", "apps", "month-echo", "seasons", "clock",
-                 "month-02", "news-08", "news-10", "starship",
-                 "models", "crowns", "finale", "share-card", "ada-stinger")
+DEFAULT_CARDS = ("opening", "numbers", "apps", "families", "spend", "launches",
+                 "orchestration", "clock", "heatmap", "words", "mixtape",
+                 "before-active", "persona", "share-card")
 
 ASPECT_PRESETS = {
     "story": (1080, 1920),   # 9:16 Story / Phone
@@ -100,6 +100,7 @@ class CardIndex(HTMLParser):
         super().__init__()
         self.ids: List[str] = []
         self.illustrated = set()
+        self.direct_illustrated = set()
         self._template_stack: List[Optional[str]] = []
         self._current_slide: Optional[str] = None
         self._section_depth = 0
@@ -126,6 +127,7 @@ class CardIndex(HTMLParser):
                 self._section_depth += 1
         elif tag == "div" and attr.get("data-photo") and self._current_slide:
             self.illustrated.add(self._current_slide)
+            self.direct_illustrated.add(self._current_slide)
 
     def handle_endtag(self, tag):
         if tag == "template" and self._template_stack:
@@ -136,11 +138,13 @@ class CardIndex(HTMLParser):
                 self._current_slide = None
 
     def illustrated_card(self, card_id: str, edition: str) -> bool:
-        if edition == "full" and card_id.startswith("month-"):
-            news_id = card_id.replace("month-", "news-", 1)
-            if news_id in self.ids:
-                card_id = news_id
-        return card_id in self.illustrated
+        if edition == "full":
+            if card_id.startswith("month-"):
+                news_id = card_id.replace("month-", "news-", 1)
+                if news_id in self.ids:
+                    card_id = news_id
+            return card_id in self.illustrated
+        return card_id in self.direct_illustrated
 
 
 def select_cards(selection: str, ids: Sequence[str]) -> List[str]:

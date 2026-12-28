@@ -1,7 +1,7 @@
 {
   "name": "ai-wrapped",
-  "version": "7.1.0",
-  "description": "Offline AI year in review with purified human-vs-AI attribution, Chinese and English editions, two-part monthly news, cinematic WebGL transitions, a Starship flight log, a 16-edition blind-box collector card pool with 3D foil pack reveal, offline PNG download/share, and a closing bonus arcade mini-game.",
+  "version": "8.0.0",
+  "description": "Offline AI year in review v8: compressed 14–20 slide story deck combining multi-source chat histories with T3-inspired Agent orchestration (>24h workday clock, concurrency, away-work, cross-model handoffs), equivalent API compute spend, model launch speed, 3D isometric activity city, serpentine thread ribbon, 16-edition 4090 Blender 3D collector card with sculpted back, and optional bonus 403 arcade modal.",
   "author": {
     "name": "Yushu Studio",
     "url": "https://github.com/yushu-ing/ai-wrapped"

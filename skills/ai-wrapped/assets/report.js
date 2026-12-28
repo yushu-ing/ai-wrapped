@@ -7,14 +7,15 @@
   const params = new URLSearchParams(location.search);
   const card = params.get('card');
   const full = params.get('edition') === 'full';
-  const feature = full && card?.match(/^month-\d\d$/) && document.getElementById(card.replace('month-', 'news-'));
+  const feature = full && card?.match(/^month-\d\d$/) && document.getElementById(card);
   const target = feature || slides.find(slide => slide.id === card);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const theater = $('#intro-theater');
   const studioModal = $('#studio-modal');
+  const swatModal = $('#swat-modal');
   let cardPreviewModal;
   const isOpen = el => !!el?.hasAttribute('open');
-  const modalOpen = () => isOpen(theater) || isOpen(studioModal) || isOpen(cardPreviewModal);
+  const modalOpen = () => isOpen(theater) || isOpen(studioModal) || isOpen(swatModal) || isOpen(cardPreviewModal);
   function openDialog(el) {
     if (isOpen(el)) return;
     try {
@@ -155,8 +156,7 @@
   }
   setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
-  // The complete feature and the live stage exchange the same article node.
-  // Nothing is copied, and the reader can return to the exact beat they left.
+  // Swap a month card with its full bilingual news dispatch in-place.
   function swapEdition(slide) {
     const template = document.getElementById('edition-'+slide.id);
     if (!template) return;
@@ -165,9 +165,12 @@
     article.replaceChildren(template.content);
     template.content.replaceChildren(...previous);
     const reading = slide.classList.toggle('reader-page');
-    slide.classList.toggle('news-stage',!reading);
-    if (reading) slide.dataset.layout = template.dataset.layout;
-    else delete slide.dataset.layout;
+    if (reading) {
+      slide.dataset.savedLayout = slide.dataset.layout || '';
+      slide.dataset.layout = template.dataset.layout;
+    } else if (slide.dataset.savedLayout) {
+      slide.dataset.layout = slide.dataset.savedLayout;
+    }
     slide.classList.remove('compact');
     article.style.removeProperty('font-size');
     fitted.delete(slide);
@@ -175,7 +178,9 @@
   }
 
   function pickTheme(name) {
-    $('#finale').dataset.swatch = name;
+    const fin = $('#finale');
+    if (!fin) return;
+    fin.dataset.swatch = name;
     document.querySelectorAll('.themes button').forEach(b => {
       b.setAttribute('aria-pressed', String(name === b.dataset.theme));
     });
@@ -233,12 +238,14 @@
     if (dlLbl) dlLbl.textContent = en ? (isBack ? 'Save Back' : 'Download') : (isBack ? '下载卡背' : '下载卡片');
   }
   function showSide(back) {
+    if (!flip) return;
     flip.setAttribute('aria-pressed', String(back));
-    $('.side-a').setAttribute('aria-hidden', String(back));
-    $('.side-b').setAttribute('aria-hidden', String(!back));
+    $('.side-a')?.setAttribute('aria-hidden', String(back));
+    $('.side-b')?.setAttribute('aria-hidden', String(!back));
     const backEn = flip.dataset.backEn || 'See the first favorite';
     const backZh = flip.dataset.backZh || '看看第一个偏爱';
-    $('.flip-toggle span').textContent = root.dataset.language==='en'
+    const lbl = $('.flip-toggle span');
+    if (lbl) lbl.textContent = root.dataset.language==='en'
       ? (back ? 'Back to the first question' : backEn)
       : (back ? '回到第一句提问' : backZh);
   }
@@ -283,13 +290,383 @@
     for (const s of slides) fitted.delete(s);
     sizeArt();
   });
+  // --- v8 Interactive Canvas Engines (3D Iso City, 24h Concentric Laps Clock, Serpentine Thread Ribbon) ---
+  function paintIsoCity(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.city-canvas');
+    const dataEl = slide?.querySelector('.city-data');
+    if (!canvas || !dataEl) return;
+    let payload;
+    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
+    const daily = payload?.daily || [];
+    if (!daily.length) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const tipEl = slide.querySelector('.iso-tip');
+    const W = canvas.clientWidth || 400, H = canvas.clientHeight || 142;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    const dayOf = s => Math.round(Date.parse(s + 'T00:00:00Z') / 86400000);
+    const start = dayOf(daily[0].day);
+    const best = daily.reduce((a, b) => (b.prompts > a.prompts ? b : a), daily[0]);
+    const offset = 6 - ((dayOf(best.day) - start) % 7);
+    const used = Math.floor((dayOf(daily[daily.length - 1].day) - start + offset) / 7) + 1;
+    const weeks = Math.max(12, used);
+    const days = daily.map(d => {
+      const at = dayOf(d.day) - start + offset;
+      return { day: d.day, prompts: d.prompts, x: Math.floor(at / 7) + weeks - used, y: at % 7 };
+    });
+    const STREET = 0.1, SHEAR = 0.22;
+    const size = Math.min((W - 14) / (weeks + 7 * SHEAR), H * 0.22);
+    const rise = 0.28;
+    const left = W - 8 - weeks * size;
+    const top = H - 8 - 7 * rise * size;
+    const place = (gx, gy) => [left + gx * size - gy * SHEAR * size, top + gy * rise * size];
+    const maxH = Math.max(24, H * 0.64);
+    const scale = maxH / Math.max(1, best.prompts);
+    const towers = days.slice().sort((a, b) => a.y - b.y || a.x - b.x).map(d => {
+      const lot = [
+        place(d.x + STREET, d.y + 1 - STREET),
+        place(d.x + 1 - STREET, d.y + 1 - STREET),
+        place(d.x + 1 - STREET, d.y + STREET),
+        place(d.x + STREET, d.y + STREET),
+      ];
+      return { ...d, lot, h: Math.max(3, d.prompts * scale), isRecord: d.day === best.day };
+    });
+    const draw = (prog, pointed) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(98, 128, 220, .24)';
+      for (let gx = 0; gx < weeks; gx++) {
+        for (let gy = 0; gy < 7; gy++) {
+          const [a, b, c, e] = [
+            place(gx + STREET, gy + 1 - STREET), place(gx + 1 - STREET, gy + 1 - STREET),
+            place(gx + 1 - STREET, gy + STREET), place(gx + STREET, gy + STREET),
+          ];
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]); ctx.closePath(); ctx.fill();
+        }
+      }
+      for (const tw of towers) {
+        const z = tw.h * prog;
+        const [a, b, c, e] = tw.lot;
+        const cols = tw === pointed ? ['#FFD8B8', '#FF8552', '#C7491C']
+          : tw.isRecord ? ['#FFF6C4', '#F8D568', '#C69628']
+          : ['#E9F2FF', '#8CB8FF', '#5178D6'];
+        ctx.fillStyle = cols[1];
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(b[0], b[1] - z); ctx.lineTo(a[0], a[1] - z); ctx.fill();
+        ctx.fillStyle = cols[2];
+        ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0], c[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.fill();
+        ctx.fillStyle = cols[0];
+        ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.lineTo(c[0], c[1] - z); ctx.lineTo(e[0], e[1] - z); ctx.fill();
+      }
+    };
+    const hitTower = (mx, my) => {
+      for (let i = towers.length - 1; i >= 0; i--) {
+        const tw = towers[i];
+        const [a, b, c, e] = tw.lot;
+        if (mx >= a[0] - 2 && mx <= c[0] + 2 && my <= b[1] + 2 && my >= e[1] - tw.h - 4) return tw;
+      }
+      return null;
+    };
+    if (!canvas.dataset.bound) {
+      canvas.dataset.bound = '1';
+      const onMove = ev => {
+        const r = canvas.getBoundingClientRect();
+        const tw = hitTower(ev.clientX - r.left, ev.clientY - r.top);
+        draw(1, tw);
+        if (tipEl) {
+          const en = root.dataset.language === 'en';
+          tipEl.textContent = tw
+            ? (en ? `${tw.day.slice(5)} · ${tw.prompts.toLocaleString()} msgs` : `${tw.day.slice(5)} · ${tw.prompts.toLocaleString()} 条`)
+            : (en ? 'Hover any tower' : '滑过任意大楼查看当日');
+        }
+      };
+      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
+      canvas.addEventListener('click', onMove);
+      canvas.addEventListener('pointerleave', () => {
+        draw(1, null);
+        if (tipEl) tipEl.textContent = root.dataset.language === 'en' ? 'Hover any tower' : '滑过任意大楼查看当日';
+      });
+    }
+    if (staticEnd || reduced.matches) return draw(1, null);
+    const t0 = performance.now();
+    const anim = now => {
+      const p = Math.min(1, (now - t0) / 880);
+      draw(1 - Math.pow(1 - p, 3), null);
+      if (p < 1) requestAnimationFrame(anim);
+    };
+    requestAnimationFrame(anim);
+  }
+
+  function paintLapsClock(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.laps-canvas');
+    const dataEl = slide?.querySelector('.laps-data');
+    if (!canvas || !dataEl) return;
+    let payload;
+    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
+    const threads = payload?.threads || [];
+    if (!threads.length) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const tipEl = slide.querySelector('.laps-tip');
+    const size = canvas.clientWidth || 184;
+    const radius = size / 2;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    const parts = [];
+    let at = 0;
+    threads.forEach((th, idx) => {
+      const end = at + (Number(th.hours) || 0) / 24;
+      while (at < end - 1e-6) {
+        const lap = Math.floor(at + 1e-9);
+        const to = Math.min(end, lap + 1);
+        parts.push({ thread: idx, lap, from: at, to, hours: th.hours, title: th.title || '' });
+        at = to;
+      }
+    });
+    const total = parts.length ? parts[parts.length - 1].to : 1;
+    const HOLE = 0.36, TURN = Math.PI * 2;
+    const draw = (cur, pointed) => {
+      const hole = radius * HOLE;
+      const rings = Math.max(1, Math.ceil(total));
+      const ringW = (radius - hole - 4) / rings;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      ctx.lineWidth = Math.max(2, ringW - Math.min(4, ringW * 0.16));
+      for (const p of parts) {
+        if (p.from >= cur) break;
+        const mid = hole + (p.lap + 0.5) * ringW;
+        const sA = (p.from - p.lap) * TURN - TURN / 4;
+        const eA = Math.max((Math.min(p.to, cur) - p.lap) * TURN - TURN / 4, sA + 1 / mid);
+        const gap = (eA - sA) * mid > 5 ? 1.4 / mid : 0;
+        ctx.globalAlpha = pointed === null || pointed === p.thread ? 1 : 0.22;
+        ctx.strokeStyle = p.lap === 0 ? '#7de3ff' : '#ff5ca8';
+        ctx.beginPath();
+        ctx.arc(radius, radius, mid, sA, eA - gap);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    };
+    const hitPart = (mx, my) => {
+      const hole = radius * HOLE;
+      const rings = Math.max(1, Math.ceil(total));
+      const far = Math.hypot(mx - radius, my - radius);
+      const lap = Math.floor((far - hole) / ((radius - hole - 4) / rings));
+      if (lap < 0) return null;
+      const turn = (Math.atan2(my - radius, mx - radius) / TURN + 1.25) % 1;
+      return parts.find(p => p.from <= lap + turn && lap + turn < p.to) || null;
+    };
+    if (!canvas.dataset.bound) {
+      canvas.dataset.bound = '1';
+      const onMove = ev => {
+        const r = canvas.getBoundingClientRect();
+        const pt = hitPart(ev.clientX - r.left, ev.clientY - r.top);
+        draw(total, pt ? pt.thread : null);
+        if (tipEl) {
+          if (pt) {
+            const hrsTxt = pt.hours < 1 ? `${Math.max(1, Math.round(pt.hours * 60))} min` : `${pt.hours.toFixed(1)}h`;
+            tipEl.textContent = pt.title ? `${hrsTxt} · ${pt.title}` : hrsTxt;
+            tipEl.hidden = false;
+          } else {
+            tipEl.hidden = true;
+          }
+        }
+      };
+      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
+      canvas.addEventListener('click', onMove);
+      canvas.addEventListener('pointerleave', () => {
+        draw(total, null);
+        if (tipEl) tipEl.hidden = true;
+      });
+    }
+    if (staticEnd || reduced.matches) return draw(total, null);
+    const t0 = performance.now();
+    const anim = now => {
+      const t = Math.min(1, (now - t0) / 1450);
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(2 - 2 * t, 2) / 2;
+      draw(Math.max(0.02, ease * total), null);
+      if (t < 1) requestAnimationFrame(anim);
+    };
+    requestAnimationFrame(anim);
+  }
+
+  function paintThreadRibbon(slide, staticEnd = false) {
+    const canvas = slide?.querySelector('.thread-canvas');
+    const dataEl = slide?.querySelector('.thread-data');
+    if (!canvas || !dataEl) return;
+    let payload;
+    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
+    const days = payload?.days || [];
+    const prompts = Number(payload?.prompts) || 0;
+    if (!days.length || prompts < 2) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const tipEl = slide.querySelector('.thread-tip');
+    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 108;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    // Serpentine rows (odd count)
+    const rows = prompts > 80 ? 7 : (prompts > 30 ? 5 : 3);
+    const rowH = H / rows;
+    const thick = Math.max(6, rowH * 0.62);
+    const padX = Math.max(10, rowH * 0.55);
+    const segs = [];
+    for (let r = 0; r < rows; r++) {
+      const fwd = r % 2 === 0;
+      const y = rowH * (r + 0.5);
+      const x0 = r === 0 ? 4 : (fwd ? padX : W - padX);
+      const x1 = r === rows - 1 ? W - 4 : (fwd ? W - padX : padX);
+      segs.push({ x0, y, x1, len: Math.abs(x1 - x0), fwd });
+    }
+    const totalLen = segs.reduce((s, g) => s + g.len, 0) || 1;
+    const blocks = [];
+    let idxB = 0;
+    days.forEach((d, dIdx) => {
+      for (let k = 0; k < d.prompts; k++) {
+        blocks.push({ day: dIdx, from: (idxB / prompts) * totalLen, to: ((idxB + 1) / prompts) * totalLen });
+        idxB++;
+      }
+    });
+    const ptAt = dist => {
+      let acc = 0;
+      for (const g of segs) {
+        if (dist <= acc + g.len || g === segs[segs.length - 1]) {
+          const f = Math.min(1, Math.max(0, (dist - acc) / (g.len || 1)));
+          return { x: g.x0 + (g.x1 - g.x0) * f, y: g.y, fwd: g.fwd };
+        }
+        acc += g.len;
+      }
+      return { x: W / 2, y: H / 2, fwd: true };
+    };
+    const draw = (limit, pointed) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      // Subtle U-turn connectors
+      ctx.strokeStyle = 'rgba(255, 224, 198, .22)';
+      ctx.lineWidth = thick;
+      ctx.lineCap = 'round';
+      for (let r = 0; r < rows - 1; r++) {
+        const fwd = r % 2 === 0;
+        const cx = fwd ? W - padX : padX;
+        const cy = rowH * (r + 1);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rowH / 2, -Math.PI / 2, Math.PI / 2, !fwd);
+        ctx.stroke();
+      }
+      const tones = [['#FFE7B8', 'rgba(255,231,184,.24)'], ['#FF7A45', 'rgba(255,122,69,.24)']];
+      for (const b of blocks) {
+        if (b.from >= limit) break;
+        const p0 = ptAt(b.from + 0.9);
+        const p1 = ptAt(Math.min(b.to - 0.9, limit));
+        if (Math.abs(p0.y - p1.y) > 2) continue;
+        const faded = pointed !== null && pointed !== b.day ? 1 : 0;
+        ctx.fillStyle = tones[b.day % 2][faded];
+        const x = Math.min(p0.x, p1.x);
+        const w = Math.max(2, Math.abs(p1.x - p0.x));
+        const r = Math.min(4, thick * 0.3, w * 0.4);
+        ctx.beginPath();
+        ctx.roundRect(x, p0.y - thick / 2, w, thick, r);
+        ctx.fill();
+      }
+    };
+    const hitDay = (mx, my) => {
+      let best = null, bestD = thick * 1.4;
+      for (const b of blocks) {
+        const mid = ptAt((b.from + b.to) / 2);
+        const d = Math.hypot(mid.x - mx, mid.y - my);
+        if (d < bestD) { bestD = d; best = b.day; }
+      }
+      return best;
+    };
+    if (!canvas.dataset.bound) {
+      canvas.dataset.bound = '1';
+      const defaultTip = () => root.dataset.language === 'en'
+        ? `${days.length} active days · hover ribbon`
+        : `跨越 ${days.length} 天 · 滑过丝带查看每日`;
+      const onMove = ev => {
+        const r = canvas.getBoundingClientRect();
+        const di = hitDay(ev.clientX - r.left, ev.clientY - r.top);
+        draw(totalLen, di);
+        if (tipEl) {
+          if (di !== null && days[di]) {
+            const d = days[di];
+            tipEl.textContent = root.dataset.language === 'en'
+              ? `${d.day.slice(5)} · ${d.prompts} prompts`
+              : `${d.day.slice(5)} · ${d.prompts} 轮提问`;
+          } else {
+            tipEl.textContent = defaultTip();
+          }
+        }
+      };
+      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
+      canvas.addEventListener('click', onMove);
+      canvas.addEventListener('pointerleave', () => {
+        draw(totalLen, null);
+        if (tipEl) tipEl.textContent = defaultTip();
+      });
+    }
+    if (staticEnd || reduced.matches) return draw(totalLen, null);
+    const t0 = performance.now();
+    const anim = now => {
+      const t = Math.min(1, (now - t0) / 1150);
+      draw(totalLen * (1 - Math.pow(1 - t, 3)), null);
+      if (t < 1) requestAnimationFrame(anim);
+    };
+    requestAnimationFrame(anim);
+  }
+
+  function paintSlideCanvases(slide, staticEnd = false) {
+    if (!slide) return;
+    if (slide.id === 'heatmap') paintIsoCity(slide, staticEnd);
+    else if (slide.id === 'orchestration') paintLapsClock(slide, staticEnd);
+    else if (slide.id === 'mixtape') paintThreadRibbon(slide, staticEnd);
+  }
+
+  // Interactive Launch Speed row toggle & Cross-Model Handoffs Sankey hover/click
+  document.querySelectorAll('.launch-row').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const pressed = btn.getAttribute('aria-pressed') === 'true';
+      btn.setAttribute('aria-pressed', String(!pressed));
+      const tEl = btn.querySelector('.launch-time');
+      if (!tEl) return;
+      if (!pressed && btn.dataset.exact) tEl.textContent = btn.dataset.exact;
+      else tEl.textContent = root.dataset.language === 'en' ? btn.dataset.waitEn : btn.dataset.waitZh;
+    });
+  });
+  const sankeyWrap = $('.sankey-wrap');
+  if (sankeyWrap) {
+    const ribbons = Array.from(sankeyWrap.querySelectorAll('.sankey-ribbon'));
+    const hLine = $('.handoffs-line');
+    const highlightRibbon = target => {
+      ribbons.forEach(r => {
+        r.style.fillOpacity = target ? (r === target ? '0.96' : '0.14') : (r.classList.contains('is-top') ? '0.92' : '0.42');
+      });
+      if (!hLine) return;
+      const en = root.dataset.language === 'en';
+      if (target) {
+        const f = target.dataset.from, t = target.dataset.to, n = Number(target.dataset.tasks).toLocaleString();
+        hLine.textContent = en ? `${f} gave ${t} ${n} tasks` : `${f} 委派给 ${t} 共 ${n} 次`;
+      } else {
+        hLine.textContent = en ? hLine.dataset.defaultEn : hLine.dataset.defaultZh;
+      }
+    };
+    ribbons.forEach(r => {
+      r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') highlightRibbon(r); });
+      r.addEventListener('click', () => highlightRibbon(r.style.fillOpacity === '0.96' ? null : r));
+    });
+    sankeyWrap.addEventListener('pointerleave', () => highlightRibbon(null));
+  }
+
   if (target) {
     if (full) swapEdition(target);
     root.classList.add('export');
     target.classList.add('export-target','seen');
     sizeArt();
     fitCardSlots();
-    document.fonts?.ready?.then(fitCardSlots);
+    paintSlideCanvases(target, true);
+    document.fonts?.ready?.then(() => { fitCardSlots(); paintSlideCanvases(target, true); });
     return;
   }
 
@@ -603,24 +980,21 @@
     return {
       resize,
       focus(slide) {
-        const swatch = slide.id === 'finale' ? slide.dataset.swatch : '';
         const moods = {
-          blue:['#2868fc','#a89aff'], green:['#0ba788','#99f6cd'], red:['#ed224e','#fa8da8'],
-          opening:['#5c48df','#ec90ff'], clock:['#7551e1','#d68cff'], apps:['#2868fc','#a89aff'],
-          numbers:['#1089aa','#67ffc3'], heatmap:['#0d968e','#8ef6cd'], seasons:['#0f9480','#83c8f7'],
-          persona:['#0a9b78','#76e9ad'], words:['#ba1760','#ff90b5'], crowns:['#523597','#ffd36d'],
-          'share-card':['#2668f6','#ffd672'],
-          'starship-log':['#2885ff','#76d4ff'],
-          starship:['#ff682c','#ffd08c'], 'ada-stinger':['#3682ff','#acdfff'],
-          'swat-game':['#3ec5ff','#8ef2d8']
+          blue:['#2868fc','#a89aff'],
+          opening:['#5c48df','#ec90ff'], numbers:['#1089aa','#67ffc3'], apps:['#2868fc','#a89aff'],
+          families:['#36428c','#f08a5d'], spend:['#0c7054','#6ee7b7'], launches:['#1c64c4','#7de3ff'],
+          orchestration:['#6c1d6e','#ff8cc6'], clock:['#7551e1','#d68cff'], heatmap:['#0d968e','#8ef6cd'],
+          words:['#ba1760','#ff90b5'], mixtape:['#b83c18','#ff9d6e'], 'before-active':['#284694','#ffe48f'],
+          persona:['#0a9b78','#76e9ad'], 'share-card':['#2668f6','#ffd672'],
         };
-        const tones = moods[swatch || slide.id] || (slide.classList.contains('month') ?
+        const tones = moods[slide.id] || (slide.classList.contains('month') ?
           [slide.style.getPropertyValue('--base'),slide.style.getPropertyValue('--accent')] : moods.blue);
         palette = tones.flatMap(rgb);
-        launch = slide.id === 'starship';
-        epilogue = slide.id === 'ada-stinger';
-        brightness = launch ? 1.45 : epilogue ? .68 : slide.id === 'cover' ? .58 : .96;
-        canvas.dataset.mood = swatch || slide.id;
+        launch = false;
+        epilogue = false;
+        brightness = .96;
+        canvas.dataset.mood = slide.id;
       },
       surge(direction, sign, style) {
         axis = direction === 'y' ? [0,sign] : [sign,0];
@@ -825,6 +1199,7 @@
     if (slide.classList.contains('onstage')) return;
     slide.classList.add('onstage','seen');
     syncVideos(slide,true);
+    paintSlideCanvases(slide, reduced.matches);
     if (!reduced.matches) {
       slide.classList.add('entering');
       countUp(slide);
@@ -969,18 +1344,9 @@
       ],450,delay+(first ? 580 : 430)+(part.matches('.event-copy') ? 65 : 0));
     }
   }
-  function canStepWithin(slide, direction) {
-    return slide.matches('.news-stage') &&
-      ((direction===1 && slide.dataset.beat==='1') || (direction===-1 && slide.dataset.beat==='2'));
-  }
-  function prepareStage(slide, direction) {
-    if (!slide.hasAttribute('data-beat')) return;
-    if (story && slide.matches('.reader-page')) swapEdition(slide);
-    const beat = story && direction>0 ? '1' : '2';
-    if (slide.dataset.beat !== beat) {
-      slide.dataset.beat = beat;
-      fitted.delete(slide);
-    }
+  function canStepWithin() { return false; }
+  function prepareStage(slide) {
+    if (story && slide.matches('.reader-page[data-has-dispatch]')) swapEdition(slide);
   }
   // The same sheet can leave on a backward turn or spring back after a
   // cancelled preview. Keep its measured height while it is out of flow.
@@ -1037,144 +1403,42 @@
   let stopSwatGame = () => {};
   function step(direction, axis, offset = 0) {
     stopSwatGame();
-    const current = slides[index];
-    if (story && canStepWithin(current,direction)) return changeBeat(current,direction,offset);
     return turn(index+direction,axis,offset);
   }
-
-  const whale = $('#whale-stage'), swimmer = whale.firstElementChild;
-  let swimMotion;
-  function swimPose(sign, fraction) {
-    return 'translate3d('+(sign===1 ? 100-100*fraction : 100*fraction)+
-      'vw,0,0) translateX('+(sign===1 ? '-10%' : '-90%')+') scaleX('+sign+')';
-  }
-  function swim(sign, duration, easing, progress) {
-    whale.classList.add('swimming');
-    // The hand and the trailing edge of the old page share a trajectory.
-    // Leave some overrun for the tail to clear the viewport.
-    const finish = 1+swimmer.offsetWidth/innerWidth;
-    swimMotion = swimmer.animate([
-      {transform:swimPose(sign,progress)}, {transform:swimPose(sign,finish)}
-    ],{duration,easing});
-    swimMotion.id = 'whale-crossing';
-    return finish;
-  }
-
-  const overlay = $('#transition-stage');
-  let overlayFrame = 0;
-  function clearOverlay() {
-    swimMotion?.cancel();
-    swimMotion = null;
-    swimmer.style.removeProperty('transform');
-    whale.classList.remove('swimming');
-    cancelAnimationFrame(overlayFrame);
-    overlayFrame = 0;
-    if (!overlay.dataset.effect) return;
-    delete overlay.dataset.effect;
-    overlay.width = overlay.height = 1;
-  }
-  function startWipe(axis, sign, duration) {
-    const ctx = overlay.getContext('2d',{alpha:true});
-    if (!ctx) return;
-    const w = overlay.width = Math.min(innerWidth,1420);
-    const h = overlay.height = Math.round(w*innerHeight/innerWidth);
-    overlay.dataset.effect = 'iris-bloom';
-    function iris(t) {
-      const p = t < .37 ? 1-t/.37 : (t-.37)/.63;
-      const r = Math.hypot(w,h)*.58*p*p*(3-2*p);
-      const drift = sign*Math.sin(t*Math.PI)*.05;
-      const x = w*(.5+(axis==='x' ? drift : 0)), y = h*(.5+(axis==='y' ? drift : 0));
-      ctx.globalAlpha = .98;
-      ctx.fillStyle = '#070e25';
-      ctx.beginPath();
-      ctx.rect(0,0,w,h);
-      ctx.arc(x,y,r,0,Math.PI*2);
-      ctx.fill('evenodd');
-      for (let i=0;i<4;i++) {
-        ctx.beginPath();
-        ctx.arc(x,y,r+i*6,0,2*Math.PI);
-        ctx.lineWidth = i===0 ? 2.5 : 1;
-        ctx.globalAlpha = .85/(i+1);
-        ctx.strokeStyle = i===0 ? '#ebf2ff' : '#77caff';
-        ctx.stroke();
-      }
-    }
-    const start = performance.now();
-    function wipe(now) {
-      const t = Math.max(0,(now-start)/duration);
-      if (t >= 1) return clearOverlay();
-      ctx.clearRect(0,0,w,h);
-      iris(t);
-      overlayFrame = requestAnimationFrame(wipe);
-    }
-    overlayFrame = requestAnimationFrame(wipe);
-  }
+  function clearOverlay() {}
 
   function choreograph(previous, current, inputAxis, sign, offset) {
-    // Walking backwards across the same boundary should replay its path in reverse.
-    const style = (sign<0 ? previous : current).dataset.transition;
+    const style = (sign<0 ? previous : current).dataset.transition || 'push-left';
     const progress = Math.abs(offset);
-    const axis = ['push-left','whale-push-left','logo-burst','deck-3d'].includes(style) ? 'x'
-      : style==='push-up' ? 'y' : inputAxis;
-    const duration = Math.max(500, Math.round(({
-      'push-left':660,'push-up':660,'whale-push-left':1120,'logo-burst':760,
-      'deck-3d':740,'warp-zoom':675,'iris-bloom':720
-    })[style]-progress*165));
+    const axis = style === 'push-left' ? 'x' : inputAxis;
+    const duration = Math.max(460, Math.round((style === 'warp-zoom' ? 620 : 580) - progress * 150));
     main.dataset.turn = style;
     previous.classList.add('leaving');
     if (stage.classList.contains('live')) flight.surge(axis,sign,style);
     const along = (pct,z=0) => 'translate3d('+(axis==='x'?pct+'%':'0')+','+
       (axis==='y'?pct+'%':'0')+','+z+'px)';
-    const hinge = degrees => ' rotateY('+sign*degrees+'deg)';
     const last = {transform:'none',opacity:1};
     const dragFrom = {transform:pose(inputAxis,offset),opacity:1-.32*progress};
     const dragTo = {transform:pose(inputAxis,sign+offset,true),opacity:Math.min(1,.45+progress)};
-    let enter, leave, easing = spring;
-    switch (style) {
-      case 'whale-push-left': {
-        easing = 'cubic-bezier(.38,0,.28,1)';
-        const finish = swim(sign,duration,easing,progress);
-        leave = [{transform:along(-sign*progress*100)},{transform:along(-sign*finish*100)}];
-        enter = [{transform:'scale(' + (.94+.06*progress) + ')',opacity:.45+.55*progress},last];
-        break;
-      }
-      case 'deck-3d':
-        leave = [dragFrom,{transform:along(-sign*56,-280)+hinge(-58)+' scale(.82)',opacity:0}];
-        enter = [offset ? dragTo : {transform:along(sign*90,-270)+hinge(53)+' scale(.88)',opacity:.68},
-          {transform:along(-sign*1.4,12)+hinge(-2),opacity:1,offset:.78},last];
-        break;
-      case 'warp-zoom':
-        leave = [dragFrom,{transform:along(-sign*(4+progress*100),sign*180)+' scale('+(sign>0?1.14:.86)+')',opacity:0,offset:.64},
-          {transform:'scale(1.14)',opacity:0}];
-        enter = [offset ? dragTo : {transform:along(sign*6,-sign*295)+' scale('+(sign>0?.86:1.14)+')',opacity:.08},last];
-        break;
-      case 'iris-bloom':
-        easing = 'linear';
-        leave = [dragFrom,{transform:along(offset*100,-110)+' scale(.95)',opacity:1,offset:.29},
-          {transform:along(offset*100,-120)+' scale(.94)',opacity:0,offset:.39},
-          {transform:'none',opacity:0}];
-        enter = [offset ? dragTo : {transform:'scale(1.13)',opacity:0},
-          {transform:'scale(1.09)',opacity:offset ? 1 : 0,offset:.3},
-          {transform:'scale(1.08)',opacity:1,offset:.39,easing:spring},last];
-        startWipe(axis,sign,duration);
-        break;
-      default:
-        leave = [dragFrom,{transform:along(-sign*104,-85)+' scale(.95)',opacity:.68}];
-        enter = [offset ? dragTo : {transform:along(sign*100,-56)+' scale(.98)',opacity:.94},last];
+    let enter, leave;
+    if (style === 'warp-zoom') {
+      leave = [dragFrom,{transform:along(-sign*(4+progress*100),sign*160)+' scale('+(sign>0?1.12:.88)+')',opacity:0,offset:.68},{transform:'scale(1.12)',opacity:0}];
+      enter = [offset ? dragTo : {transform:along(sign*6,-sign*260)+' scale('+(sign>0?.88:1.12)+')',opacity:.08},last];
+    } else {
+      leave = [dragFrom,{transform:along(-sign*104,-72)+' scale(.96)',opacity:.7}];
+      enter = [offset ? dragTo : {transform:along(sign*100,-48)+' scale(.98)',opacity:.94},last];
     }
-    const outgoing = exitMotion = previous.animate(leave,{duration,easing});
-    const incoming = enterMotion = current.animate(enter,{duration,easing});
+    const outgoing = exitMotion = previous.animate(leave,{duration,easing:spring});
+    const incoming = enterMotion = current.animate(enter,{duration,easing:spring});
     outgoing.id = style+'-exit';
     incoming.id = style+'-enter';
-    if (sign>0) burst(current,1);
     outgoing.onfinish = () => {
       if (exitMotion === outgoing) previous.classList.remove('leaving');
     };
     incoming.onfinish = () => {
       if (enterMotion !== incoming) return;
       delete main.dataset.turn;
-      clearOverlay();
-      if (current.matches('.reader-page,.news-stage')) syncStage();
+      if (current.matches('.reader-page')) syncStage();
     };
   }
 
@@ -1299,33 +1563,10 @@
       }
     }
     const fraction = distance/size;
-    if (drag.within && !within) clearBeatMotion();
-    drag.within = within;
-    const swimming = adjacent && (direction>0 ? adjacent : slide).dataset.transition==='whale-push-left';
-    if (drag.swimming && !swimming) clearOverlay();
-    drag.swimming = swimming;
-    if (within) {
-      slide.style.removeProperty('transform');
-      slide.style.removeProperty('opacity');
-      drag.offset = Math.sign(distance)*Math.min(.92,Math.abs(fraction)*1.25);
-      const lower = slide.querySelector('[data-event="2"]');
-      lower.classList.add('inserting');
-      lower.style.setProperty('--peek',Math.abs(drag.offset));
-      return;
-    }
+    drag.within = false;
+    drag.swimming = false;
     const amount = adjacent ? Math.min(.92,Math.abs(fraction)*.93) : .14*(1-Math.exp(-Math.abs(fraction)*3));
     drag.offset = Math.sign(distance)*amount;
-    if (swimming) {
-      // A vertical drag still pushes sideways at this boundary. Align the
-      // swimmer's hands with the page from first contact through release.
-      whale.classList.add('swimming');
-      swimmer.style.transform = swimPose(direction,amount);
-      slide.style.transform = 'translate3d('+drag.offset*100+'%,0,0)';
-      slide.style.removeProperty('opacity');
-      adjacent.style.transform = 'scale(' + (.94+.06*amount) + ')';
-      adjacent.style.opacity = .45+.55*amount;
-      return;
-    }
     slide.style.transform = pose(axis,drag.offset);
     slide.style.opacity = 1-.32*amount;
     if (adjacent) {
@@ -1337,7 +1578,7 @@
     if (!drag || (e && e.pointerId !== drag.pointer)) return;
     if (!cancelled) moveDrag(e);
     if (!drag.axis) return clearDrag();
-    const {axis,offset,velocity,distance,size,slide,lastTime,within,swimming,fromInteractive} = drag;
+    const {axis,offset,velocity,distance,size,slide,lastTime,fromInteractive} = drag;
     if (fromInteractive) {
       suppressClick = true;
       clearTimeout(suppressTimer);
@@ -1346,28 +1587,11 @@
     const quick = Math.abs(distance) > 13 && Math.sign(velocity) === Math.sign(distance)
       && Math.abs(velocity) > .48 && e && e.timeStamp-lastTime < 100;
     const commit = !cancelled && (Math.abs(distance) > Math.min(110,size*.16) || quick);
-    const lower = within && slide.querySelector('[data-event="2"]');
-    const height = lower && !commit && lower.offsetHeight;
     clearDrag();
     if (commit && step(-Math.sign(distance),axis,offset)) {
       learnedSwipe();
     } else if (!reduced.matches && offset) {
-      if (within) {
-        if (offset<0) dismissSheet(lower,height,(1+offset)*100,true);
-        else animateBeat(lower,'restore-story',[
-          {transform:'translate3d('+offset*100+'%,0,0)'}, {transform:'none'}
-        ],310);
-        return;
-      }
-      const from = swimming ? 'translate3d('+offset*100+'%,0,0)' : pose(axis,offset);
-      snapMotion = slide.animate([{transform:from}, {transform:'none'}],{duration:380,easing:spring});
-      if (swimming) {
-        const sign = -Math.sign(offset);
-        whale.classList.add('swimming');
-        const bounce = swimMotion = swimmer.animate([{transform:swimPose(sign,Math.abs(offset))},{transform:swimPose(sign,0)}],
-          {duration:380,easing:spring});
-        bounce.onfinish = () => { if (swimMotion === bounce) clearOverlay(); };
-      }
+      snapMotion = slide.animate([{transform:pose(axis,offset)}, {transform:'none'}],{duration:380,easing:spring});
     }
   }
   let suppressClick = false, suppressTimer = 0;
@@ -1552,7 +1776,7 @@
   $('#next').onclick = () => step(1);
   $('#story').onclick = () => { if (!story) mode(true); };
   $('#scroll').onclick = () => { if (story) mode(false); };
-  flip.onclick = $('.flip-toggle').onclick = () => showSide(flip.getAttribute('aria-pressed') !== 'true');
+  if (flip) flip.onclick = $('.flip-toggle').onclick = () => showSide(flip.getAttribute('aria-pressed') !== 'true');
   document.querySelectorAll('[data-to]').forEach(button => {
     button.onclick = () => {
       const to = slides.findIndex(s => s.id === button.dataset.to);
@@ -1562,7 +1786,6 @@
   });
   document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => {
     pickTheme(b.dataset.theme);
-    if (flight && stage.classList.contains('live')) flight.focus($('#finale'));
   });
   function readEdition(slide) {
     resetMotion();
@@ -1851,8 +2074,11 @@
         }
         text = chars.slice(0, lo).join('') + '…';
       }
-      ctx.fillText(text, x, y, maxW);
-      return {size, width: Math.min(maxW, ctx.measureText(text).width)};
+      const m = ctx.measureText(text);
+      const opticalDx = (ctx.textAlign === 'left' && typeof m.actualBoundingBoxLeft === 'number' && m.actualBoundingBoxLeft < 0)
+        ? m.actualBoundingBoxLeft : 0;
+      ctx.fillText(text, x + opticalDx, y, maxW);
+      return {size, width: Math.min(maxW, m.width)};
     }
     async function renderCollectorCardCanvas(slide, allowSvg = true) {
       await document.fonts.ready;
@@ -2114,7 +2340,18 @@
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const png = await exportCollectorPngBlob(shareCardSlide);
+        const pngPromise = exportCollectorPngBlob(shareCardSlide);
+        // Safari clipboard write requires initiating ClipboardItem with a live Blob Promise inside click.
+        if (btn === shareBtn && !inApp && !mobile && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined' && !navigator.share) {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({
+              'image/png': pngPromise.then(p => { if (!p?.blob) throw new Error('no blob'); return p.blob; }),
+            })]);
+            flashBtn(shareBtn, shareBtn.dataset.doneZh || '已复制图片 ✓', shareBtn.dataset.doneEn || 'Copied PNG ✓');
+            return;
+          } catch {}
+        }
+        const png = await pngPromise;
         if (!png) throw new Error('PNG unavailable');
         const {canvas, blob} = png;
         const fname = cardFilename();
@@ -2154,7 +2391,12 @@
       }
       try {
         if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-          await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+          // Safari requires the PNG Blob Promise to be passed synchronously within the click gesture.
+          try {
+            await navigator.clipboard.write([new ClipboardItem({'image/png': Promise.resolve(blob)})]);
+          } catch {
+            await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+          }
           flashBtn(shareBtn, shareBtn.dataset.doneZh || '已复制图片 ✓', shareBtn.dataset.doneEn || 'Copied PNG ✓');
           return;
         }
@@ -2171,8 +2413,23 @@
     }
   }
 
-  // Bonus Closing Mini-Game: ChatGPT-mesh Flyswatter vs Flying Claude Icons
-  const swatSlide = $('#swat-game');
+  // Bonus Closing Mini-Game Modal: ChatGPT-mesh Flyswatter vs Flying Claude Icons
+  const swatSlide = swatModal || $('#swat-game');
+  if (swatModal) {
+    document.querySelectorAll('[data-open-swat]').forEach(btn => {
+      btn.addEventListener('click', () => openDialog(swatModal));
+    });
+    swatModal.querySelector('.swat-close')?.addEventListener('click', () => {
+      stopSwatGame();
+      closeDialog(swatModal);
+    });
+    swatModal.addEventListener('click', e => {
+      if (e.target === swatModal) {
+        stopSwatGame();
+        closeDialog(swatModal);
+      }
+    });
+  }
   if (swatSlide) {
     const arena = swatSlide.querySelector('[data-swat-arena]');
     const layer = swatSlide.querySelector('[data-swat-layer]');
@@ -2474,10 +2731,11 @@
   };
   let lastRepeatAt = 0;
   addEventListener('keydown', event => {
-    const popup = [studioModal, cardPreviewModal].find(isOpen);
+    const popup = [studioModal, swatModal, cardPreviewModal].find(isOpen);
     if (popup) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (popup === swatModal) stopSwatGame();
         closeDialog(popup);
       }
       return;
@@ -2488,7 +2746,7 @@
     }
     if (event.key === 'Escape') {
       const issue = (story ? slides[index] : event.target.closest('.slide'));
-      if (issue?.matches('.reader-page[data-beat]')) return readEdition(issue);
+      if (issue?.matches('.reader-page[data-has-dispatch]')) return readEdition(issue);
     }
     if (isOpen(theater) || !story || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') return mode(false);

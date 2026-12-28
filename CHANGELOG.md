@@ -2,6 +2,38 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.0.0] - 2026-12-28
+
+### 更新内容
+- **全量加减法大重构：吸收 T3 Code Wrapped 2026 深度指标与交互 Canvas，砍掉冗余章节与重资产**：
+  - **深度加法（五大新章节 + 三套离线 Canvas 2D 引擎）**：
+    - `families`（**模型阵营变迁**）：按活跃跨度自适应月/周/日堆叠条，呈现各大模型家族份额演变与「换帅」次数。
+    - `spend`（**等效 API 算力账单**）：采集 Codex / Antigravity / Claude Code / T3 缓存读写 Token，按离线公开 API 牌价折算美元等效算力（含缓存折扣），搭配「提问最多 vs 账单最高」反差洞察与矢量叠钞柱图（诚实注明非订阅实付）。
+    - `launches`（**2026 抢鲜试新榜**）：对数时间轴跑道展示各大 2026 旗舰模型发布后的首次上手耗时，点击跑道切换精确尝鲜时刻。
+    - `orchestration`（**多 Agent 编排**）：读取 T3 `provider_turns` 与 `subagents`（`origin = 'app_owned'`），自动以「超 24 小时同心圆时钟 Canvas」「离线挂机打工泳道」或「并发峰值泳道」领衔，叠加可交互跨模型派单贝塞尔桑基流向图与三项汇总指标。
+    - `heatmap` 新增 **3D 等距爆肝城市 Canvas**（悬停/点选查看每日消息量天际线），`clock` 新增 24 小时曲线**夜间静默睡眠带阴影**，`mixtape` 新增**最长单聊蛇形折叠丝带 Canvas**，`persona` 新增**年度行为职衔金徽**（如「空中交通管制员」），`apps` 融合**每日模型主权色带**。
+    - 采集精度升级：新增 `public_model_name()` 自动清洗推理档位后缀（如 `-xhigh`/`(High)` 统一归并）、T3 消息级 `scheduledTaskId` 与 `import:`/`async-answer:` 过滤、移动端 `creationSource == "mobile"` 计数与 20 秒内连发合并计数；Safari `ClipboardItem` 图片复制改为点击态同步创建 `Promise`。
+  - **彻底减法（37 页 → 20 页，单文件 6.3 MB → 2.45 MB，减重 >60%）**：
+    - 合并重复页面：移除独立 `cover`（副标题并入开场幕布）、合并 `numbers + word-duel`、合并 `apps + models`、合并 `persona + finale`（`share-card` 成为 undisputed 压轴末页）；删除冗余 `seasons`、`month-echo`、`starship`、`starship-log`、`crowns`、`ada-stinger`。
+    - 压缩月度节奏：将 2026 所有空白月折叠进 **1 页 `before-active` 科技快进总览**（>6 月自动双栏网格）；活跃月采用「1 页个人月卡 + 底部新闻锚点条 + 点按就地展开双语完整月报 `<template>`」，移除强迫连滑的独立 `news-MM` 与双节拍转场。
+    - 重资产大瘦身：删除 9 个旧重素材（~2.3 MB，含 `starship_catch_loop.mp4`、`starship_orbit_3d_loop.mp4`、`crown_monolith_loop.mp4`、`prism_aurora_loop.mp4`、`deepseek_whale_girl.webp` 等），重新压制 `almanac.webp`（456 KB → 35 KB）与 `dawn.webp`（239 KB → 13 KB）；视频由 7 段 2.52 MB 瘦身为 4 段 543 KB；转场收敛为克制的 `push-left` + `warp-zoom`，删除 `#whale-stage` 与 `#transition-stage`；将 `swat-game` 解压小游戏移至珍藏卡底部按需弹窗 `#swat-modal`。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`：升级至 `8.0.0`，扩展 `MessageRec` 缓存 Token 字段，升级 `collect_t3_context()` 采集 `provider_turns`/`subagents`/`scheduledTaskId`/`mobile`，新增离线 API 折算、`MODEL_LAUNCHES_2026`、静默睡眠带、模型家族时间线、多 Agent 编排（含 `bisect` O(log M) 离线工时扫描）、行为职衔与每日模型主权统计。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`：重构 20 页精简结构与双轨月报模板，新增 3 套交互 Canvas 2D 引擎（`paintIsoCity`/`paintLapsClock`/`paintThreadRibbon`）与静态导出终帧直出，清理 320+ 行废弃 CSS 与废弃转场代码。
+- 资产目录：删除 9 个废弃重媒体，重压 `almanac.webp` 与 `dawn.webp`；同步升级 `plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`SKILL.md`、`README.md`、`references/spotify-design-spec.md`。
+- 测试套件：`tests/test_ai_wrapped.py`、`tests/render_fixture.py`、`tests/check_layout.cjs` 全面同步 v8.0 并新增 `TestV80T3InspiredAndCompression` 全链路单元测试（72/72 通过）。
+
+### 原因与踩坑
+- 借鉴官方 T3 Code Wrapped 2026（`pingdotgg/t3code` v0.1.18+）源码结构，发现旧版 37–43 页与 >6 MB 体积存在明显翻页疲劳与重复章节（总览/字海、搭档/模型/皇冠、人格/旧海报/珍藏卡三重收尾），同时缺乏算力账单、并发编排、等距城市等强记忆点指标。
+- 踩坑与实拍目检修复：
+  1. 初次实测发现 `gemini-4-neon-xhigh` 未与 `Gemini 4 Neon` 归并，补充正则剥离尾缀 `-minimal/-low/-medium/-high/-xhigh/-max` 后完整合并。
+  2. 首轮 PNG 目检发现 `.kpi-strip span` 与 `.orch-stats span` 后代选择器误伤内部 `<span class="counter"><span>` 导致数字双重缩放（0.5×），改为直接子代选择器 `> div > span` 彻底修复；同时将阵营图例上限放宽至 6 项（补全粉色 MiniMax 图例）并将桑基右列收束至 Top 5 消除尾部标签拥挤。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`：**72 / 72 通过**；`node --check skills/ai-wrapped/assets/report.js` 零错误。
+- 真实本机 2026 数据端到端实测（`16,423` 条消息 / `125` 活跃天 / `$4,615` 等效算力 / `19` 并发峰值 / `53.4h` 超 24h 工作日 / `469` 跨模派单）：渲染输出 **20 页 / 2.45 MB**，本机 Chrome 无头导出 17 张 `1080×1440` 中英文 PNG（含 `share-card --side B` 与 `month-12 --edition full`）`failed: []`，并逐张目检确认排版与 Canvas 绘图零瑕疵。
+
 ## [7.1.0] - 2026-12-28
 
 ### 更新内容

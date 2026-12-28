@@ -14,8 +14,8 @@ import render_wrapped as rw
 
 def example_metrics(first_month=7):
     apps = [
-        ("codex", "Codex", "gpt-5.3-codex"),
-        ("antigravity", "Antigravity", "gemini-3.1-pro"),
+        ("codex", "Codex", "gpt-6.2-astra"),
+        ("antigravity", "Antigravity", "gemini-4-neon"),
         ("claude-code", "Claude Code", "claude-opus-4-6"),
         ("pi-agent", "Pi Agent", "deepseek-v4-pro"),
         ("kimi-code", "Kimi Code", "kimi-k2.6"),
@@ -24,14 +24,28 @@ def example_metrics(first_month=7):
     for month in range(first_month, 13):
         for day in range(1, 24):
             app, name, model = apps[(day+month) % len(apps) if day % 3 else 0]
-            time = dt.datetime(2026, month, day, day*5%24, 13, tzinfo=dt.timezone.utc).timestamp()
+            time = dt.datetime(2026, month, day, (day*5 % 17) + 7, 13, tzinfo=dt.timezone.utc).timestamp()
             messages = []
             for turn in range(3+(day*month)%7):
                 request = "能不能帮我检查这张月相日历，标出满月和新月？"
                 messages.append(cc.MessageRec(time+60*turn, "user", request, model=model))
-                messages.append(cc.MessageRec(time+60*turn+4, "assistant", "月相日历已经更新。" * 20, model=model))
+                messages.append(cc.MessageRec(
+                    time+60*turn+4, "assistant", "月相日历已经更新。" * 20, model=model,
+                    tokens_in=18_000, tokens_out=3_200, tokens_cache_read=8_000,
+                ))
             sessions.append(cc.SessionRec(app, name, f"demo-{month}-{day}", title=f"{month} 月的月相日历",
                                           project="MoonCalendar", messages=messages))
+    # Add one multi-day long thread so mixtape serpentine ribbon is exercised
+    long_msgs = []
+    base = dt.datetime(2026, 11, 2, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+    for d in range(4):
+        for turn in range(5):
+            t = base + d * 86400 + turn * 300
+            long_msgs.append(cc.MessageRec(t, "user", f"继续打磨月相渲染管线 {d}-{turn}", model="gemini-4-neon"))
+            long_msgs.append(cc.MessageRec(t + 45, "assistant", "已完成管线优化。" * 15, model="gemini-4-neon",
+                                           tokens_in=60_000, tokens_out=9_000, tokens_cache_read=25_000))
+    sessions.append(cc.SessionRec("antigravity", "Antigravity", "demo-long", title="月相渲染管线深聊",
+                                  project="MoonCalendar", messages=long_msgs))
     return cc.aggregate_year(sessions, "2026", dt.timezone.utc, [], user_name="Demo")
 
 
