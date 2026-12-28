@@ -2,6 +2,21 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.6.1] - 2026-12-28
+
+### 更新内容
+- **彻底移除原四字人格 / 年度封缄整页**：删除 `closing_card()` 与独立 `closing` 页面（以及所有相关 CSS 样式、WebGL 配色、导出默认列表项），所有活跃月看完后直接切入末页 `share-card` 盲盒珍藏卡压轴收官，叙事节奏收束至 **13–19 页**。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`：移除 `closing_card()`、`page("closing", ...)`、`.closing*` 样式、`moods.closing` 与 `DEFAULT_CARDS` 中的 `"closing"`（保留 `#intro-theater.closing` 幕布关闭过渡类不受影响）。
+- `skills/ai-wrapped/SKILL.md`、`references/spotify-design-spec.md`、`README.md`、`tests/test_ai_wrapped.py`：同步页面节奏说明与单测断言（验证既无 `persona` 也无 `closing` 页，末页紧接活跃月直达 `share-card`）。
+
+### 原因与踩坑
+- 简化收官路径，彻底去掉不需要的人格/封缄中间页，避免与末页盲盒珍藏卡重复收尾。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（74/74 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 无告警；重新渲染本机 2026 个人报告确认总页数为 19 页且 `month-12` 后直达 `share-card`。
+
 ## [8.6.0] - 2026-12-28
 
 ### 更新内容

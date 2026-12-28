@@ -171,7 +171,7 @@ footer > span { flex: none; font-weight: 600; letter-spacing: .09em }
   background: linear-gradient(155deg,#2430a145 2%,#8a307438 18%,transparent 38%),
               linear-gradient(18deg,transparent 17%,#2868ed42 32%,transparent 52%);
 }
-.dust, .numbers::before, .month::before, .words::before, .closing::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
+.dust, .numbers::before, .month::before, .words::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
   background-size: 475px 475px;
 }
 .dust { z-index: 1; opacity: .72; inset: -22px }
@@ -268,7 +268,7 @@ html:has(dialog[open]) { overflow: hidden }
 .flip-toggle { min-height: 42px; color: #f6e7f8; font-size: .93em; align-self: center }
 .flip-toggle .icon { height: 1.15em }
 .numbers { --night:#070f28; --base:#15346e; --accent:#8cecff }
-.numbers::before, .month::before, .words::before, .closing::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
+.numbers::before, .month::before, .words::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .26;
 }
 .numbers h2 { font-size: 2.65em; line-height: 1.12 }
@@ -722,46 +722,6 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 }
 .md-btn:hover { background: rgba(255,255,255,.24) }
 .month.compact .month-dispatch { padding: 5px 8px }
-
-/* Editorial Closing Note Slide (Behavior Title + Minimal Stats + Core Themes + Year-End Letter) */
-.closing { --night:#092420; --base:#0e453d; --accent:#9aeeca }
-.closing .content { justify-content: center; gap: 22px }
-.closing-hero { display: flex; flex-direction: column; gap: 10px }
-.closing-eyebrow {
-  font: 600 .76em/1.1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
-  color: var(--accent); opacity: .88;
-}
-.closing-hero h2 {
-  font: 700 2.72em/1.14 var(--serif); color: var(--cream); letter-spacing: .02em;
-}
-.closing-star { font-style: normal; color: var(--accent); font-size: .78em; vertical-align: .06em }
-.closing-hero p { font-size: .96em; line-height: 1.55; color: #d9fff0; max-width: 28em }
-.closing-strip {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-  padding: 12px 0;
-  border-block: 1px solid rgba(154, 238, 202, .20);
-  text-align: center;
-}
-.closing-strip > div { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
-.closing-strip > div + div { border-left: 1px solid rgba(154, 238, 202, .14) }
-.closing-strip b { font: 700 2.05em/1 var(--poster); color: #fff; letter-spacing: .02em }
-.closing-strip > div > span { font-size: .74em; color: #c4f2e1 }
-.closing-topics { display: flex; flex-wrap: wrap; gap: 6px 8px }
-.closing-topics span {
-  padding: 4px 11px; border-radius: 999px; font-size: .78em; font-weight: 560;
-  background: rgba(154,238,202,.11); border: 1px solid rgba(154,238,202,.28); color: #e2fff3;
-}
-.closing-letter {
-  display: flex; flex-direction: column; gap: 6px;
-  padding-left: 14px; border-left: 2.5px solid var(--cream);
-}
-.closing-letter .quote-mark { font: bold 2.9em/.62 Georgia,serif; color: var(--cream); height: .42em; overflow: clip }
-.closing-letter p { font: 500 1.02em/1.72 var(--editorial); color: #f2fff9; text-wrap: pretty }
-.closing.compact .content { gap: 14px }
-.closing.compact .closing-hero h2 { font-size: 2.22em }
-.closing.compact .closing-strip { padding: 8px 0 }
-.closing.compact .closing-strip b { font-size: 1.72em }
-.closing.compact .closing-letter p { font-size: .92em; line-height: 1.56 }
 
 /* Share-Card Climax Extras + Swat Mini-Game Modal */
 .share-extras { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1 }

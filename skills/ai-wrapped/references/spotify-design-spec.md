@@ -29,7 +29,6 @@
 | 11 | `mixtape` | **深聊黑胶磁带轨 Canvas**（双转盘磁带窗 + 多日比例音轨，支持悬停查每日轮数）+ Top 4 深度对话专辑曲目单。 |
 | 12* | `before-active` | **2026 科技快进**（有空白月时渲染 1 页）：折叠所有无本机记录的 2026 空白月科技头条（>6 月自动双栏紧凑网格），附「直达首个活跃月」按钮。 |
 | 13–N | `month-MM` | **每个活跃月 1 页**：轮换六种构图，底部内嵌当月新闻锚点条（含星舰 F12–F16 与短命项目回响徽章），点「月报 ↗」就地翻入 `<template id="edition-month-MM">` 完整双语月报。 |
-| N+1 | `closing` | **年度封缄 × 原创职衔 × 寄语**：原创年度行为职衔（如「多核交响指挥家」）+ 极简三项年度刻度 + 核心主题标签 + 致这一年的寄语。 |
 | 末页 | `share-card` | **16 款 2026 主题盲盒珍藏卡 × 4090 3D 雕塑卡背（压轴终章）**：物理撕包动画、3D 翻面、离线 `1080×1440` 正/背面下载、Safari 兼容剪贴板分享，底栏提供「宇数出品」与「20 秒拍飞 403 解压小游戏（`#swat-modal`）」按需入口。 |
 
 ## 十二个月的版式
@@ -67,7 +66,7 @@
 ## 交互与运动（v8.0 克制转场 × 交互 Canvas）
 
 - 故事支持左右和上下两个轴。滚轮或触控板锁定主轴，一次手势的惯性尾段只触发一次翻页。鼠标和触摸拖动可预览邻页。
-- 转场收敛为克制的双文法：叙事流统一采用 `push-left` 顺滑横推，核心高潮页（`numbers`、`orchestration`、`closing`、`share-card`）采用 `warp-zoom` 透视聚焦，移除花哨的 7 种杂乱转场与 `#transition-stage` / `#whale-stage` 叠层。
+- 转场收敛为克制的双文法：叙事流统一采用 `push-left` 顺滑横推，核心高潮页（`numbers`、`orchestration`、`share-card`）采用 `warp-zoom` 透视聚焦，移除花哨的 7 种杂乱转场与 `#transition-stage` / `#whale-stage` 叠层。
 - 保留 2 套纯离线原创 2D Canvas 引擎：`paintActivityPulse`（365 天星光频率声纹）与 `paintCassetteDeck`（双转盘磁带多日音轨）；`orchestration` 改用纯 CSS 双条 24h 对比光带直出，更清爽易读。在 `prefers-reduced-motion: reduce` 与 `?card=` 静态 PNG 导出模式下均自动直出静态终帧。
 - 单个 `#webgl-stage` 实现 WebGL2/WebGL1 离线星空；阅读月报全文或无 GPU 时自动让位或降级。
 

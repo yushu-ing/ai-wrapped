@@ -2231,56 +2231,6 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
         f'<ol class="tracks">{rows}</ol>' if rows else quiet_scene(9, ui("这张清单暂时留白。", "No conversations yet.")))
 
 
-def closing_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
-    """Restrained editorial closing slide: Earned Behavior Title × Core Themes × Year-End Letter (zero MBTI/4-letter persona)."""
-    t = metrics["totals"]
-    year_zh = f"{metrics['year']} · 年度封缄" if metrics.get("target_year_int") else "历年 · 年度封缄"
-    year_en = f"{metrics['year']} · CLOSING NOTE" if metrics.get("target_year_int") else "ALL-TIME · CLOSING NOTE"
-    if not t["user_messages"]:
-        return (f'<span class="closing-eyebrow rise">{ui(year_zh, year_en)}</span>'
-                + headline(ui("这一年的尾声", "A year in closing"))
-                + quiet_scene(3, ui("先写下几个问题，等下一次揭晓。", "Ask a few questions to unlock your closing note.")))
-    bt = metrics.get("behavior_title") or {}
-    if bt.get("zh"):
-        hero_title = ui(bt["zh"], bt.get("en", bt["zh"]))
-        hero_sub = ui(bt.get("reason_zh", ""), bt.get("reason_en", ""))
-        hero_html = (
-            '<div class="closing-hero rise">'
-            f'<span class="closing-eyebrow">{ui(year_zh, year_en)}</span>'
-            f'<h2><i class="closing-star" aria-hidden="true">✦</i> {hero_title}</h2>'
-            f'{f"<p>{hero_sub}</p>" if hero_sub else ""}'
-            '</div>'
-        )
-    else:
-        hero_html = (
-            '<div class="closing-hero rise">'
-            f'<span class="closing-eyebrow">{ui(year_zh, year_en)}</span>'
-            f'<h2>{ui("致这一年的自己", "A year in closing")}</h2>'
-            '</div>'
-        )
-    strip_html = (
-        '<div class="closing-strip rise">'
-        f'<div><b>{count(t["active_days"])}</b><span>{ui("活跃天", "Active days")}</span></div>'
-        f'<div><b>{count(t["sessions"])}</b><span>{ui("段对话", "Sessions")}</span></div>'
-        f'<div><b>{count(t["ai_apps_used"])}</b><span>{ui("款 AI", "AI tools")}</span></div>'
-        '</div>'
-    )
-    topics_html = ""
-    if ed.get("top_topics") or ed.get("top_topics_en"):
-        t_items = local_list(ed.get("top_topics") or [], ed.get("top_topics_en"), "span", 5)
-        if t_items:
-            topics_html = f'<div class="closing-topics rise">{t_items}</div>'
-    letter_html = ""
-    if ed.get("year_end_letter"):
-        letter_html = (
-            '<blockquote class="closing-letter rise">'
-            '<span class="quote-mark" aria-hidden="true">“</span>'
-            f'<p>{ui(ed["year_end_letter"], ed["year_end_letter_en"])}</p>'
-            '</blockquote>'
-        )
-    return hero_html + strip_html + topics_html + letter_html
-
-
 def studio_modal(brand: Optional[Dict[str, str]]) -> str:
     """Offline studio attribution & same-Skill pickup modal (zero external links or requests)."""
     if not brand:
@@ -2794,7 +2744,7 @@ def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None)
         ".champion .emblem::before,.record": "art/vinyl_orb.jpg",
         ".landscape": "almanac.webp",
         ".side-a .print": "dawn.webp",
-        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.closing::before,.families::before,.spend::before,.launches::before,.orchestration::before,.before-active::before": "stars.webp",
+        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.families::before,.spend::before,.launches::before,.orchestration::before,.before-active::before": "stars.webp",
     }
     if 'id="share-card"' in markup:
         paths[".share-card::before"] = "art/card_pack_bg.jpg"
@@ -2914,7 +2864,7 @@ def embedded_credits(markup: str) -> str:
 
 def transition_for(key: str, include_mascot: bool = True) -> str:
     """v8 Restrained transition grammar: clean curtain push + zoom focus for climax slides."""
-    if key in {"numbers", "orchestration", "closing", "share-card"}:
+    if key in {"numbers", "orchestration", "share-card"}:
         return "warp-zoom"
     return "push-left"
 
@@ -2978,7 +2928,6 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         if issue:
             features[f"month-{key}"] = issue_card(month, metrics["year"], issue)
 
-    page("closing", "年度寄语", closing_card(metrics, editorial))
     page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand, edition=drawn_card, include_game=include_game))
 
     en_titles = {
@@ -2986,7 +2935,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         "families": "Model shift", "spend": "Annual bill", "launches": "Release radar",
         "orchestration": "Parallel AI", "clock": "After dark", "heatmap": "Activity pulse",
         "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
-        "closing": "Closing note", "share-card": "Collector card",
+        "share-card": "Collector card",
     }
     sections, editions = [], []
     for num, (key, label, content, month, reader) in enumerate(pages, 1):

@@ -235,7 +235,8 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn("聊到忘了时间", html_doc)
         self.assertEqual(html_doc.count('class="tower"'), 12)
         self.assertEqual(html_doc.count('class="disc"'), 0)
-        self.assertIn('class="closing-letter rise"', html_doc)
+        self.assertNotIn('id="closing"', html_doc)
+        self.assertNotIn('id="persona"', html_doc)
         self.assertEqual(html_doc.count('class="trait rise"'), 0)
         # 3 base JPEGs + 1 card_pack_bg + 2 active news photos (months 01 & 03)
         self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 6)
@@ -245,7 +246,9 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         index = ec.CardIndex()
         index.feed(html_doc)
         self.assertEqual(index.ids[0], "opening")
-        self.assertEqual(index.ids[-2:], ["closing", "share-card"])
+        self.assertEqual(index.ids[-1], "share-card")
+        self.assertNotIn("closing", index.ids)
+        self.assertNotIn("persona", index.ids)
         self.assertEqual(ec.select_cards("months", index.ids), ["month-01", "month-03", "month-07", "month-11", "month-12"])
         self.assertNotIn("starship-log", index.ids)
         self.assertIn("story-mode", html_doc)
@@ -356,7 +359,8 @@ class TestV3Data(unittest.TestCase):
         self.assertEqual(rw.light_tracks(data).count('class="light"'), 0)
         self.assertEqual(rw.render_heatmap_svg(data).count("<rect "), 365)
         self.assertIn("等待第一位搭档", rw.apps_card(data, ed))
-        self.assertIn("这一年的尾声", rw.closing_card(data, ed))
+        self.assertFalse(hasattr(rw, "closing_card"))
+        self.assertFalse(hasattr(rw, "personality_card"))
         self.assertNotIn("年度 AI 人格", rw.render_markdown(data, ed))
         self.assertNotIn("0 个日子", ed["year_end_letter"])
         doc = rw.render_html(data, ed)
@@ -380,8 +384,7 @@ class TestV3Data(unittest.TestCase):
         self.assertNotIn(secret, cc.redact_text(msg))
         data = self.series([self.msg("2026-03-01T21:00", text=msg)], name="</title><script>alert(3)</script>")
         ed = rw.merge_editorial(rw.build_default_editorial(data), {
-            "months": {"3": {"headline": '<img src=x onerror="bad">'}},
-            "top_topics": ["Tea & coffee", "A < B"],
+            "months": {"3": {"headline": '<img src=x onerror="bad">', "topics": ["Tea & coffee", "A < B"]}},
         })
         doc = rw.render_html(data, ed)
         self.assertEqual(doc.count("<script>"), 1)
@@ -698,7 +701,9 @@ class TestV6Story(unittest.TestCase):
         self.assertIn("iPhone Duo", editions["edition-month-09"])
         self.assertIn("GTA VI", editions["edition-month-11"])
         self.assertIn("High-NA EUV", editions["edition-month-07"])
-        self.assertEqual(list(cards)[-2:], ["closing", "share-card"])
+        self.assertEqual(list(cards)[-1], "share-card")
+        self.assertNotIn("closing", cards)
+        self.assertNotIn("persona", cards)
         self.assertIn('id="swat-modal"', doc)
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
@@ -772,8 +777,8 @@ class TestV6Story(unittest.TestCase):
                     self.assertIn(f'<mark class="hl">{rw.esc(phrase)}</mark>', layout)
         active = self.report(range(1, 13))
         self.assertEqual(active.count('<template id="edition-month-'), 12)
-        # v8 compressed deck: opening + numbers + apps + clock + heatmap + words + mixtape + 12 months + closing + share-card = 21
-        self.assertEqual(len(self.sections(active)), 21)
+        # v8.6 compressed deck: opening + numbers + apps + clock + heatmap + words + mixtape + 12 months + share-card = 20
+        self.assertEqual(len(self.sections(active)), 20)
         self.assertNotIn('id="edition-month-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
         self.assertIn("老梗", rw.ISSUES["09"]["zh"]["brief"])
@@ -840,7 +845,7 @@ class TestV6Story(unittest.TestCase):
                                   TestV3Data.msg("2026-07-31T23:05")])
         cards = self.sections(rw.render_html(data, rw.build_default_editorial(data), False))
         # v8 restrained transition grammar: warp-zoom for climax slides, push-left for narrative flow
-        for key, style in {"numbers": "warp-zoom", "closing": "warp-zoom", "share-card": "warp-zoom",
+        for key, style in {"numbers": "warp-zoom", "share-card": "warp-zoom",
                            "opening": "push-left", "apps": "push-left", "clock": "push-left",
                            "heatmap": "push-left", "month-07": "push-left"}.items():
             self.assertIn(f'data-transition="{style}"', cards[key])
@@ -853,9 +858,8 @@ class TestV6Story(unittest.TestCase):
         self.assertEqual(rw.daily_sparkline(data, 6), "")
         self.assertEqual(cards["clock"].count('class="hour"'), 24)
         self.assertIn("23:00 · 2 条", cards["clock"])
-        self.assertIn('class="closing-strip rise"', cards["closing"])
-        self.assertNotIn('class="radar"', cards["closing"])
-        self.assertNotIn('class="discs', cards["closing"])
+        self.assertNotIn("closing", cards)
+        self.assertNotIn("persona", cards)
 
     def test_custom_news_is_escaped_and_independent_of_year(self):
         report = self.report((7,), "2025", {"months": {
@@ -899,8 +903,8 @@ class TestV6Story(unittest.TestCase):
         self.assertGreater(doc.count('href="#brand-openai"'), 3)
 
     def test_global_language_and_source_preservation(self):
-        doc = self.report(edits={"hero_subtitle_en": "Say <hello>", "top_topics_en": ["A & B"],
-                                 "months": {"07": {"headline_en": "July's <story>", "topics_en": ["A && B"]}}})
+        doc = self.report(edits={"hero_subtitle_en": "Say <hello>",
+                                 "months": {"07": {"headline_en": "July's <story>", "highlight_en": "A & B", "topics_en": ["A && B"]}}})
         self.assertEqual(doc.count('id="language"'), 1)
         self.assertIn('<html lang="zh-CN" data-language="zh">', doc)
         self.assertNotIn("navigator.language", doc)
@@ -1116,9 +1120,9 @@ class TestV6Story(unittest.TestCase):
             self.assertIn(rw.ISSUES[mk]["flight"]["zh"]["badge"], md)
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
-        ids = ["opening", "numbers", "apps", "families", "before-active", "month-02", "month-07", "closing", "share-card"]
+        ids = ["opening", "numbers", "apps", "families", "before-active", "month-02", "month-07", "share-card"]
         self.assertEqual(ec.select_cards("months", ids), ["month-02", "month-07"])
-        self.assertEqual(ec.select_cards("core", ids), ["opening", "numbers", "apps", "families", "before-active", "closing", "share-card"])
+        self.assertEqual(ec.select_cards("core", ids), ["opening", "numbers", "apps", "families", "before-active", "share-card"])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(ec, "find_browser", return_value="chrome"):
             path = pathlib.Path(directory) / "index.html"
             path.write_text("".join(f'<section class="slide" id="{key}"></section>' for key in ids))
@@ -1784,7 +1788,8 @@ class TestV67CollectorShareCard(unittest.TestCase):
 
         idx = ec.CardIndex()
         idx.feed(doc_vid)
-        self.assertEqual(idx.ids[-2:], ["closing", "share-card"])
+        self.assertEqual(idx.ids[-1], "share-card")
+        self.assertNotIn("closing", idx.ids)
         self.assertIn("share-card", ec.DEFAULT_CARDS)
         self.assertIn("share-card", ec.select_cards("core", idx.ids))
 
@@ -1825,7 +1830,8 @@ class TestV67CollectorShareCard(unittest.TestCase):
         doc25 = rw.render_html(m25, rw.build_default_editorial(m25), include_video=False)
         idx25 = ec.CardIndex()
         idx25.feed(doc25)
-        self.assertEqual(idx25.ids[-2:], ["closing", "share-card"])
+        self.assertEqual(idx25.ids[-1], "share-card")
+        self.assertNotIn("closing", idx25.ids)
         cid25 = re.search(r'data-card-id="([^"]+)"', doc25).group(1)
         self.assertTrue(next(c for c in rw.CARD_CATALOG if c["id"] == cid25)["timeless"])
 
@@ -2167,9 +2173,10 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         ed = rw.build_default_editorial(metrics)
         html_doc = rw.render_html(metrics, ed, include_video=False)
         cards = TestV6Story.sections(html_doc)
-        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "closing", "share-card"):
+        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "share-card"):
             self.assertIn(sid, cards, f"Missing v8 slide {sid}")
         self.assertNotIn("persona", cards)
+        self.assertNotIn("closing", cards)
         self.assertIn('class="day-compare rise"', cards["orchestration"])
         self.assertIn('class="crew-row', cards["orchestration"])
         self.assertIn('class="bill-hero rise"', cards["spend"])
@@ -2177,8 +2184,6 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertIn('class="radar-node rise is-best"', cards["launches"])
         self.assertIn('class="wave-canvas"', cards["heatmap"])
         self.assertIn('class="tape-canvas"', cards["mixtape"])
-        self.assertIn('class="closing-hero rise"', cards["closing"])
-        self.assertIn('class="closing-letter rise"', cards["closing"])
         self.assertNotIn("DBPM", html_doc)
         self.assertNotIn("soul_code", html_doc)
         self.assertIn('class="quiet-band"', cards["clock"])
