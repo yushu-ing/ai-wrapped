@@ -282,7 +282,7 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
 
         ls = m.get("longest_session") or {}
         if ls.get("turns", 0) >= 4 and ls.get("title"):
-            clean_ls_title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", str(ls["title"]))
+            clean_ls_title = re.sub(r"\[([^\]]+)\]\([^)]*\)?", r"\1", str(ls["title"]))
             clean_ls_title = re.sub(r"https?://", "", clean_ls_title).strip()
             highlight = f"{ls['date']} 在 {ls['app']} 连续深聊 {ls['turns']} 轮：《{clean_ls_title[:50]}》"
         elif m["peak_day"]["date"]:
