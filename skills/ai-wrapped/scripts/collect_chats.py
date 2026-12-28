@@ -3422,113 +3422,6 @@ def extract_keywords_and_catchphrases(
     return top_kw, top_cp
 
 
-PERSONALITY_CATALOG: Dict[str, Dict[str, str]] = {
-    "NBPM": {"cn": "午夜跨模架构狂魔", "en": "THE MIDNIGHT ARCHITECT", "tagline": "凌晨两点还在多模型编队里手搓大工程，白天睡觉，夜里造世界。"},
-    "NBPR": {"cn": "深夜稳健总设计师", "en": "THE NOCTURNAL SYSTEMS LEAD", "tagline": "夜色是最好的编译器，每天雷打不动和多个 AI 打磨长线作品。"},
-    "NBLM": {"cn": "午夜专一爆肝宗师", "en": "THE LATE-NIGHT MONK", "tagline": "认准一位主力 AI 搭档，在深夜一波连发把复杂难题彻底打穿。"},
-    "NBLR": {"cn": "暗夜深耕手艺人", "en": "THE NIGHT CRAFTSMAN", "tagline": "不爱频繁换工具，习惯在安静的夜晚把一件事慢慢雕到极致。"},
-    "NSPM": {"cn": "凌晨闪电多线指挥官", "en": "THE 3AM COMMANDER", "tagline": "短平快指令横扫多个 AI 阵营，深夜冲刺效率拉满。"},
-    "NSPR": {"cn": "夜行全能巡航手", "en": "THE NIGHT NAVIGATOR", "tagline": "习惯在夜里用高频短问串起各家 AI，日复一日稳步推进。"},
-    "NSLM": {"cn": "午夜极速狙击手", "en": "THE MIDNIGHT SNIPER", "tagline": "盯准一个主力 AI 发起高密度快问快答，半夜十分钟解决大麻烦。"},
-    "NSLR": {"cn": "深夜陪伴打卡官", "en": "THE NIGHTLY COMPANION", "tagline": "每晚和熟悉的那位 AI 聊上几轮，已是生活里最稳的仪式感。"},
-    "DBPM": {"cn": "白昼多模超级造物主", "en": "THE POLYGLOT BUILDER", "tagline": "白天火力全开，排兵布阵调动多个 AI 一起啃最硬的长篇大项。"},
-    "DBPR": {"cn": "全天候架构领航员", "en": "THE DAYLIGHT ARCHITECT", "tagline": "作息自律、思考深入，懂得把不同 AI 放在最擅长的位置长期协作。"},
-    "DBLM": {"cn": "白昼重装攻坚王", "en": "THE DEEP-DIVE TITAN", "tagline": "把一个主力 AI 用到炉火纯青，一出手就是高密度爆发式产出。"},
-    "DBLR": {"cn": "日光长跑思想家", "en": "THE STEADY THINKER", "tagline": "每天稳定深度对话，用清晰的上下文和一位老搭档慢慢沉淀复利。"},
-    "DSPM": {"cn": "全平台极速驯兽师", "en": "THE HYPER-SWITCHER", "tagline": "哪里顺手切哪里，短句直给、密集出击，把 AI 玩成顺手的瑞士军刀。"},
-    "DSPR": {"cn": "日常跨模灵感捕手", "en": "THE EVERYDAY EXPLORER", "tagline": "每天都在不同 AI 之间轻快穿梭，把琐碎问题与灵感随手落地。"},
-    "DSLM": {"cn": "白昼连发闪电侠", "en": "THE RAPID SPRINTER", "tagline": "专一又果断，一旦进入心流就对着主力 AI 发起连珠炮式推进。"},
-    "DSLR": {"cn": "极简效率节拍器", "en": "THE RHYTHM MINIMALIST", "tagline": "直击重点、细水长流，把一个顺手的 AI 融进了每天的工作节拍。"},
-}
-
-
-def compute_personality(
-    hourly: List[int],
-    avg_user_chars: float,
-    top_app_share: float,
-    active_days: int,
-    peak_day_msgs: int,
-    avg_active_day_msgs: float,
-    night_ratio_override: Optional[float] = None,
-) -> Dict[str, Any]:
-    total_h = sum(hourly) or 1
-    night_ratio = night_ratio_override if night_ratio_override is not None else (sum(hourly[22:24] + hourly[0:5]) / total_h)
-    night_ratio = max(0.0, min(1.0, night_ratio))
-    axis1 = "N" if night_ratio >= 0.25 else "D"
-
-    axis2 = "B" if avg_user_chars >= 110 else "S"
-
-    axis3 = "L" if top_app_share >= 0.72 else "P"
-
-    burst_ratio = (peak_day_msgs / avg_active_day_msgs) if avg_active_day_msgs > 0 else 1.0
-    axis4 = "M" if burst_ratio >= 3.2 else "R"
-
-    code = f"{axis1}{axis2}{axis3}{axis4}"
-    archetype = PERSONALITY_CATALOG.get(code, PERSONALITY_CATALOG["DBPM"])
-
-    # Plot each axis pct as the strength (0-100) of the user's actual winning pole so
-    # daytime (D), concise (S), explorer (P), or steady (R) traits never collapse to 0!
-    if axis1 == "N":
-        a1_metric = f"夜间活跃 {round(night_ratio * 100)}%"
-        a1_pct = max(25, min(100, round(night_ratio * 100)))
-    else:
-        day_pct = round((1.0 - night_ratio) * 100)
-        a1_metric = f"白昼活跃 {day_pct}%"
-        a1_pct = max(25, min(100, day_pct))
-
-    if axis2 == "B":
-        a2_pct = max(45, min(100, round(avg_user_chars / 2.2)))
-    else:
-        a2_pct = max(35, min(100, round((1.0 - min(avg_user_chars, 140.0) / 160.0) * 100)))
-
-    if axis3 == "L":
-        a3_pct = max(45, min(100, round(top_app_share * 100)))
-    else:
-        a3_pct = max(40, min(100, round((1.0 - top_app_share) * 165)))
-
-    if axis4 == "M":
-        a4_pct = max(45, min(100, round(burst_ratio * 18)))
-    else:
-        a4_pct = max(40, min(100, round((1.0 - min(burst_ratio, 3.6) / 4.5) * 100)))
-
-    return {
-        "code": code,
-        "title_cn": archetype["cn"],
-        "title_en": archetype["en"],
-        "tagline": archetype["tagline"],
-        "axes": [
-            {
-                "key": "chronotype",
-                "code": axis1,
-                "label": "夜行造物" if axis1 == "N" else "白昼主力",
-                "metric": a1_metric,
-                "pct": a1_pct,
-            },
-            {
-                "key": "prompt_depth",
-                "code": axis2,
-                "label": "长篇架构" if axis2 == "B" else "极速指令",
-                "metric": f"均句 {round(avg_user_chars)} 字",
-                "pct": a2_pct,
-            },
-            {
-                "key": "ecosystem",
-                "code": axis3,
-                "label": "专一死忠" if axis3 == "L" else "跨模驯兽",
-                "metric": f"主力占比 {round(top_app_share * 100)}%",
-                "pct": a3_pct,
-            },
-            {
-                "key": "cadence",
-                "code": axis4,
-                "label": "爆肝冲刺" if axis4 == "M" else "稳定节拍",
-                "metric": f"峰值 {burst_ratio:.1f}× 日均",
-                "pct": a4_pct,
-            },
-        ],
-    }
-
-
 def compute_longest_streak(day_keys: Sequence[str]) -> Dict[str, Any]:
     if not day_keys:
         return {"days": 0, "start": "", "end": ""}
@@ -4815,19 +4708,7 @@ def aggregate_year(
     top_keywords, top_catchphrases = extract_keywords_and_catchphrases(all_user_texts, exclude_words=exclude_kw)
 
     avg_user_chars = (global_user_chars / global_user_msgs) if global_user_msgs else 0.0
-    top_app_share = top_apps[0]["share"] if top_apps else 1.0
-    avg_day_msgs = (total_messages / active_days_count) if active_days_count else 0.0
     total_night_22_0530 = sum(mb["night_messages"] for mb in m_buckets.values())
-    night_ratio_unified = (total_night_22_0530 / total_messages) if total_messages else 0.0
-    personality = compute_personality(
-        hourly=hourly_msgs,
-        avg_user_chars=avg_user_chars,
-        top_app_share=top_app_share,
-        active_days=active_days_count,
-        peak_day_msgs=busiest_day["messages"],
-        avg_active_day_msgs=avg_day_msgs,
-        night_ratio_override=night_ratio_unified,
-    )
 
     # Finalize 12 months
     months_out: List[Dict[str, Any]] = []
@@ -5334,7 +5215,6 @@ def aggregate_year(
         "top_projects": top_projects,
         "top_keywords": top_keywords,
         "top_catchphrases": top_catchphrases,
-        "personality": personality,
         "behavior_title": behavior_title,
         "family_timeline": family_timeline,
         "model_reign": model_reign,
@@ -5362,7 +5242,8 @@ def build_prompt_digest(metrics: Dict[str, Any], max_digest_chars: int = DEFAULT
         f"- **年度爆肝日**: {metrics['busiest_day']['date']}（{metrics['busiest_day']['messages']} 条消息，主力 {metrics['busiest_day']['top_app']}，主题：{', '.join(metrics['busiest_day']['topics'][:4]) or '多主题'}）",
         f"- **最长深度对话**: {metrics['longest_session'].get('date', '')} · {metrics['longest_session'].get('turns', 0)} 轮 · {metrics['longest_session'].get('app', '')} · {metrics['longest_session'].get('title', '')}",
         f"- **高频时段**: 每日 {metrics['clock']['peak_hour']:02d}:00 最活跃 · {metrics['clock']['peak_weekday']} 最猛 · 凌晨 00:00–05:30 有 {sum(m['late_night_count'] for m in metrics['months'])} 次用户提问",
-        f"- **自动计算人格**: `{metrics['personality']['code']}` · {metrics['personality']['title_cn']} ({metrics['personality']['title_en']})",
+        (f"- **年度行为职衔**: {metrics['behavior_title']['zh']}（{metrics['behavior_title'].get('reason_zh', '')}）"
+         if (metrics.get("behavior_title") or {}).get("zh") else "- **年度行为职衔**: 暂无"),
         f"- **Top AI 软件**: " + " / ".join(f"{a['label']} ({round(a['share']*100)}%)" for a in metrics["top_apps"][:5]),
         f"- **Top 模型**: " + " / ".join(f"{m['model']} ({round(m['share']*100)}%)" for m in metrics["top_models"][:5]),
         f"- **Top 项目**: " + " / ".join(f"{p['name']} ({p['messages']})" for p in metrics["top_projects"][:8]),

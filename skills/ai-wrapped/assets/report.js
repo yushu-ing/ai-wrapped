@@ -1079,7 +1079,7 @@
           families:['#36428c','#f08a5d'], spend:['#0c7054','#6ee7b7'], launches:['#1c64c4','#7de3ff'],
           orchestration:['#6c1d6e','#ff8cc6'], clock:['#7551e1','#d68cff'], heatmap:['#0d968e','#8ef6cd'],
           words:['#ba1760','#ff90b5'], mixtape:['#b83c18','#ff9d6e'], 'before-active':['#284694','#ffe48f'],
-          persona:['#0a9b78','#76e9ad'], 'share-card':['#2668f6','#ffd672'],
+          closing:['#0a9b78','#76e9ad'], 'share-card':['#2668f6','#ffd672'],
         };
         const tones = moods[slide.id] || (slide.classList.contains('month') ?
           [slide.style.getPropertyValue('--base'),slide.style.getPropertyValue('--accent')] : moods.blue);

@@ -492,7 +492,7 @@
       },
       {
         "kind": "text",
-        "key": "soul_code",
+        "key": "active_stamp",
         "x": 426.0,
         "y": 76.0,
         "maxW": 120,

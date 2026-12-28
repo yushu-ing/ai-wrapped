@@ -219,7 +219,6 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
     top_app = metrics["top_apps"][0]["label"] if metrics["top_apps"] else "AI"
     peak_m = metrics["peak_month"]["month"]
     peak_m_cn = MONTH_NAMES_CN[peak_m - 1] if 1 <= peak_m <= 12 else "这一年"
-    p = metrics["personality"]
 
     months_ed: Dict[str, Dict[str, Any]] = {}
     # Pick at most ONE night-owl headline month (highest late-night ratio) so months don't repeat identical copy
@@ -364,12 +363,9 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
                                if metrics["top_apps"] else ""),
         "clock_commentary_en": f'Your busiest hour began at {metrics["clock"]["peak_hour"]:02d}:00.',
         "catchphrase_commentary_en": "It only takes a few words to recognize your voice.",
-        "personality_verdict_en": (f'Your {t["user_messages"]:,} prompts shaped this portrait. '
-                                   'It follows your hours, writing, tools and pace.'),
         "apps_commentary": f"和 {top_app} 聊过的那些问题，占了这份记录的 {metrics['top_apps'][0]['share']:.0%}。" if metrics["top_apps"] else "",
         "clock_commentary": late_quote,
         "catchphrase_commentary": "有些话，读到第二遍，就听得出你的语气。",
-        "personality_verdict": p["tagline"],
         "year_end_letter": letter,
         "months": months_ed,
     }
@@ -2235,75 +2231,54 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
         f'<ol class="tracks">{rows}</ol>' if rows else quiet_scene(9, ui("这张清单暂时留白。", "No conversations yet.")))
 
 
-def personality_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
-    """v8 AI Personality × Earned Behavior Title × Closing Letter (retires duplicate finale slide)."""
-    p = metrics["personality"]
-    if not metrics["totals"]["user_messages"]:
-        return headline(ui("你的 AI 灵魂人格", "Your AI personality")) + quiet_scene(3, ui("先写下几个问题，等下一次揭晓。", "Ask a few questions to reveal your type."))
-    labels, rings, points, orbs = [], [], [], []
-    colors = ("#6cdcff", "#ff86a1", "#ffda77", "#a5ffe0")
-    axes = ((0,-1), (1,0), (0,1), (-1,0))
-    traits = {"N": "Night owl", "D": "Daytime", "B": "Long form", "S": "Concise",
-              "L": "Loyal", "P": "Explorer", "M": "Sprints", "R": "Steady"}
-    vertex_labels = []
-    for j, axis in enumerate(p["axes"]):
-        label_en = traits.get(axis["code"], "Concise")
-        number = re.search(r"[0-9.]+", axis["metric"])
-        value = number[0] if number else str(axis["pct"])
-        a0_en = "Daytime {}%" if axis["code"] == "D" else "Night {}%"
-        metric_en = (a0_en, "{} chars", "Top tool {}%", "Peak {}×")[j].format(value)
-        pct = max(0, min(100, axis["pct"]))
-        dx, dy = axes[j]
-        x, y = dx*pct, dy*pct
-        points.append(f'{x},{y}')
-        orbs.append(f'<circle class="orb" style="--i:{j}" cx="{x}" cy="{y}" r="5.6" '
-                    f'fill="{colors[j]}" stroke="#fff" stroke-width="1.2"><title data-en="{label_en} · {pct} / 100">'
-                    f'{esc(axis["label"])} · {pct} / 100</title></circle>')
-        lx, ly = dx * 116, dy * 114
-        vertex_labels.append(
-            f'<text class="radar-label" x="{lx}" y="{ly}" fill="{colors[j]}">{esc(axis["code"])}</text>'
-        )
-        labels.append(f'<div class="trait rise" style="--ink:{colors[j]}"><span>{ui(axis["label"], label_en)}</span>'
-                      f'<small>{counted_pair(axis["metric"], metric_en)}</small></div>')
-        rings.append(
-            f'<div class="disc" style="--ink:{colors[j]};--i:{j}">'
-            f'<svg viewBox="0 0 100 100" aria-hidden="true">'
-            f'<defs><path id="rim{j}" d="M12,50 A38,38 0 1,1 88,50"/></defs>'
-            f'<text><textPath href="#rim{j}" startOffset="50%" data-en="{label_en}">{esc(axis["label"])}</textPath></text></svg>'
-            f'<span>{esc(axis["code"])}</span></div>')
-    grid = "".join(f'<path d="M0 -{n}L{n} 0 0 {n} -{n} 0Z"/>' for n in (25,50,75,100))
-    radar = ('<svg class="radar" viewBox="-132 -128 264 256" role="img" aria-label="四维人格雷达" data-en-label="Personality radar">'
-             '<defs><linearGradient id="spectrum" x2="1" y2="1">'
-             '<stop stop-color="#79f8df" stop-opacity=".54"/><stop offset="1" stop-color="#30a3fa" stop-opacity=".07"/>'
-             '</linearGradient></defs>'
-             f'<g stroke="#acffe74a" stroke-width="1.15" fill="none">{grid}<path d="M-100 0H100M0 -100V100"/></g>'
-             '<g class="constellation">'
-             f'<polygon points="{" ".join(points)}" fill="url(#spectrum)" stroke="#8efde9" '
-             f'stroke-width="2.2" stroke-linejoin="round"/>{"".join(orbs)}</g>{"".join(vertex_labels)}</svg>')
+def closing_card(metrics: Dict[str, Any], ed: Dict[str, Any]) -> str:
+    """Restrained editorial closing slide: Earned Behavior Title × Core Themes × Year-End Letter (zero MBTI/4-letter persona)."""
+    t = metrics["totals"]
+    year_zh = f"{metrics['year']} · 年度封缄" if metrics.get("target_year_int") else "历年 · 年度封缄"
+    year_en = f"{metrics['year']} · CLOSING NOTE" if metrics.get("target_year_int") else "ALL-TIME · CLOSING NOTE"
+    if not t["user_messages"]:
+        return (f'<span class="closing-eyebrow rise">{ui(year_zh, year_en)}</span>'
+                + headline(ui("这一年的尾声", "A year in closing"))
+                + quiet_scene(3, ui("先写下几个问题，等下一次揭晓。", "Ask a few questions to unlock your closing note.")))
     bt = metrics.get("behavior_title") or {}
-    bt_badge = ""
     if bt.get("zh"):
-        bt_badge = (
-            '<div class="behavior-badge rise">'
-            f'<b>✦ {ui(bt["zh"], bt.get("en", bt["zh"]))}</b>'
-            f'<span>{ui(bt.get("reason_zh", ""), bt.get("reason_en", ""))}</span>'
+        hero_title = ui(bt["zh"], bt.get("en", bt["zh"]))
+        hero_sub = ui(bt.get("reason_zh", ""), bt.get("reason_en", ""))
+        hero_html = (
+            '<div class="closing-hero rise">'
+            f'<span class="closing-eyebrow">{ui(year_zh, year_en)}</span>'
+            f'<h2><i class="closing-star" aria-hidden="true">✦</i> {hero_title}</h2>'
+            f'{f"<p>{hero_sub}</p>" if hero_sub else ""}'
             '</div>'
         )
+    else:
+        hero_html = (
+            '<div class="closing-hero rise">'
+            f'<span class="closing-eyebrow">{ui(year_zh, year_en)}</span>'
+            f'<h2>{ui("致这一年的自己", "A year in closing")}</h2>'
+            '</div>'
+        )
+    strip_html = (
+        '<div class="closing-strip rise">'
+        f'<div><b>{count(t["active_days"])}</b><span>{ui("活跃天", "Active days")}</span></div>'
+        f'<div><b>{count(t["sessions"])}</b><span>{ui("段对话", "Sessions")}</span></div>'
+        f'<div><b>{count(t["ai_apps_used"])}</b><span>{ui("款 AI", "AI tools")}</span></div>'
+        '</div>'
+    )
     topics_html = ""
     if ed.get("top_topics") or ed.get("top_topics_en"):
-        t_items = local_list(ed.get("top_topics") or [], ed.get("top_topics_en"), "span", 4)
+        t_items = local_list(ed.get("top_topics") or [], ed.get("top_topics_en"), "span", 5)
         if t_items:
-            topics_html = f'<div class="persona-topics rise">{t_items}</div>'
+            topics_html = f'<div class="closing-topics rise">{t_items}</div>'
     letter_html = ""
     if ed.get("year_end_letter"):
-        letter_html = f'<blockquote class="persona-letter rise">{ui(ed["year_end_letter"], ed["year_end_letter_en"])}</blockquote>'
-    return (f'<div class="person rise"><strong>{esc(p["code"])}</strong>'
-            f'<h2>{ui(p["title_cn"], p["title_en"].title())}</h2></div>'
-            f'{bt_badge}'
-            f'<div class="spider rise">{radar}<div class="traits">{"".join(labels)}</div></div>'
-            f'{topics_html}'
-            f'{letter_html}'
-            f'<div class="discs rise">{"".join(rings)}</div>')
+        letter_html = (
+            '<blockquote class="closing-letter rise">'
+            '<span class="quote-mark" aria-hidden="true">“</span>'
+            f'<p>{ui(ed["year_end_letter"], ed["year_end_letter_en"])}</p>'
+            '</blockquote>'
+        )
+    return hero_html + strip_html + topics_html + letter_html
 
 
 def studio_modal(brand: Optional[Dict[str, str]]) -> str:
@@ -2469,11 +2444,10 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
     """16-Edition Collectible Blind-Box Share Card (Scheme B: one drawn edition locked per report)."""
     card = edition or draw_collector_card(metrics)
     t = metrics["totals"]
-    p = metrics["personality"]
     year_str = str(metrics["year"])
     user_raw = str(metrics["user_name"])
     user_handle = f"@{user_raw}"
-    soul_code = str(p["code"]) if t["user_messages"] else (year_str if metrics.get("target_year_int") else "AI")
+    active_stamp = f"{t['active_days']}D" if t["active_days"] else "SIDE A"
 
     # Core 5 user metrics (airy poster diet — zero dense prose or AI-slop pill chips)
     if t["total_messages"]:
@@ -2545,7 +2519,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
         "user": (user_handle, user_handle),
         "year": (year_str, year_str),
         "user_year": (f"{user_handle} · {year_str}", f"{user_handle} · {year_str}"),
-        "soul_code": (soul_code, soul_code),
+        "active_stamp": (active_stamp, active_stamp),
         "words_label": ("年度字数", "TOTAL WORDS"),
         "words_num": (words_num_zh, words_num_en),
         "words_unit": (words_unit_zh, words_unit_en),
@@ -2820,7 +2794,7 @@ def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None)
         ".champion .emblem::before,.record": "art/vinyl_orb.jpg",
         ".landscape": "almanac.webp",
         ".side-a .print": "dawn.webp",
-        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.persona::before,.families::before,.spend::before,.launches::before,.orchestration::before,.before-active::before": "stars.webp",
+        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.closing::before,.families::before,.spend::before,.launches::before,.orchestration::before,.before-active::before": "stars.webp",
     }
     if 'id="share-card"' in markup:
         paths[".share-card::before"] = "art/card_pack_bg.jpg"
@@ -2940,7 +2914,7 @@ def embedded_credits(markup: str) -> str:
 
 def transition_for(key: str, include_mascot: bool = True) -> str:
     """v8 Restrained transition grammar: clean curtain push + zoom focus for climax slides."""
-    if key in {"numbers", "orchestration", "persona", "share-card"}:
+    if key in {"numbers", "orchestration", "closing", "share-card"}:
         return "warp-zoom"
     return "push-left"
 
@@ -3004,7 +2978,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         if issue:
             features[f"month-{key}"] = issue_card(month, metrics["year"], issue)
 
-    page("persona", "AI 灵魂人格", personality_card(metrics, editorial))
+    page("closing", "年度寄语", closing_card(metrics, editorial))
     page("share-card", "年度珍藏卡", share_card(metrics, editorial, brand=brand, edition=drawn_card, include_game=include_game))
 
     en_titles = {
@@ -3012,7 +2986,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         "families": "Model shift", "spend": "Annual bill", "launches": "Release radar",
         "orchestration": "Parallel AI", "clock": "After dark", "heatmap": "Activity pulse",
         "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
-        "persona": "Personality", "share-card": "Collector card",
+        "closing": "Closing note", "share-card": "Collector card",
     }
     sections, editions = [], []
     for num, (key, label, content, month, reader) in enumerate(pages, 1):
@@ -3148,7 +3122,6 @@ def _fmt_md_pct(share: float) -> str:
 
 def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
     t = metrics["totals"]
-    p = metrics["personality"]
     peak_m = metrics["peak_month"]["month"]
     peak_m_cn = MONTH_NAMES_CN[peak_m - 1] if 1 <= peak_m <= 12 else "—"
     m_ed = editorial.get("months") or {}
@@ -3189,8 +3162,6 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
         f"| 最长连续打卡 | {streak_cell} |",
         f"| 全年峰值月份 | {peak_cell} |",
         f"| 年度爆肝日 | {bday_cell} |",
-        (f"| 年度 AI 人格 | **`{_md_esc(p['code'])}` · {_md_esc(p['title_cn'])}** |"
-         if t["user_messages"] else "| 年度 AI 人格 | 暂无提问记录 |"),
     ]
     delegated_s = int(t.get("delegated_sessions") or 0)
     excluded_c = int(t.get("excluded_input_chars") or 0)

@@ -194,7 +194,7 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertEqual(len(metrics["months"]), 12)
         self.assertFalse(metrics["months"][1]["active"])  # Feb empty
         self.assertTrue(metrics["months"][6]["active"])   # Jul active
-        self.assertEqual(len(metrics["personality"]["code"]), 4)
+        self.assertNotIn("personality", metrics)
         # v2.0 storytelling metrics
         self.assertEqual(metrics["opening_chat"]["app"], "ChatGPT")
         self.assertEqual(metrics["first_obsession"]["name"], "token-receipt")
@@ -234,8 +234,9 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         self.assertIn("较上个活跃月", html_doc)
         self.assertIn("聊到忘了时间", html_doc)
         self.assertEqual(html_doc.count('class="tower"'), 12)
-        self.assertEqual(html_doc.count('class="disc"'), 4)
-        self.assertEqual(html_doc.count('class="trait rise"'), 4)
+        self.assertEqual(html_doc.count('class="disc"'), 0)
+        self.assertIn('class="closing-letter rise"', html_doc)
+        self.assertEqual(html_doc.count('class="trait rise"'), 0)
         # 3 base JPEGs + 1 card_pack_bg + 2 active news photos (months 01 & 03)
         self.assertEqual(html_doc.count("data:image/jpeg;base64,"), 6)
         self.assertTrue("requestAnimationFrame" in html_doc and "IntersectionObserver" in html_doc)
@@ -244,7 +245,7 @@ class TestEndToEndAggregationAndRender(unittest.TestCase):
         index = ec.CardIndex()
         index.feed(html_doc)
         self.assertEqual(index.ids[0], "opening")
-        self.assertEqual(index.ids[-2:], ["persona", "share-card"])
+        self.assertEqual(index.ids[-2:], ["closing", "share-card"])
         self.assertEqual(ec.select_cards("months", index.ids), ["month-01", "month-03", "month-07", "month-11", "month-12"])
         self.assertNotIn("starship-log", index.ids)
         self.assertIn("story-mode", html_doc)
@@ -355,8 +356,8 @@ class TestV3Data(unittest.TestCase):
         self.assertEqual(rw.light_tracks(data).count('class="light"'), 0)
         self.assertEqual(rw.render_heatmap_svg(data).count("<rect "), 365)
         self.assertIn("等待第一位搭档", rw.apps_card(data, ed))
-        self.assertNotIn(data["personality"]["code"], rw.personality_card(data, ed))
-        self.assertNotIn(data["personality"]["code"], rw.render_markdown(data, ed))
+        self.assertIn("这一年的尾声", rw.closing_card(data, ed))
+        self.assertNotIn("年度 AI 人格", rw.render_markdown(data, ed))
         self.assertNotIn("0 个日子", ed["year_end_letter"])
         doc = rw.render_html(data, ed)
         # v8 collapses all 12 empty 2026 months into ONE dense before-active fast-forward slide
@@ -697,7 +698,7 @@ class TestV6Story(unittest.TestCase):
         self.assertIn("iPhone Duo", editions["edition-month-09"])
         self.assertIn("GTA VI", editions["edition-month-11"])
         self.assertIn("High-NA EUV", editions["edition-month-07"])
-        self.assertEqual(list(cards)[-2:], ["persona", "share-card"])
+        self.assertEqual(list(cards)[-2:], ["closing", "share-card"])
         self.assertIn('id="swat-modal"', doc)
         for i, page in enumerate(cards.values(), 1):
             self.assertIn(f">{i:02} / {len(cards):02}<", page)
@@ -771,7 +772,7 @@ class TestV6Story(unittest.TestCase):
                     self.assertIn(f'<mark class="hl">{rw.esc(phrase)}</mark>', layout)
         active = self.report(range(1, 13))
         self.assertEqual(active.count('<template id="edition-month-'), 12)
-        # v8 compressed deck: opening + numbers + apps + clock + heatmap + words + mixtape + 12 months + persona + share-card = 21
+        # v8 compressed deck: opening + numbers + apps + clock + heatmap + words + mixtape + 12 months + closing + share-card = 21
         self.assertEqual(len(self.sections(active)), 21)
         self.assertNotIn('id="edition-month-', self.report(()))
         self.assertIn("8 月 13 日", rw.ISSUES["08"]["zh"]["brief"])
@@ -839,7 +840,7 @@ class TestV6Story(unittest.TestCase):
                                   TestV3Data.msg("2026-07-31T23:05")])
         cards = self.sections(rw.render_html(data, rw.build_default_editorial(data), False))
         # v8 restrained transition grammar: warp-zoom for climax slides, push-left for narrative flow
-        for key, style in {"numbers": "warp-zoom", "persona": "warp-zoom", "share-card": "warp-zoom",
+        for key, style in {"numbers": "warp-zoom", "closing": "warp-zoom", "share-card": "warp-zoom",
                            "opening": "push-left", "apps": "push-left", "clock": "push-left",
                            "heatmap": "push-left", "month-07": "push-left"}.items():
             self.assertIn(f'data-transition="{style}"', cards[key])
@@ -852,8 +853,9 @@ class TestV6Story(unittest.TestCase):
         self.assertEqual(rw.daily_sparkline(data, 6), "")
         self.assertEqual(cards["clock"].count('class="hour"'), 24)
         self.assertIn("23:00 · 2 条", cards["clock"])
-        axes = [axis["pct"] for axis in data["personality"]["axes"]]
-        self.assertIn(f'points="0,{-axes[0]} {axes[1]},0 0,{axes[2]} {-axes[3]},0"', cards["persona"])
+        self.assertIn('class="closing-strip rise"', cards["closing"])
+        self.assertNotIn('class="radar"', cards["closing"])
+        self.assertNotIn('class="discs', cards["closing"])
 
     def test_custom_news_is_escaped_and_independent_of_year(self):
         report = self.report((7,), "2025", {"months": {
@@ -1114,9 +1116,9 @@ class TestV6Story(unittest.TestCase):
             self.assertIn(rw.ISSUES[mk]["flight"]["zh"]["badge"], md)
 
     def test_export_uses_rendered_ids_and_local_language_suffix(self):
-        ids = ["opening", "numbers", "apps", "families", "before-active", "month-02", "month-07", "persona", "share-card"]
+        ids = ["opening", "numbers", "apps", "families", "before-active", "month-02", "month-07", "closing", "share-card"]
         self.assertEqual(ec.select_cards("months", ids), ["month-02", "month-07"])
-        self.assertEqual(ec.select_cards("core", ids), ["opening", "numbers", "apps", "families", "before-active", "persona", "share-card"])
+        self.assertEqual(ec.select_cards("core", ids), ["opening", "numbers", "apps", "families", "before-active", "closing", "share-card"])
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(ec, "find_browser", return_value="chrome"):
             path = pathlib.Path(directory) / "index.html"
             path.write_text("".join(f'<section class="slide" id="{key}"></section>' for key in ids))
@@ -1686,16 +1688,10 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
             self.assertEqual(ks[0].messages[1].tokens_in, 150)
             self.assertEqual(len(ps[0].messages), 1)
 
-    def test_personality_daytime_radar_mixtape_order_and_month_slicing(self):
-        # 1. Daytime user (3% night = 97% daytime) MUST plot strong D pole (pct=97), never collapsed 3!
-        hourly = [0] * 24
-        hourly[11] = 97
-        hourly[1] = 3
-        p = cc.compute_personality(hourly, 150.0, 0.55, 100, 500, 100.0, night_ratio_override=0.03)
-        self.assertEqual(p["code"], "DBPM")
-        self.assertEqual(p["axes"][0]["pct"], 97)
-        self.assertIn("白昼活跃 97%", p["axes"][0]["metric"])
-        self.assertGreaterEqual(p["axes"][2]["pct"], 60)
+    def test_no_four_letter_persona_and_mixtape_month_slicing(self):
+        # 1. Four-letter MBTI personality is completely retired
+        self.assertFalse(hasattr(cc, "compute_personality"))
+        self.assertFalse(hasattr(cc, "PERSONALITY_CATALOG"))
 
         # 2. Cross-month longest session slices turns strictly to each month; mixtape sorts by turns desc
         tz = dt.timezone(dt.timedelta(hours=8))
@@ -1788,7 +1784,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
 
         idx = ec.CardIndex()
         idx.feed(doc_vid)
-        self.assertEqual(idx.ids[-2:], ["persona", "share-card"])
+        self.assertEqual(idx.ids[-2:], ["closing", "share-card"])
         self.assertIn("share-card", ec.DEFAULT_CARDS)
         self.assertIn("share-card", ec.select_cards("core", idx.ids))
 
@@ -1829,7 +1825,7 @@ class TestV67CollectorShareCard(unittest.TestCase):
         doc25 = rw.render_html(m25, rw.build_default_editorial(m25), include_video=False)
         idx25 = ec.CardIndex()
         idx25.feed(doc25)
-        self.assertEqual(idx25.ids[-2:], ["persona", "share-card"])
+        self.assertEqual(idx25.ids[-2:], ["closing", "share-card"])
         cid25 = re.search(r'data-card-id="([^"]+)"', doc25).group(1)
         self.assertTrue(next(c for c in rw.CARD_CATALOG if c["id"] == cid25)["timeless"])
 
@@ -2171,8 +2167,9 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         ed = rw.build_default_editorial(metrics)
         html_doc = rw.render_html(metrics, ed, include_video=False)
         cards = TestV6Story.sections(html_doc)
-        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "persona", "share-card"):
+        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "closing", "share-card"):
             self.assertIn(sid, cards, f"Missing v8 slide {sid}")
+        self.assertNotIn("persona", cards)
         self.assertIn('class="day-compare rise"', cards["orchestration"])
         self.assertIn('class="crew-row', cards["orchestration"])
         self.assertIn('class="bill-hero rise"', cards["spend"])
@@ -2180,7 +2177,10 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertIn('class="radar-node rise is-best"', cards["launches"])
         self.assertIn('class="wave-canvas"', cards["heatmap"])
         self.assertIn('class="tape-canvas"', cards["mixtape"])
-        self.assertIn('class="behavior-badge rise"', cards["persona"])
+        self.assertIn('class="closing-hero rise"', cards["closing"])
+        self.assertIn('class="closing-letter rise"', cards["closing"])
+        self.assertNotIn("DBPM", html_doc)
+        self.assertNotIn("soul_code", html_doc)
         self.assertIn('class="quiet-band"', cards["clock"])
         self.assertNotIn("Air Traffic Controller", html_doc)
         self.assertNotIn("Your year as a city", html_doc)

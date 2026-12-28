@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.6.0] - 2026-12-28
+
+### 更新内容
+- **彻底移除 MBTI 式四字人格体系，升级为克制杂志风「年度封缄（`closing`）」收官页**：
+  - 彻底删除采集器中的 16 型四字母人格映射表（`PERSONALITY_CATALOG`）、`compute_personality()`、`raw-metrics.json` 中的 `personality` 字段与 `prompt-digest.md` 中的 `自动计算人格` 行。
+  - 删除渲染器、样式表与归档中的四字母大字（如 `DBPM`/`DSPR`）、四维雷达图（`.radar`）、四行维度列表（`.traits`）、底部四枚字母黑胶圆盘（`.discs`）及 Markdown 表格的 `年度 AI 人格` 行。
+  - 原 `persona` 页彻底重构为 **`closing`（年度封缄）**：以原创行为职衔（如 `✦ 多核交响指挥家`）为雕版宋体主角，搭配极简三项年度刻度（活跃天 / 对话数 / AI 款数）、年度核心主题胶囊与奶油金竖线年终寄语，情绪克制舒展、零模板感。
+  - `03-vinyl-soundtrack`（年度原声带 · 金属黑胶）珍藏卡原圆心槽位 `soul_code` 改为 `active_stamp`，斜印真实年度活跃天数（如 `125D`，无记录时显示 `SIDE A`）。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/collect_chats.py`：删除 `PERSONALITY_CATALOG` 与 `compute_personality()`，`prompt-digest.md` 改为输出 `年度行为职衔`。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`、`assets/cards/catalog.json`：重构 `closing_card()` 与 `.closing` 排版样式，清理全部 `.persona`/`.radar`/`.disc` 死代码与动画，`DEFAULT_CARDS` / `warp-zoom` / WebGL 氛围与黑胶卡槽同步切换为 `closing` 与 `active_stamp`（同时在 `merge_editorial` 中静默兼容旧版编辑稿的多余 `personality_verdict` 字段）。
+- `skills/ai-wrapped/SKILL.md`、`references/editorial-guide.md`、`references/spotify-design-spec.md`、`README.md`、`tests/test_ai_wrapped.py`：全面清除 16 型四字人格文档说明与旧单测，增补零四字人格残留与 `closing` 页回归断言。
+
+### 原因与踩坑
+- 强行套用 MBTI 式四字母代码、四维雷达与四枚圆盘容易产生模板味并挤占年终寄语的留白；彻底移除后，行为职衔与年终寄语获得了完整呼吸感，且减少了多余的 SVG 滤镜与圆盘浮动动画开销。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（74/74 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 无告警，全仓 `grep` 确认零四字人格代码与文档残留。
+- 重新渲染本机 2026 个人报告与黑胶卡样例并导出 `1080×1440` PNG（`13-closing.png`、`03-vinyl-soundtrack`）逐张目检确认排版清爽零溢行。
+
 ## [8.5.1] - 2026-12-28
 
 ### 更新内容
