@@ -37,7 +37,7 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore
 
-SCRIPT_VERSION = "8.2.0"
+SCRIPT_VERSION = "8.3.0"
 
 # ---------------------------------------------------------------------------
 # Secret redaction & system boilerplate cleaning
@@ -195,6 +195,8 @@ EN_STOPWORDS = {
     "delegated-task", "completed", "scratch", "command", "task", "user_query",
     "questionitemid", "div", "x20", "answer", "question", "homebrew", "opt", "tmp",
     "span", "style", "width", "height", "img", "image.png", "redacted", "email",
+    "file_complete", "agents.md", "claude.md", "gemini.md", "stdout", "stderr",
+    "utf-8", "utf8", "localhost", "undefined",
 }
 
 ZH_STOPWORDS = {
@@ -210,6 +212,8 @@ ZH_STOPWORDS = {
     "使用", "打开", "点击", "还有", "感觉", "而且", "任何", "比如", "们现", "之后", "之前",
     "上面", "下面", "一样", "一直", "其实", "不过", "只是", "刚才", "突然", "稍微", "大概",
     "左右", "方面", "进行", "通过", "关于", "目前", "默认", "显示", "功能", "效果", "支持",
+    "不需", "根据", "公众", "另外", "其他", "其它", "全部", "对应", "相关", "处理", "执行",
+    "运行", "操作", "修改", "保存", "本地",
 }
 
 CATCHPHRASE_CANDIDATES = [
@@ -533,7 +537,25 @@ NOISY_PROJECTS = {
     "~", "users", "home", "desktop", "downloads", "documents", "tmp", "temp",
     "new-chat", "new-chat-2", "chat-workspace", "workspace", "scratch", "default",
     "codex", "claude", "antigravity", "gei", "var", "folders", "projects",
+    "http", "https", "www", "cli", "token", "untitled", "workbuddy", "workbuddy ai",
 }
+
+_EPHEMERAL_CWD_RE = re.compile(
+    r"(?:/\.t3/scratch/"
+    r"|/workbuddy(?:\s+ai)?/"
+    r"|/documents/codex/\d{4}-\d{2}-\d{2}/"
+    r"|/(?:\.gemini/)?antigravity/scratch/"
+    r"|/(?:private/)?tmp/"
+    r"|/var/folders/"
+    r"|/appdata/local/temp/)",
+    re.IGNORECASE,
+)
+
+_URL_SLUG_NOISE = (
+    "http-", "https-", "www-", "-https-", "-http-", "-com-",
+    "github-com-", "githubusercontent", "notion-com", "weixin-qq",
+    "bilibili", "b23-tv", "x-com-",
+)
 
 
 def project_key_from_cwd(cwd: Optional[str]) -> str:
@@ -555,41 +577,48 @@ def project_name_from_cwd(cwd: Optional[str]) -> str:
     s = cwd.strip().rstrip("/\\")
     if not s:
         return ""
-    base = os.path.basename(s.replace("\\", "/"))
+    norm = s.replace("\\", "/")
+    # Ephemeral per-chat scratch workspaces (T3 scratch, WorkBuddy timestamp dirs, Codex date-bucketed prompt slugs)
+    if _EPHEMERAL_CWD_RE.search(norm):
+        return ""
+    base = os.path.basename(norm)
     if not base or base.startswith("."):
         return ""
     # Ignore home username directory itself
     if base == pathlib.Path.home().name:
         return ""
-    # Ignore WorkBuddy HH-MM-SS timestamp dirs and raw username/login slugs
-    if re.fullmatch(r"\d{2}-\d{2}-\d{2}", base) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", base):
-        return ""
-    # Clean t3 scratch folder names like "2026-12-23-foo-bar-0f5e9df3"
-    m = re.match(r"^\d{4}-\d{2}-\d{2}-(.+?)(?:-[0-9a-f]{6,10})?$", base)
-    if m:
+    # Strip leading date prefixes (repeatedly for doubled dates like 2026-12-18-2026-12-18-00-30) and trailing hash
+    for _ in range(3):
+        m = re.match(r"^\d{4}-\d{2}-\d{2}[-_](.+?)(?:-[0-9a-f]{6,10})?$", base)
+        if not m:
+            break
         cleaned = m.group(1).strip("-_")
-        if cleaned:
-            base = cleaned
+        if not cleaned or cleaned == base:
+            break
+        base = cleaned
     # Clean worktree suffixes like "MacOverseas-t3-09dc2907"
     m2 = re.match(r"^(.+?)-t3-[0-9a-f]{6,16}(?:-[0-9a-f]+)?$", base)
     if m2:
         base = m2.group(1)
-    # Clean github URL slug folder names like "https-github-com-yu9191-wloc"
-    m3 = re.match(r"^(?:https?-)?github-com-[a-z0-9_\-]+-([a-z0-9_\-]+)", base, re.IGNORECASE)
-    if m3:
-        base = m3.group(1)
-    low = base.lower()
+    low = base.lower().strip("-_")
+    segs = [p for p in re.split(r"[-_]+", low) if p]
     if (
-        len(base) <= 2
+        len(low) <= 2
         or low in NOISY_PROJECTS
+        or re.fullmatch(r"[\d\-_]+", low)  # pure dates/timestamps like 17-35-00, 14-47-23, 2026-12-18-00-30
+        or re.fullmatch(r"[0-9a-f\-_]{12,}", low)  # UUIDs and hex session IDs like 40282ebc-6fe1-...
         or re.match(r"^[0-9a-f]{6,}$", low)
-        or re.match(r"^\d+$", low)
         or re.match(r"^[a-z](?:-[a-z0-9]){1,3}$", low)
         or low.startswith(("new-chat", "users-", "last-login-", "boi-boi-"))
         or "users-" in low
+        or any(tok in low for tok in _URL_SLUG_NOISE)
+        or re.search(r"(?:^|[-_])([a-z0-9]{1,8})(?:[-_]\1)+(?:[-_]|$)", low)  # CJK-stripped stutter slugs (ai-ai-ai, app-app)
+        or re.search(r"(?:^|[-_])(\d{2}-\d{2})(?:-\1)+", low)  # repeated numeric tuples (19-81-19-81)
+        or len(segs) >= 6  # slugified sentences/URLs, not real repository names
     ):
         return ""
-    return (redact_text(base, True) if len(base) > 36 else base)[:36]
+    out = (redact_text(base, True) if len(base) > 36 else base)[:36].rstrip("-_")
+    return out if len(out) > 2 else ""
 
 
 def normalize_model(model: Optional[Any]) -> str:
@@ -3360,17 +3389,25 @@ def extract_keywords_and_catchphrases(
                         if len(sub) == 2 and sub not in ZH_STOPWORDS and sub.lower() not in excl:
                             kw_counter[sub] += 1
 
-    # Merge case variants for English terms
+    # Merge case variants for English terms & prettify common acronyms
+    _ACRONYMS = {
+        "gta": "GTA", "api": "API", "php": "PHP", "gpt": "GPT", "llm": "LLM",
+        "sql": "SQL", "ssh": "SSH", "css": "CSS", "ios": "iOS", "macos": "macOS",
+        "github": "GitHub", "deepseek": "DeepSeek", "openai": "OpenAI", "mcp": "MCP",
+        "cli": "CLI", "sdk": "SDK", "vpn": "VPN", "dns": "DNS", "apk": "APK",
+    }
     merged: Dict[str, Tuple[str, int]] = {}
     for k, c in kw_counter.items():
         lk = k.lower()
         if lk in excl:
             continue
+        pretty = _ACRONYMS.get(lk, k)
         if lk in merged:
             prev_k, prev_c = merged[lk]
-            merged[lk] = (k if k[0].isupper() else prev_k, prev_c + c)
+            best_k = _ACRONYMS.get(lk) or (pretty if pretty[0].isupper() else prev_k)
+            merged[lk] = (best_k, prev_c + c)
         else:
-            merged[lk] = (k, c)
+            merged[lk] = (pretty, c)
 
     top_kw = [
         {"word": label, "count": cnt}

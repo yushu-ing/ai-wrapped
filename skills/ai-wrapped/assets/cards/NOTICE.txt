@@ -3,7 +3,7 @@ Collector Card Series Artwork Notices
 
 All 16 collector card backdrop plates and the 3D Blender-rendered collector
 card back (`card_back.webp`) in this directory are original compositions
-created for ai-wrapped-skill except for the two attributed community works below:
+created for ai-wrapped-skill except for the attributed works below:
 
 1. 09-naiwa-wanderer.webp
    Source illustration: Nailong-Studio/NaiWa-Wallpaper (classic/奶蛙-雾海上的旅人.jpg)
@@ -17,6 +17,13 @@ created for ai-wrapped-skill except for the two attributed community works below
    License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
    Source: https://fisharchive.cc/ and EDMOK/fishrunning.
    Independent community fan work, not affiliated with DeepSeek.
+
+3. 12-starship-f16.webp
+   Source photograph: Official SpaceX Starship Mechazilla tower catch press photograph
+   (https://www.spacex.com / content.spacex.com).
+   Cropped, color-graded, and composited for the Starship F16 collector card.
+   All SpaceX trademarks and photography belong to Space Exploration Technologies Corp.
+   No endorsement is implied.
 
 All brand marks rendered dynamically onto cards (OpenAI, Gemini, Claude, etc.)
 are loaded from skills/ai-wrapped/assets/logos/ (MIT / CC0, see logos/LICENSE).

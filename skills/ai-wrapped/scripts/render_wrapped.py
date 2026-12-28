@@ -221,6 +221,15 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
     p = metrics["personality"]
 
     months_ed: Dict[str, Dict[str, Any]] = {}
+    # Pick at most ONE night-owl headline month (highest late-night ratio) so months don't repeat identical copy
+    night_headline_month: Optional[int] = None
+    best_night_ratio = 0.0
+    for m in metrics["months"]:
+        if m["active"] and m["month"] != peak_m and m["late_night_count"] >= max(8, int(m["user_messages"] * 0.25)):
+            ratio = m["late_night_count"] / max(1, m["user_messages"])
+            if ratio > best_night_ratio:
+                best_night_ratio = ratio
+                night_headline_month = m["month"]
     for m in metrics["months"]:
         mk = m["key"]
         idx = m["month"] - 1
@@ -235,14 +244,33 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
             continue
 
         top_a = m["top_apps"][0]["label"] if m["top_apps"] else "AI"
-        projs = [x["name"] for x in m["top_projects"][:3]]
-        kws = [x["word"] for x in m["top_keywords"][:4]]
-        topics = projs if projs else (kws[:3] if kws else ["多主题探索"])
+        projs = [x["name"] for x in m["top_projects"][:2] if x.get("name")]
+        kws = [x["word"] for x in m["top_keywords"][:4] if x.get("word")]
+        # Spoken keywords lead ("你常提到「…」"); blend at most 1 clean real repo name if distinct
+        topics: List[str] = []
+        seen_t = set()
+        for w in kws:
+            if w.lower() not in seen_t:
+                topics.append(w)
+                seen_t.add(w.lower())
+            if len(topics) >= 3:
+                break
+        if len(topics) < 3:
+            for proj_name in projs:
+                if proj_name.lower() not in seen_t:
+                    topics.append(proj_name)
+                    seen_t.add(proj_name.lower())
+                if len(topics) >= 3:
+                    break
+        elif projs and projs[0].lower() not in seen_t and len(projs[0]) <= 22:
+            topics = topics[:2] + [projs[0]]
+        if not topics:
+            topics = ["多主题探索"]
 
         if m["month"] == peak_m and t["active_months"] >= 2:
             headline = f"{topics[0]}，聊得最多的一个月"
             vibe = "高峰"
-        elif m["late_night_count"] >= max(8, int(m["user_messages"] * 0.25)):
+        elif m["month"] == night_headline_month:
             headline = f"夜里还和 {top_a} 说了很多话"
             vibe = "夜猫子"
         elif len(m["top_apps"]) >= 2 and m["top_apps"][1]["share"] >= 0.2:
@@ -254,7 +282,9 @@ def build_default_editorial(metrics: Dict[str, Any]) -> Dict[str, Any]:
 
         ls = m.get("longest_session") or {}
         if ls.get("turns", 0) >= 4 and ls.get("title"):
-            highlight = f"{ls['date']} 在 {ls['app']} 连续深聊 {ls['turns']} 轮：《{ls['title'][:50]}》"
+            clean_ls_title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", str(ls["title"]))
+            clean_ls_title = re.sub(r"https?://", "", clean_ls_title).strip()
+            highlight = f"{ls['date']} 在 {ls['app']} 连续深聊 {ls['turns']} 轮：《{clean_ls_title[:50]}》"
         elif m["peak_day"]["date"]:
             highlight = f"{m['peak_day']['date']} 是最忙的一天，你和 AI 互发了 {m['peak_day']['messages']} 条消息。"
         else:
@@ -3186,7 +3216,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "8.2.0",
+        "version": "8.3.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],

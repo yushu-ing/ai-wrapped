@@ -2226,6 +2226,41 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
             self.assertEqual(ctx["handoffs"][0]["from_model"], "gemini-4-neon-xhigh")
             self.assertEqual(ctx["handoffs"][0]["to_model"], "gpt-6.3-astra")
 
+    def test_v83_scratch_project_filtering_spoken_topics_and_md_link_clean(self):
+        # 1. Reject ephemeral scratch paths, post-date-strip HH-MM-SS timestamps, URL slugs, UUIDs & CJK-stripped stutter slugs
+        for bad in (
+            "/Users/x/WorkBuddy AI/2026-10-20-17-35-00",
+            "/Users/x/projects/2026-10-20-17-35-00",
+            "/Users/x/Documents/Codex/2026-10-09/b-up-boi-ai-ai-ai-2",
+            "/Users/x/projects/b-up-boi-ai-ai-ai-2",
+            "/Users/x/projects/https-app-notion-com-p-xiaoyuboi",
+            "/Users/x/.t3/scratch/2026-12-18-2026-12-18-00-30-a862af0f",
+            "/Users/x/projects/40282ebc-6fe1-421f-a454-a837492b363e",
+            "/Users/x/projects/app-promo-film-app-app",
+        ):
+            self.assertEqual(cc.project_name_from_cwd(bad), "", f"Should filter noisy cwd: {bad}")
+        for good, expected in (
+            ("/Users/x/Projects/ai-wrapped-skill", "ai-wrapped-skill"),
+            ("/Users/x/Projects/MacOverseas", "MacOverseas"),
+            ("/Users/demo/Projects/token-receipt", "token-receipt"),
+        ):
+            self.assertEqual(cc.project_name_from_cwd(good), expected)
+
+        # 2. Spoken keywords lead monthly topics & acronyms prettify ("gta" -> "GTA"), Markdown links stripped from session highlight
+        tz = dt.timezone(dt.timedelta(hours=8))
+        msgs = [
+            cc.MessageRec(dt.datetime(2026, 10, 8, 14, i, tzinfo=tz).timestamp(), "user", "帮我做 gta 游戏网站")
+            for i in range(6)
+        ]
+        s = cc.SessionRec("codex", "Codex", "s-oct", title="[https://github.com/Lakr233/vphone-cli](https://github.com/Lakr233/vphone-cli)", project="demo-repo", project_key="/p/demo-repo", messages=msgs)
+        m = cc.aggregate_year([s], "2026", tz, [])
+        ed = rw.build_default_editorial(m)
+        oct_ed = ed["months"]["10"]
+        self.assertIn("GTA", oct_ed["topics"])
+        self.assertEqual(oct_ed["headline"], f"这个月，你常提到「{oct_ed['topics'][0]}」")
+        self.assertNotIn("](https://", oct_ed["highlight"])
+        self.assertIn("github.com/Lakr233/vphone-cli", oct_ed["highlight"])
+
 
 if __name__ == "__main__":
     unittest.main()
