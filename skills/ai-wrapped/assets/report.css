@@ -392,23 +392,119 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 /* v8 T3-inspired chapters: Model Family Shift, Equivalent API Spend, Launch Speed & Multi-Agent Orchestration */
 .families { --night:#0b0e18; --base:#1e2644; --accent:#f08a5d }
 .families h2 { font-size: 2.38em; line-height: 1.14 }
-.fam-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .84em; color: #e6ecff }
-.fam-legend > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 560 }
-.fam-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none }
-.fam-chart {
-  flex: 1; min-height: 185px; display: flex; align-items: stretch; gap: 7px; padding-top: 4px;
+.fam-mono-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none }
+.nowrap { white-space: nowrap }
+.fam-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: .80em; color: #e6ecff }
+.fam-key, .fam-legend > span {
+  display: inline-flex; align-items: center; gap: 5px; font-weight: 580;
+  padding: 2px 5px 2px 2px; border-radius: 7px; white-space: nowrap;
+  transition: transform .24s var(--ease), opacity .24s ease;
 }
+.fam-key:hover { background: rgba(255,255,255,.07) }
+.fam-key.is-spot, .fam-key[aria-pressed="true"] {
+  color: #fff; background: rgba(255,255,255,.11);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fam-c, #fff) 72%, rgba(255,255,255,.35)),
+              0 4px 14px color-mix(in srgb, var(--fam-c, #fff) 22%, transparent);
+  transform: translate3d(0,-1px,0);
+}
+.fam-key.is-dim { opacity: .36 }
+.fam-swatch {
+  width: 17px; height: 17px; border-radius: 4.5px; flex: none;
+  display: grid; place-items: center;
+  color: rgba(11, 14, 24, .88);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(11,14,24,.18);
+}
+.fam-swatch .fam-ico { width: 11px; height: 11px; display: block }
+.fam-tip {
+  display: flex; align-items: center; gap: 7px; min-height: 1.32em;
+  font-size: .77em; line-height: 1.3; color: #c4d1f0c4; white-space: nowrap;
+}
+.fam-tip.is-live { color: #f6f9ff; font-weight: 600 }
+.fam-tip-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--dot-c, rgba(255,255,255,.34));
+  box-shadow: 0 0 8px var(--dot-c, transparent);
+}
+.export .fam-tip { display: none !important }
+.fam-chart {
+  flex: 1; min-height: 185px; display: flex; align-items: stretch; gap: 8px; padding-top: 2px;
+}
+.fam-chart.is-dense { gap: 5px }
+.fam-chart.is-ultra { gap: 3px }
 .fam-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px }
 .fam-stack {
   flex: 1; width: 100%; display: flex; flex-direction: column-reverse; gap: 3px;
-  background: rgba(255,255,255,.04); border-radius: 8px; padding: 2px;
+  background: rgba(255,255,255,.042); border-radius: 9px; padding: 2.5px;
 }
+.fam-chart.is-dense .fam-stack { gap: 2.5px; padding: 2px; border-radius: 7px }
+.fam-chart.is-ultra .fam-stack { gap: 2px; padding: 1.5px; border-radius: 6px }
 .fam-stack i {
-  display: flex; align-items: center; justify-content: center; min-height: 3px; border-radius: 5px;
-  overflow: hidden; transition: transform .35s var(--ease);
+  position: relative; font-style: normal;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 3px; border-radius: 5.5px;
+  background-color: var(--seg-c, #8E9BB8);
+  background-image: linear-gradient(180deg, rgba(255,255,255,.19) 0%, rgba(255,255,255,0) 48%, rgba(11,14,24,.11) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.36), inset 0 -1px 0 rgba(11,14,24,.18);
+  overflow: hidden; overflow: clip;
+  transform-origin: center bottom;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: transform .26s var(--ease), opacity .24s ease;
 }
-.fam-stack b { font: 700 .72em/1 var(--sans); color: #0e121c }
-.fam-col > span { font-size: .74em; color: #c4cee8; white-space: nowrap; min-height: 1.1em }
+.fam-chart.is-dense .fam-stack i { border-radius: 4.5px }
+.fam-chart.is-ultra .fam-stack i { border-radius: 3.5px }
+.fam-stack i:focus-visible { outline: 2px solid #fff; outline-offset: 1px; z-index: 2 }
+.fam-stack i.is-dim { opacity: .20; transform: scaleX(.93) }
+.fam-stack i.is-match {
+  opacity: 1; z-index: 1;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.58), inset 0 0 0 1.2px rgba(255,255,255,.46),
+              0 4px 16px color-mix(in srgb, var(--seg-c, #fff) 42%, transparent);
+}
+.fam-stack i.is-active {
+  opacity: 1; z-index: 2; transform: translate3d(0,-1.5px,0) scale(1.045);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.72), inset 0 0 0 1.5px rgba(255,255,255,.74),
+              0 6px 18px color-mix(in srgb, var(--seg-c, #fff) 54%, transparent);
+}
+.fam-mark {
+  display: grid; place-items: center; flex: none; pointer-events: none;
+  aspect-ratio: 1; max-width: calc(100% - 3px); max-height: calc(100% - 2px);
+  color: rgba(11, 14, 24, .86);
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .34));
+}
+.fam-mark .fam-ico { width: 100%; height: 100%; display: block }
+.fam-ico-fallback { font: 700 .76em/1 var(--mono); display: grid; place-items: center }
+.fam-seg.is-sm .fam-mark { width: 16px; height: 16px }
+.fam-seg.is-md .fam-mark { width: 21px; height: 21px }
+.fam-seg.is-lg .fam-mark { width: 26px; height: 26px }
+.fam-seg.has-pct { gap: 4px }
+.fam-seg.has-pct .fam-mark { width: 24px; height: 24px; max-height: calc(100% - 16px) }
+.fam-chart.is-dense .fam-seg.is-sm .fam-mark { width: 13px; height: 13px }
+.fam-chart.is-dense .fam-seg.is-md .fam-mark { width: 16px; height: 16px }
+.fam-chart.is-dense .fam-seg.is-lg .fam-mark { width: 19px; height: 19px }
+.fam-chart.is-ultra .fam-seg .fam-mark { width: 12px; height: 12px }
+.fam-pct, .fam-stack b {
+  font: 700 11px/1 var(--mono); letter-spacing: -.03em;
+  color: rgba(11, 14, 24, .78); text-shadow: 0 1px 0 rgba(255, 255, 255, .28);
+  pointer-events: none; white-space: nowrap;
+}
+.fam-col > span { font-size: clamp(10px, .72em, 12.5px); color: #c4cee8; white-space: nowrap; min-height: 1.15em; line-height: 1.15 }
+.fam-chart.is-dense .fam-col > span { font-size: clamp(9.5px, .66em, 11px) }
+.fam-chart.is-ultra .fam-col > span { font-size: 9.5px }
+.families.compact h2 { font-size: 2.12em }
+.families.compact .fam-legend { gap: 4px 8px; font-size: .78em }
+.families.compact .fam-chart { min-height: 155px }
+.families.compact .fam-seg.is-sm .fam-mark { width: 12px; height: 12px }
+.families.compact .fam-seg.is-md .fam-mark { width: 15px; height: 15px }
+.families.compact .fam-seg.is-lg .fam-mark { width: 17px; height: 17px }
+.families.compact .fam-seg.has-pct .fam-mark { width: 16px; height: 16px }
+.families.compact .fam-pct { font-size: 9.5px }
+@container (max-height:700px) {
+  .families .fam-chart { min-height: 155px }
+  .families .fam-seg.is-sm .fam-mark { width: 12px; height: 12px }
+  .families .fam-seg.is-md .fam-mark { width: 15px; height: 15px }
+  .families .fam-seg.is-lg .fam-mark { width: 18px; height: 18px }
+  .families .fam-seg.has-pct .fam-mark { width: 16px; height: 16px }
+  .families .fam-pct { font-size: 9.5px }
+}
 
 .spend { --night:#051e16; --base:#0d4635; --accent:#6ee7b7 }
 .spend h2 { font: 700 2.52em/1.14 var(--serif); letter-spacing: .01em }
@@ -1577,6 +1673,24 @@ html.story-mode, html.export { overflow: hidden }
   100% { transform: translate3d(274px,0,0) scale(.65); opacity: 0 }
 }
 @keyframes cardBloom { from { opacity: 0; transform: perspective(1050px) translate3d(0,18px,0) scale(.92) rotateX(7deg) } to { opacity: 1; transform: none } }
+@keyframes famLegendIn { from { opacity: 0; transform: translate3d(-10px,5px,0) scale(.94) } to { opacity: 1; transform: none } }
+@keyframes famRise {
+  0% { opacity: 0; transform: scaleY(0) }
+  22% { opacity: 1 }
+  74% { opacity: 1; transform: scaleY(1.045) }
+  100% { opacity: 1; transform: none }
+}
+@keyframes famMarkPop {
+  0% { opacity: 0; transform: scale(.52) translate3d(0,5px,0) }
+  70% { opacity: 1; transform: scale(1.08) translate3d(0,0,0) }
+  100% { opacity: 1; transform: none }
+}
+@keyframes famSheen {
+  0% { opacity: 0; transform: translate3d(0,100%,0) }
+  34% { opacity: .62 }
+  100% { opacity: 0; transform: translate3d(0,-100%,0) }
+}
+@keyframes famLabelIn { from { opacity: 0; transform: translate3d(0,8px,0) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion:no-preference) {
   .share-card.onstage[data-pack="sealed"] .pack-dial { animation: rotate 48s linear infinite }
   .share-card.onstage[data-pack="sealed"] .pack-orbit i { animation: rotate 17s linear infinite }
@@ -1588,6 +1702,18 @@ html.story-mode, html.export { overflow: hidden }
   .share-card.entering[data-pack="opened"] .collector-card { animation: cardBloom .76s var(--ease) backwards }
   html.interactive .slide:not(.seen,.peeking) .rise { opacity: 0 }
   .entering .rise { animation: enter .78s var(--ease) calc(var(--order,0) * 52ms) backwards }
+  .families.entering .fam-key, .families.entering .fam-legend > span { animation: famLegendIn .46s var(--ease) calc(70ms + var(--k,0) * 44ms) backwards }
+  .families.entering .fam-tip { animation: enter .46s var(--ease) 160ms backwards }
+  .families.entering .fam-stack i { animation: famRise .50s var(--ease) calc(110ms + var(--col,0) * var(--col-step,34ms) + var(--seg,0) * 44ms) backwards }
+  .families.entering .fam-stack i::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,.52) 0%, rgba(255,255,255,.12) 45%, transparent 100%);
+    animation: famSheen .46s ease-out calc(200ms + var(--col,0) * var(--col-step,34ms) + var(--seg,0) * 32ms) backwards;
+  }
+  .families.entering .fam-mark { animation: famMarkPop .36s var(--ease) calc(280ms + var(--col,0) * var(--col-step,34ms) + var(--seg,0) * 44ms) backwards }
+  .families.entering .fam-pct { animation: famLabelIn .32s var(--ease) calc(330ms + var(--col,0) * var(--col-step,34ms) + var(--seg,0) * 44ms) backwards }
+  .families.entering .fam-col > span { animation: famLabelIn .38s var(--ease) calc(260ms + var(--col,0) * var(--col-step,34ms)) backwards }
+  .families.entering .insight { animation: enter .54s var(--ease) 600ms backwards }
   .entering .hl::before { animation: highlight .56s cubic-bezier(.36,.06,.21,1) .38s backwards }
   .entering .reader-copy p:nth-of-type(n+2) .hl::before { animation-delay: .62s }
   .entering .tower, .entering .filament { animation: openY .94s var(--ease) calc(.18s + var(--i) * 42ms) backwards }
@@ -1618,8 +1744,9 @@ html.story-mode, html.export { overflow: hidden }
 }
 .export .cinema-bg { display: none !important }
 .export *, .export *::after, .export *::before { transition: none !important; animation: none !important }
-.export :is(.rise,.filament,.pulse,.tower,.blink,.bar,.skyline) { opacity: 1; transform: none }
+.export :is(.rise,.filament,.pulse,.tower,.blink,.bar,.skyline,.fam-key,.fam-stack i,.fam-mark,.fam-pct,.fam-col > span) { opacity: 1; transform: none }
 @media (prefers-reduced-motion:reduce) {
   .cinema-bg, .pack-video, .pack-overlay, .repack-btn, #webgl-stage { display: none !important }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important }
+  .families :is(.fam-key,.fam-stack i,.fam-mark,.fam-pct,.fam-col > span,.fam-tip) { opacity: 1; transform: none }
 }

@@ -2,6 +2,30 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.5.0] - 2026-12-28
+
+### 更新内容
+- **`families`（阵营迁徙）页全面升级：8 家族单色重绘 Logo + 切页波浪动效 + 图例聚焦交互**：
+  - **8 家族纯单色重绘矢量 Logo（`assets/family-mono-icons.json`）**：针对 `openai`、`claude`、`gemini`、`deepseek`、`kimi`、`qwen`、`minimax`、`other` 全部 8 个模型家族重绘 `24×24` 纯 `currentColor` 矢量图标（零多色、零渐变、零光栅，专攻 12–24px 小色块锐利压印质感），嵌入堆叠色块居中展示并与顶部图例徽章 1:1 呼应；极薄色块（`< 8.5%`）自动隐藏防裁切，`≤ 9` 列主导大块（`≥ 24%`）自动纵排「单色 Logo + 百分比」。
+  - **切页波浪级联入场动效**：切入 `.families.entering` 时，顶部图例左→右错峰入场，堆叠柱按 `--col` × `--seg` 对角波浪式从底座弹起生长并扫过柔和光泽，色块内单色 Logo 延迟轻盈弹出，底部月份标签与「阵营脉络」数字同步 `countUp` 滚动；全链路仅驱动合成器属性（`opacity`/`transform`），`.export` 与 `prefers-reduced-motion: reduce` 强制 100% 终态无残影。
+  - **图例聚焦 & 色块点查微交互**：悬停或点击顶部图例可高亮对应家族全年所有色块（其余家族柔和压暗，顶栏实时显示该家族峰值月份与占比，再点即恢复全览）；悬停/轻触单个色块实时展示精确月份、模型家族与份额，且手势拖拽可无缝穿透翻页。
+
+### 修改内容
+- 新增 `skills/ai-wrapped/assets/family-mono-icons.json`：8 枚纯 `currentColor` 单色重绘 SVG 资产（总计 `5.3 KB`）。
+- `skills/ai-wrapped/scripts/render_wrapped.py`：加载单色 SVG 为页面内联 `<symbol>`，改造 `families_card()` 色块/图例模板与自适应显示阈值，并自动补齐超过 Top 6 的全部活跃家族（最多 8 家、`other` 置末）且使用 `sh * 100` 比例 `flex-grow` 保障每列 100% 满高。
+- `skills/ai-wrapped/assets/report.css`：新增深墨压印色块质感、`.families.entering` 纯合成器波浪动效（`famLegendIn`/`famRise`/`famSheen`/`famMarkPop`/`famLabelIn`）、图例聚焦压暗态与导出/减动效护栏。
+- `skills/ai-wrapped/assets/report.js`：接入 `.fam-key` 点击锁定/悬停预览、`.fam-seg` 份额实时提示、离页状态复位与 `touchPassThrough` 滑动翻页穿透。
+- `tests/test_ai_wrapped.py`：新增 `test_v85_families_mono_svg_motion_and_legend_interaction` 回归测试。
+
+### 原因与踩坑
+- 原 `families` 页仅整块淡入而无列级/段级动画，且 12 月视图色块光秃秃缺乏模型识别度；Swarm 实机质检阶段额外捕获并修复了 2 个边界问题：
+  1. 桌面端鼠标悬停图例时原地二次点击取消锁定，因 `hoveredFam` 未同步清空导致高亮不退出——在解锁与空白复位路径同步清空 `hoveredFam` 彻底解决。
+  2. 超过 6 个模型家族时仅遍历 `families_present[:6]` 导致第 7/8 家族丢失且柱顶出现空白缺口——改为补齐周期内所有 `≥ 2%` 家族并采用 `sh * 100` 的 `flex-grow` 确保 8 家族全量满高显示。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（74/74 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 零告警。
+- Playwright 多帧实机录帧（`150ms` 起波 / `450ms` 浪涌 / `1250ms` 终态 + 图例高亮 + 点击色块 + 拖拽穿透 + `prefers-reduced-motion`）、`tests/check_layout.cjs`（`families` 页全视口 0 报错）及 `export_cards.py` 12 月 / 6 月 / 8 家族 `1080×1440` PNG 逐张肉眼验收通过。
+
 ## [8.4.1] - 2026-12-28
 
 ### 更新内容

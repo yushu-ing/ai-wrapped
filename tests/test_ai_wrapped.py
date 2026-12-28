@@ -2268,6 +2268,129 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         css_text = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
         self.assertIn('.share-card[data-pack="opening"] :is(.pack-tear-trigger, .pack-dial, .pack-orbit, .pack-shadow, .pack-mouth)', css_text)
 
+    def test_v85_families_mono_svg_motion_and_legend_interaction(self):
+        # 1. Verify assets/family-mono-icons.json covers all 8 families with pure monochrome currentColor SVGs
+        icons_path = rw.ASSETS / "family-mono-icons.json"
+        self.assertTrue(icons_path.is_file(), "Missing family-mono-icons.json")
+        icons = json.loads(icons_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(icons.keys()), set(rw.FAMILY_COLORS.keys()))
+        hex_re = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+        for fam, svg in icons.items():
+            self.assertIn('viewBox="0 0 24 24"', svg, fam)
+            self.assertIn("currentColor", svg, fam)
+            self.assertIsNone(hex_re.search(svg), f"Multi-color hex found in {fam}: {svg}")
+            for banned in ("url(#", "linearGradient", "radialGradient", "<image", "rgb(", "hsl("):
+                self.assertNotIn(banned, svg, f"Disallowed token {banned} in {fam}")
+
+        # 2. 6-month view: mono seals, adaptive thresholds (thin < 0.095 omitted, mid logo-only, dominant >= 0.24 logo+pct)
+        fams = ["openai", "gemini", "claude", "deepseek", "kimi", "minimax"]
+        periods_6 = [
+            {"start": f"2026-{m:02d}-01", "total": 120, "leader": "openai" if m < 10 else "gemini",
+             "shares": {"openai": 0.42 if m < 10 else 0.16, "gemini": 0.18 if m < 10 else 0.46,
+                        "claude": 0.14, "deepseek": 0.12, "kimi": 0.10, "minimax": 0.04}}
+            for m in range(7, 13)
+        ]
+        metrics_6 = {
+            "family_timeline": {"unit": "month", "switches": 1, "leaders": ["openai", "gemini"],
+                                "families_present": fams, "periods": periods_6},
+            "model_reign": {"ranking": [{"model": "GPT-6.2 Astra", "days": 68}, {"model": "Gemini 4 Neon", "days": 51}]},
+        }
+        card_6 = rw.families_card(metrics_6)
+        defs_m = re.search(r'<svg class="fam-mono-defs"[^>]*>(.*?)</svg>', card_6, re.S)
+        self.assertIsNotNone(defs_m, "Missing inline monochrome symbol defs")
+        self.assertIsNone(hex_re.search(defs_m.group(1)), "Hex color leaked into fam-mono-defs")
+        self.assertNotIn("url(#", defs_m.group(1))
+        for fam in fams:
+            self.assertIn(f'id="fam-mono-{fam}"', defs_m.group(1))
+            self.assertIn(f'href="#fam-mono-{fam}"', card_6)
+            self.assertIn(f'class="fam-key" data-family="{fam}"', card_6)
+        # Stagger motion custom properties & interactive segment attributes
+        self.assertIn("--col-step:56ms", card_6)
+        for col in range(6):
+            self.assertIn(f'class="fam-col" style="--col:{col}"', card_6)
+        self.assertIn("--seg:0;", card_6)
+        self.assertIn('data-family="gemini"', card_6)
+        self.assertIn('data-pct="46"', card_6)
+        self.assertIn('data-period="10月"', card_6)
+        self.assertIn('aria-pressed="false"', card_6)
+        self.assertIn('class="fam-tip"', card_6)
+        # CountUp counters on switches & bottom Ecosystem pulse days
+        self.assertIn('data-final="1"', card_6)
+        self.assertIn('data-final="68"', card_6)
+        self.assertIn('data-final="51"', card_6)
+        # Dominant lead (>= 0.24 & <= 9 cols) gets logo + pct; thin (< 0.095, minimax 4%) gets NO .fam-mark
+        self.assertIn('class="fam-seg is-lg has-pct"', card_6)
+        self.assertIn('<b class="fam-pct">46%</b>', card_6)
+        minimax_segs = re.findall(r'<i class="fam-seg[^"]*"[^>]*data-family="minimax"[^>]*>.*?</i>', card_6, re.S)
+        self.assertEqual(len(minimax_segs), 6)
+        for seg in minimax_segs:
+            self.assertIn("is-thin", seg)
+            self.assertNotIn("fam-mark", seg)
+        # Medium non-lead (claude 14%) gets .fam-mark without .fam-pct
+        claude_segs = re.findall(r'<i class="fam-seg[^"]*"[^>]*data-family="claude"[^>]*>.*?</i>', card_6, re.S)
+        self.assertTrue(claude_segs and all("fam-mark" in s and "fam-pct" not in s for s in claude_segs))
+
+        # 3. 12-month dense view: mono Logo only (zero .fam-pct clutter on narrow 12-col stacks)
+        periods_12 = [
+            {"start": f"2026-{m:02d}-01", "total": 100, "leader": "claude",
+             "shares": {"claude": 0.45, "openai": 0.30, "gemini": 0.15, "qwen": 0.06, "other": 0.04}}
+            for m in range(1, 13)
+        ]
+        metrics_12 = {
+            "family_timeline": {"unit": "month", "switches": 0, "leaders": ["claude"],
+                                "families_present": ["claude", "openai", "gemini", "qwen", "other"], "periods": periods_12},
+            "model_reign": {"ranking": []},
+        }
+        card_12 = rw.families_card(metrics_12)
+        self.assertIn('class="fam-chart is-dense" style="--col-step:32ms"', card_12)
+        self.assertIn('class="fam-col" style="--col:11"', card_12)
+        self.assertNotIn("fam-pct", card_12)
+        self.assertIn('id="fam-mono-qwen"', card_12)
+        self.assertIn('id="fam-mono-other"', card_12)
+
+        # 3b. >6 families (all 8 families across periods while families_present only carries Top 6):
+        # all 8 symbols, legend buttons, and segments must render (other placed last) with flex-grow sum >= 1
+        top6 = ["openai", "claude", "gemini", "deepseek", "kimi", "qwen"]
+        periods_8 = [
+            {"start": "2026-07-01", "total": 100, "leader": "openai",
+             "shares": {"openai": 0.30, "claude": 0.25, "gemini": 0.20, "deepseek": 0.15, "kimi": 0.10}},
+            {"start": "2026-08-01", "total": 100, "leader": "minimax",
+             "shares": {"minimax": 0.36, "other": 0.24, "qwen": 0.20, "openai": 0.20}},
+            {"start": "2026-09-01", "total": 100, "leader": "claude",
+             "shares": {"claude": 0.40, "qwen": 0.25, "minimax": 0.20, "other": 0.14, "kimi": 0.01}},
+        ]
+        metrics_8 = {
+            "family_timeline": {"unit": "month", "switches": 2, "leaders": ["openai", "minimax", "claude"],
+                                "families_present": top6, "periods": periods_8},
+            "model_reign": {"ranking": []},
+        }
+        card_8 = rw.families_card(metrics_8)
+        legend_order = re.findall(r'class="fam-key" data-family="([^"]+)"', card_8)
+        self.assertEqual(len(legend_order), 8)
+        self.assertEqual(set(legend_order), set(rw.FAMILY_COLORS.keys()))
+        self.assertEqual(legend_order[-1], "other")
+        for fam in rw.FAMILY_COLORS:
+            self.assertIn(f'id="fam-mono-{fam}"', card_8)
+            self.assertIn(f'data-family="{fam}"', card_8)
+        # Ensure each non-empty column fills 100% stack height (flex-grow sum >= 1.0 even when 1% sliver filtered)
+        for stack_html in re.findall(r'<div class="fam-stack">(.*?)</div>', card_8, re.S):
+            grows = [float(x) for x in re.findall(r'style="flex:([0-9.]+)\s+0\s+0;', stack_html)]
+            self.assertGreaterEqual(sum(grows), 1.0)
+
+        # 4. CSS entrance choreography, static export & reduced-motion guardrails + JS legend spotlight & drag pass-through
+        css_text = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
+        js_text = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
+        for token in (
+            "@keyframes famLegendIn", "@keyframes famRise", "@keyframes famMarkPop",
+            "@keyframes famSheen", "@keyframes famLabelIn",
+            ".families.entering .fam-stack i", ".families.entering .fam-mark",
+            ".export .fam-tip { display: none !important }",
+            ".fam-key,.fam-stack i,.fam-mark,.fam-pct,.fam-col > span",
+        ):
+            self.assertIn(token, css_text)
+        for token in ("famSlide.dataset.famFocus", "interactive.matches('.fam-seg')", "resetFamiliesTransient", "if (lockedFam === f)"):
+            self.assertIn(token, js_text)
+
 
 if __name__ == "__main__":
     unittest.main()

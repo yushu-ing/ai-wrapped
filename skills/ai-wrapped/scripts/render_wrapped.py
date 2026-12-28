@@ -1461,8 +1461,64 @@ def _fmt_period_label(start_iso: str, unit: str, lang: str = "zh") -> str:
     return f"{d.month}/{d.day}"
 
 
+_FAMILY_MONO_CACHE: Dict[str, Any] = {"path": None, "mtime": -1, "data": {}}
+
+
+def _load_family_mono_icons() -> Dict[str, str]:
+    """Load monochrome redrawn SVG icons for the families stacked-bar slide."""
+    path = ASSETS / "family-mono-icons.json"
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return {}
+    if _FAMILY_MONO_CACHE["path"] == path and _FAMILY_MONO_CACHE["mtime"] == mtime:
+        return _FAMILY_MONO_CACHE["data"]
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        data = {str(k): str(v) for k, v in raw.items() if isinstance(v, str)} if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        data = {}
+    _FAMILY_MONO_CACHE["path"] = path
+    _FAMILY_MONO_CACHE["mtime"] = mtime
+    _FAMILY_MONO_CACHE["data"] = data
+    return data
+
+
+_MONO_SVG_ATTRS = ("viewBox", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule")
+
+
+def _family_mono_symbol(key: str, raw_svg: str) -> str:
+    """Convert a monochrome <svg> icon into a reusable <symbol> preserving vector presentation attrs."""
+    m = re.match(r"\s*<svg\b([^>]*)>(.*)</svg>\s*$", raw_svg, re.S | re.I)
+    if not m:
+        return ""
+    attr_src, body = m.group(1), re.sub(r"<title>.*?</title>", "", m.group(2), flags=re.S | re.I).strip()
+    vb_m = re.search(r'\bviewBox\s*=\s*"([^"]*)"', attr_src)
+    vb = vb_m.group(1) if vb_m else "0 0 24 24"
+    g_attrs: Dict[str, str] = {}
+    for name in _MONO_SVG_ATTRS:
+        if name == "viewBox":
+            continue
+        am = re.search(rf'\b{re.escape(name)}\s*=\s*"([^"]*)"', attr_src)
+        if am:
+            g_attrs[name] = am.group(1)
+    if "fill" not in g_attrs and "stroke" not in g_attrs:
+        g_attrs["fill"] = "currentColor"
+    g_attr_str = " ".join(f'{k}="{esc(v)}"' for k, v in g_attrs.items())
+    return f'<symbol id="fam-mono-{esc(key)}" viewBox="{esc(vb)}"><g {g_attr_str}>{body}</g></symbol>'
+
+
+def _family_mono_use(key: str, icons: Dict[str, str], cls: str = "fam-ico") -> str:
+    if key in icons:
+        return (
+            f'<svg class="{cls}" data-mono-family="{esc(key)}" viewBox="0 0 24 24" aria-hidden="true">'
+            f'<use href="#fam-mono-{esc(key)}"/></svg>'
+        )
+    return f'<span class="{cls} fam-ico-fallback" aria-hidden="true">{esc(key[:1].upper())}</span>'
+
+
 def families_card(metrics: Dict[str, Any]) -> str:
-    """Model Ecosystem Shift Timeline (adaptive month/week/day stacked share chart)."""
+    """Model Ecosystem Shift Timeline (adaptive month/week/day stacked share chart with mono SVG seals)."""
     ft = metrics.get("family_timeline") or {}
     periods = ft.get("periods") or []
     leaders = ft.get("leaders") or []
@@ -1488,45 +1544,127 @@ def families_card(metrics: Dict[str, Any]) -> str:
                                  f'Multi-Lab Shift: <em>{esc(l0_en)}</em> × <em>{esc(l1_en)}</em>')
     unit_zh = {"month": "按月", "week": "按周", "day": "按日"}.get(unit, "按月")
     unit_en = {"month": "Monthly", "week": "Weekly", "day": "Daily"}.get(unit, "Monthly")
-    sw_zh = f" · 全年主力换挡 {switches} 次" if switches else " · 全程稳固主场"
-    sw_en = f" · {switches} lead change{'s' if switches != 1 else ''}" if switches else " · Single steady lead"
-    sub = ui(f"{unit_zh}模型家族份额演变{sw_zh}", f"{unit_en} model ecosystem share{sw_en}")
+    if switches:
+        sub = edition_html(
+            f"{unit_zh}模型家族份额演变 · 全年主力换挡 {count(switches)} 次",
+            f"{unit_en} model ecosystem share · {count(switches)} lead change{'s' if switches != 1 else ''}",
+        )
+    else:
+        sub = ui(f"{unit_zh}模型家族份额演变 · 全程稳固主场", f"{unit_en} model ecosystem share · Single steady lead")
 
-    legend = "".join(
-        f'<span><i style="background:{FAMILY_COLORS.get(f, "#8E9BB8")}"></i>{ui(*fam_lbl(f))}</span>'
-        for f in fams_present[:6]
+    mono_icons = _load_family_mono_icons()
+    extra_totals: Dict[str, float] = collections.defaultdict(float)
+    for p in periods:
+        for f, raw_sh in (p.get("shares") or {}).items():
+            sh_val = float(raw_sh or 0.0)
+            if sh_val >= 0.02:
+                extra_totals[f] += sh_val
+    all_fams = list(dict.fromkeys(fams_present))
+    extras = sorted(
+        (f for f in extra_totals if f not in all_fams),
+        key=lambda f: (f == "other", -extra_totals[f], f),
     )
+    all_fams.extend(extras)
+    if "other" in all_fams and all_fams[-1] != "other":
+        all_fams = [f for f in all_fams if f != "other"] + ["other"]
+    legend_fams = all_fams[:8]
+    sym_html = "".join(_family_mono_symbol(f, mono_icons[f]) for f in all_fams if f in mono_icons)
+    defs_svg = (
+        f'<svg class="fam-mono-defs" width="0" height="0" aria-hidden="true">{sym_html}</svg>'
+        if sym_html else ""
+    )
+
+    legend_items = []
+    for k_idx, f in enumerate(legend_fams):
+        f_zh, f_en = fam_lbl(f)
+        color = FAMILY_COLORS.get(f, "#8E9BB8")
+        legend_items.append(
+            f'<button type="button" class="fam-key" data-family="{esc(f)}" '
+            f'data-family-zh="{esc(f_zh)}" data-family-en="{esc(f_en)}" '
+            f'aria-pressed="false" style="--k:{k_idx};--fam-c:{color}" '
+            f'title="点击高亮 {esc(f_zh)} 全年走势" data-en-title="Highlight {esc(f_en)} across timeline">'
+            f'<span class="fam-swatch" style="background:{color}" aria-hidden="true">'
+            f'{_family_mono_use(f, mono_icons)}</span>'
+            f'<span class="fam-name">{ui(f_zh, f_en)}</span></button>'
+        )
+
+    n_cols = len(periods)
+    density_cls = " is-ultra" if n_cols >= 13 else (" is-dense" if n_cols >= 10 else "")
+    col_step = 56 if n_cols <= 6 else (42 if n_cols <= 9 else (32 if n_cols <= 12 else 22))
+    min_logo_sh = 0.085 if n_cols <= 12 else 0.115
+    step = 1 if n_cols <= 8 else max(2, math.ceil(n_cols / 6))
+
     cols = []
-    step = max(1, math.ceil(len(periods) / 7))
     for i, p in enumerate(periods):
         shares = p.get("shares") or {}
         lead = p.get("leader")
+        period_zh = _fmt_period_label(p["start"], unit, "zh")
+        period_en = _fmt_period_label(p["start"], unit, "en")
         segs = []
-        for f in fams_present:
+        seg_idx = 0
+        for f in all_fams:
             sh = float(shares.get(f) or 0.0)
             if sh < 0.02:
                 continue
-            pct_lbl = f"<b>{round(sh * 100)}%</b>" if (f == lead and sh >= 0.22 and len(periods) <= 9) else ""
+            pct = round(sh * 100)
+            color = FAMILY_COLORS.get(f, "#8E9BB8")
+            f_zh, f_en = fam_lbl(f)
+            is_lead = (f == lead)
+            show_logo = sh >= min_logo_sh
+            show_pct = show_logo and is_lead and sh >= 0.24 and n_cols <= 9
+            if show_logo:
+                size_cls = " is-lg" if sh >= 0.26 else (" is-md" if sh >= 0.15 else " is-sm")
+                if show_pct:
+                    size_cls += " has-pct"
+                mark_html = f'<span class="fam-mark" aria-hidden="true">{_family_mono_use(f, mono_icons)}</span>'
+                pct_html = f'<b class="fam-pct">{pct}%</b>' if show_pct else ""
+                inner = mark_html + pct_html
+            else:
+                size_cls = " is-thin"
+                inner = ""
             segs.append(
-                f'<i style="flex:{sh:.4f} 0 0;background:{FAMILY_COLORS.get(f, "#8E9BB8")}" '
-                f'title="{esc(fam_lbl(f)[0])} · {round(sh * 100)}%">{pct_lbl}</i>'
+                f'<i class="fam-seg{size_cls}" role="button" tabindex="0" '
+                f'data-family="{esc(f)}" data-family-zh="{esc(f_zh)}" data-family-en="{esc(f_en)}" '
+                f'data-pct="{pct}" data-period="{esc(period_zh)}" data-period-en="{esc(period_en)}" '
+                f'data-color="{esc(color)}" data-leader="{"1" if is_lead else "0"}" '
+                f'aria-label="{esc(period_zh)} · {esc(f_zh)} {pct}%" '
+                f'data-en-label="{esc(period_en)} · {esc(f_en)} {pct}%" '
+                f'title="{esc(period_zh)} · {esc(f_zh)} {pct}%" '
+                f'data-en-title="{esc(period_en)} · {esc(f_en)} {pct}%" '
+                f'style="flex:{sh * 100:.3f} 0 0;--seg:{seg_idx};--seg-c:{color}">{inner}</i>'
             )
-        lbl = ""
-        if i % step == 0 or i == len(periods) - 1:
-            lbl = ui(_fmt_period_label(p["start"], unit, "zh"), _fmt_period_label(p["start"], unit, "en"))
-        cols.append(f'<div class="fam-col"><div class="fam-stack">{"".join(segs)}</div><span>{lbl}</span></div>')
+            seg_idx += 1
+        show_lbl = (i == 0 or i == n_cols - 1 or (i % step == 0 and (n_cols - 1 - i) >= step))
+        lbl = ui(period_zh, period_en) if show_lbl else ""
+        cols.append(
+            f'<div class="fam-col" style="--col:{i}">'
+            f'<div class="fam-stack">{"".join(segs)}</div><span>{lbl}</span></div>'
+        )
+
+    tip_bar = (
+        '<p class="fam-tip" role="status" aria-live="polite" '
+        'data-default-zh="点按图例高亮阵营 · 悬停或轻触色块看份额" '
+        'data-default-en="Tap legend to spotlight · Inspect any bar">'
+        '<i class="fam-tip-dot" aria-hidden="true"></i>'
+        f'<span class="fam-tip-text">{ui("点按图例高亮阵营 · 悬停或轻触色块看份额", "Tap legend to spotlight · Inspect any bar")}</span>'
+        '</p>'
+    )
 
     reign_foot = ""
     reign = (metrics.get("model_reign") or {}).get("ranking") or []
     if len(reign) >= 2:
         r0, r1 = reign[0], reign[1]
-        zh_f = f'日度榜首：{esc(r0["model"])}（<b>{r0["days"]}</b> 天）领先 {esc(r1["model"])}（{r1["days"]} 天）。'
-        en_f = f'Daily leader: {esc(r0["model"])} (<b>{r0["days"]}</b>d) ahead of {esc(r1["model"])} ({r1["days"]}d).'
+        zh_f = (f'日度榜首：{esc(r0["model"])}<span class="nowrap">（<b>{count(int(r0["days"]))}</b> 天）</span>'
+                f'领先 {esc(r1["model"])}<span class="nowrap">（{count(int(r1["days"]))} 天）</span>。')
+        en_f = (f'Daily leader: {esc(r0["model"])} <span class="nowrap">(<b>{count(int(r0["days"]))}</b>d)</span> '
+                f'ahead of {esc(r1["model"])} <span class="nowrap">({count(int(r1["days"]))}d)</span>.')
         reign_foot = note(ui("阵营脉络", "Ecosystem pulse"), edition_html(zh_f, en_f))
     return (
-        headline(title, sub)
-        + f'<div class="fam-legend rise">{legend}</div>'
-        + f'<div class="fam-chart rise">{"".join(cols)}</div>'
+        defs_svg
+        + headline(title, sub)
+        + f'<div class="fam-legend" role="group" aria-label="模型家族图例" data-en-label="Model families">{"".join(legend_items)}</div>'
+        + tip_bar
+        + f'<div class="fam-chart{density_cls}" style="--col-step:{col_step}ms">{"".join(cols)}</div>'
         + reign_foot
     )
 

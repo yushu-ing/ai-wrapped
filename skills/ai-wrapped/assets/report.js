@@ -141,6 +141,8 @@
       }
     }
   }
+  let refreshFamiliesUI = () => {};
+  let resetFamiliesTransient = () => {};
   function setLanguage(requested) {
     const previous = root.dataset.language;
     const english = requested === 'en';
@@ -153,6 +155,7 @@
     showSide(flip.getAttribute('aria-pressed') === 'true');
     const cc = $('#share-card .collector-card');
     if (cc) setCollectorFlipped(cc.dataset.flipped === 'true');
+    refreshFamiliesUI();
   }
   setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
@@ -606,6 +609,147 @@
       r.addEventListener('click', () => highlightCrew(r.classList.contains('is-active') ? null : r));
     });
     crewBoard.addEventListener('pointerleave', () => highlightCrew(null));
+  }
+
+  // Interactive Model Family Shift: legend spotlight toggle & per-bar telemetry readout
+  const famSlide = $('#families');
+  if (famSlide) {
+    const famLegend = famSlide.querySelector('.fam-legend');
+    const famChart = famSlide.querySelector('.fam-chart');
+    const famKeys = Array.from(famSlide.querySelectorAll('.fam-key'));
+    const famSegs = Array.from(famSlide.querySelectorAll('.fam-seg'));
+    const famTip = famSlide.querySelector('.fam-tip');
+    const famTipDot = famTip?.querySelector('.fam-tip-dot');
+    const famTipText = famTip?.querySelector('.fam-tip-text');
+    let lockedFam = '', hoveredFam = '', hoverSeg = null, pinnedSeg = null;
+
+    const syncFamilies = () => {
+      const en = root.dataset.language === 'en';
+      const spot = lockedFam || hoveredFam || '';
+      const activeSeg = hoverSeg || pinnedSeg;
+      if (spot) famSlide.dataset.famFocus = spot;
+      else delete famSlide.dataset.famFocus;
+
+      for (const btn of famKeys) {
+        const f = btn.dataset.family || '';
+        btn.setAttribute('aria-pressed', String(!!lockedFam && f === lockedFam));
+        btn.classList.toggle('is-spot', !!spot && f === spot);
+        btn.classList.toggle('is-dim', !!spot && f !== spot);
+      }
+      for (const seg of famSegs) {
+        const f = seg.dataset.family || '';
+        seg.classList.toggle('is-match', !!spot && f === spot);
+        seg.classList.toggle('is-dim', !!spot && f !== spot);
+        seg.classList.toggle('is-active', seg === activeSeg);
+      }
+      if (!famTip || !famTipText) return;
+      if (activeSeg) {
+        const p = en ? (activeSeg.dataset.periodEn || activeSeg.dataset.period) : activeSeg.dataset.period;
+        const name = en ? (activeSeg.dataset.familyEn || activeSeg.dataset.family) : (activeSeg.dataset.familyZh || activeSeg.dataset.family);
+        const pct = activeSeg.dataset.pct || '0';
+        famTipText.textContent = `${p} · ${name} ${pct}%`;
+        famTip.classList.add('is-live');
+        famTipDot?.style.setProperty('--dot-c', activeSeg.dataset.color || '#fff');
+      } else if (spot) {
+        const matches = famSegs.filter(s => s.dataset.family === spot);
+        const keyBtn = famKeys.find(b => b.dataset.family === spot);
+        const name = en
+          ? (keyBtn?.dataset.familyEn || matches[0]?.dataset.familyEn || spot)
+          : (keyBtn?.dataset.familyZh || matches[0]?.dataset.familyZh || spot);
+        let peak = matches[0] || null;
+        for (const m of matches) {
+          if (Number(m.dataset.pct) > Number(peak?.dataset.pct || -1)) peak = m;
+        }
+        const peakTxt = peak
+          ? (en ? `Peak ${peak.dataset.periodEn || peak.dataset.period} ${peak.dataset.pct}%`
+                : `峰值 ${peak.dataset.period} ${peak.dataset.pct}%`)
+          : '';
+        famTipText.textContent = en
+          ? (peakTxt ? `Spotlight: ${name} · ${peakTxt}` : `Spotlight: ${name}`)
+          : (peakTxt ? `已高亮 ${name} · ${peakTxt}` : `已高亮 ${name}`);
+        famTip.classList.add('is-live');
+        const col = peak?.dataset.color || keyBtn?.style.getPropertyValue('--fam-c') || '#fff';
+        famTipDot?.style.setProperty('--dot-c', col);
+      } else {
+        famTipText.textContent = en ? (famTip.dataset.defaultEn || '') : (famTip.dataset.defaultZh || '');
+        famTip.classList.remove('is-live');
+        famTipDot?.style.removeProperty('--dot-c');
+      }
+    };
+
+    refreshFamiliesUI = syncFamilies;
+    resetFamiliesTransient = () => {
+      hoveredFam = '';
+      hoverSeg = null;
+      pinnedSeg = null;
+      syncFamilies();
+    };
+
+    famKeys.forEach(btn => {
+      const f = btn.dataset.family || '';
+      btn.addEventListener('pointerenter', e => {
+        if (e.pointerType !== 'mouse') return;
+        hoveredFam = f;
+        syncFamilies();
+      });
+      btn.addEventListener('click', () => {
+        famSlide.classList.remove('entering');
+        if (lockedFam === f) {
+          lockedFam = '';
+          hoveredFam = '';
+        } else {
+          lockedFam = f;
+        }
+        pinnedSeg = null;
+        syncFamilies();
+      });
+    });
+    famLegend?.addEventListener('pointerleave', () => {
+      if (!hoveredFam) return;
+      hoveredFam = '';
+      syncFamilies();
+    });
+
+    famSegs.forEach(seg => {
+      seg.addEventListener('pointerenter', e => {
+        if (e.pointerType !== 'mouse') return;
+        hoverSeg = seg;
+        syncFamilies();
+      });
+      seg.addEventListener('pointerleave', e => {
+        if (e.pointerType !== 'mouse') return;
+        if (hoverSeg === seg) {
+          hoverSeg = null;
+          syncFamilies();
+        }
+      });
+      const toggleSeg = () => {
+        famSlide.classList.remove('entering');
+        pinnedSeg = pinnedSeg === seg ? null : seg;
+        syncFamilies();
+      };
+      seg.addEventListener('click', toggleSeg);
+      seg.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleSeg();
+        }
+      });
+    });
+    famChart?.addEventListener('pointerleave', () => {
+      if (!hoverSeg) return;
+      hoverSeg = null;
+      syncFamilies();
+    });
+    famSlide.addEventListener('click', e => {
+      if (!e.target.closest('.fam-key, .fam-seg') && (pinnedSeg || lockedFam || hoveredFam)) {
+        pinnedSeg = null;
+        lockedFam = '';
+        hoveredFam = '';
+        syncFamilies();
+      }
+    });
+    syncFamilies();
   }
 
   if (target) {
@@ -1156,6 +1300,7 @@
   }
   function pause(slide) {
     slide.classList.remove('onstage','entering');
+    if (slide.id === 'families') resetFamiliesTransient();
     if (slide.id === 'share-card' && slide.dataset.pack === 'opening') finishUnseal(slide, true);
     syncVideos(slide,false);
     settleNumbers(slide);
@@ -1596,7 +1741,10 @@
     if (!story || modalOpen() || e.button !== 0) return;
     if (!e.isPrimary) { finishDrag(null,true); return; }
     const interactive = e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]');
-    const touchPassThrough = interactive && e.pointerType === 'touch' && interactive.matches('.flip-card, .collector-card, .string');
+    const touchPassThrough = interactive && (
+      (e.pointerType === 'touch' && interactive.matches('.flip-card, .collector-card, .string')) ||
+      interactive.matches('.fam-seg')
+    );
     if (interactive && !touchPassThrough) return;
     clearDrag();
     drag = {pointer:e.pointerId,x:e.clientX,y:e.clientY,lastTime:e.timeStamp,
