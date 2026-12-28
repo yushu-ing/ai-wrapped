@@ -9,7 +9,7 @@
       "name": "ai-wrapped",
       "source": "./",
       "description": "Build an offline, NetEase Cloud Music–inspired monthly and yearly AI Year-in-Review from 20+ local AI tools and web exports.",
-      "version": "8.1.0",
+      "version": "8.2.0",
       "skills": [
         "./skills/ai-wrapped"
       ]

@@ -1502,20 +1502,17 @@ def families_card(metrics: Dict[str, Any]) -> str:
 
 
 def spend_card(metrics: Dict[str, Any]) -> str:
-    """Original Studio Compute Receipt: thermal slip + Pro subscription equivalent + model share meters."""
+    """Airy editorial Annual Compute Bill (borderless NetEase/Apple layout, zero boxed cards)."""
     sp = metrics.get("spend")
     if not sp or float(sp.get("total_usd") or 0) < 5.0:
         return ""
     tot_f = float(sp["total_usd"])
     tot = round(tot_f)
     sub_mos = float(sp.get("pro_sub_months") or round(tot_f / 200.0, 1))
-    title = edition_html(
-        f'年度算力小票 · <em>${count(tot)}</em>',
-        f'Compute Receipt · <em>${count(tot)}</em>',
-    )
+    title = ui("年度账单", "Annual Compute Bill")
     sub = ui(
-        f'统计区间 {sp.get("since", "")} 至 {sp.get("until", "")} · 按公开 API 牌价离线折算',
-        f'{sp.get("since", "")} to {sp.get("until", "")} · Estimated at public API list rates',
+        f'{sp.get("since", "")} 至 {sp.get("until", "")} · 按公开 API 牌价折算',
+        f'{sp.get("since", "")} to {sp.get("until", "")} · Public API list-rate estimate',
     )
 
     cols_data = list(sp.get("models") or [])[:3]
@@ -1530,62 +1527,55 @@ def spend_card(metrics: Dict[str, Any]) -> str:
         pct = round(u / max(1.0, tot_f) * 100)
         bar_w = max(4.0, (u / max_u) * 100.0)
         is_rest = col["model"] == "__rest__"
-        label_html = ui("其余模型汇总", "Other models") if is_rest else esc(col["model"])
-        mark = '<span class="rc-dot" aria-hidden="true"></span>' if is_rest else logo(col["model"])
+        label_html = ui("其余模型", "Other models") if is_rest else esc(col["model"])
+        mark = '<span class="bill-dot" aria-hidden="true"></span>' if is_rest else logo(col["model"])
         bar_c = "#7a958d" if is_rest else FAMILY_COLORS.get(col.get("family", ""), "#6ee7b7")
         item_rows.append(
-            f'<li class="rc-row{" is-rest" if is_rest else ""}">'
-            f'<div class="rc-top"><span class="rc-name">{mark}<b>{label_html}</b></span>'
-            f'<span class="rc-val"><strong>${round(u):,}</strong><small>{pct}%</small></span></div>'
-            f'<div class="rc-bar"><i style="width:{bar_w:.1f}%;background:{bar_c}"></i></div>'
+            f'<li class="bill-row rise{" is-rest" if is_rest else ""}">'
+            f'{mark}'
+            f'<div class="bill-main"><div class="bill-top"><b>{label_html}</b>'
+            f'<span><strong>${round(u):,}</strong><small>{pct}%</small></span></div>'
+            f'<div class="bill-bar"><i style="width:{bar_w:.1f}%;background:{bar_c}"></i></div></div>'
             '</li>'
         )
 
     contrast = sp.get("contrast")
     pday = sp.get("peak_day")
-    meta_rows = []
-    if pday:
-        meta_rows.append(
-            f'<div class="rc-kv"><span>{ui("单日最高算力", "Peak compute day")}</span>'
-            f'<b>{esc(pday["day"])} · ${round(pday["usd"]):,}</b></div>'
-        )
+    insight_parts_zh, insight_parts_en = [], []
     if contrast:
         cpct = round(float(contrast["spend_share"]) * 100)
         p_lbl = esc(contrast["prompt_label"])
         s_lbl = esc(contrast["spend_label"])
-        meta_rows.append(
-            f'<div class="rc-note">{edition_html(f"提问主战场在 <b>{p_lbl}</b>，但 <b>{cpct}%</b> 等效算力落在 <b>{s_lbl}</b>", f"Most prompts went to <b>{p_lbl}</b>, while <b>{s_lbl}</b> drove <b>{cpct}%</b> of compute")}</div>'
+        insight_parts_zh.append(f"你问 <b>{p_lbl}</b> 最多，但 <b>{cpct}%</b> 账单落在 <b>{s_lbl}</b>")
+        insight_parts_en.append(f"Most prompts went to <b>{p_lbl}</b>, while <b>{s_lbl}</b> took <b>{cpct}%</b>")
+    if pday:
+        d_s = esc(pday["day"][5:])
+        u_s = f'${round(pday["usd"]):,}'
+        insight_parts_zh.append(f"单日峰值 {d_s}（<b>{u_s}</b>）")
+        insight_parts_en.append(f"Peak day {d_s} (<b>{u_s}</b>)")
+    insight_html = ""
+    if insight_parts_zh:
+        insight_html = (
+            f'<p class="bill-insight rise">{edition_html(" · ".join(insight_parts_zh), " · ".join(insight_parts_en))}</p>'
         )
 
-    # Subtle perforated thermal-receipt teeth SVG
-    teeth = "".join(f"L{x},10 L{x+10},0 " for x in range(0, 420, 20))
-    zig_top = f'<svg class="rc-teeth top" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0,10 L0,0 {teeth}L420,10 Z" fill="currentColor"/></svg>'
-    zig_bot = f'<svg class="rc-teeth bot" viewBox="0 0 420 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 {teeth}L420,0 L420,10 L0,10 Z" fill="currentColor"/></svg>'
-
-    receipt = (
-        '<div class="receipt-slip rise">'
-        + zig_top
-        + '<div class="rc-body">'
-        + '<div class="rc-head">'
-        + f'<span>AI WRAPPED · COMPUTE SLIP</span><span>{esc(metrics["year"])}</span>'
-        + '</div>'
-        + '<div class="rc-total">'
-        + f'<div><small>{ui("等效 API 总算力", "EQUIVALENT API VALUE")}</small><strong>${count(tot)}</strong></div>'
-        + f'<div class="rc-eq"><b>≈ {sub_mos:.1f}</b><span>{ui("个月 $200 顶配订阅", "mos of $200 Max")}</span></div>'
-        + '</div>'
-        + '<hr class="rc-dash"/>'
-        + f'<ul class="rc-items">{"".join(item_rows)}</ul>'
-        + ('<hr class="rc-dash"/>' + "".join(meta_rows) if meta_rows else "")
-        + '<div class="rc-barcode" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>'
-        + '</div>'
-        + zig_bot
-        + '</div>'
+    hero = (
+        '<div class="bill-hero rise">'
+        f'<strong>${count(tot)}</strong>'
+        f'<p>{edition_html(f"约等于 <b>{sub_mos:.1f}</b> 个月 $200 顶配订阅", f"≈ <b>{sub_mos:.1f}</b> months of $200 Max plans")}</p>'
+        '</div>'
     )
     foot = ui(
-        "按缓存折扣后的 Token × 公开 API 牌价折算，非实际订阅支出；公开珍藏卡默认不印金额。",
-        "Estimated from cache-adjusted tokens × public API rates, not subscription spend (omitted from share card).",
+        "按缓存折扣后的 Token × 公开 API 牌价折算，并非实际订阅支出（珍藏卡不印金额）。",
+        "Cache-adjusted tokens × public API rates, not subscription spend (omitted from share card).",
     )
-    return headline(title, sub) + receipt + f'<p class="spend-foot rise">{foot}</p>'
+    return (
+        headline(title, sub)
+        + hero
+        + f'<ul class="bill-list">{"".join(item_rows)}</ul>'
+        + insight_html
+        + f'<p class="spend-foot rise">{foot}</p>'
+    )
 
 
 def launches_card(metrics: Dict[str, Any]) -> str:
@@ -1645,8 +1635,8 @@ def launches_card(metrics: Dict[str, Any]) -> str:
 
 
 def _crew_dispatch_board(handoffs: Sequence[Dict[str, Any]], total_handoffs: int) -> str:
-    """Original Studio Patchbay / Crew Dispatch Matrix (replaces T3 Bezier Sankey)."""
-    rows = list(handoffs)[:5]
+    """Clean borderless cross-model collaboration list (3 rows, zero nested boxes)."""
+    rows = list(handoffs)[:3]
     if not rows:
         return ""
     lead_from = rows[0]["from"]
@@ -1664,30 +1654,28 @@ def _crew_dispatch_board(handoffs: Sequence[Dict[str, Any]], total_handoffs: int
         items_html.append(
             f'<button type="button" class="crew-row{" is-top" if idx == 0 else ""}" '
             f'data-from="{esc(r["from"])}" data-to="{esc(r["to"])}" data-tasks="{t_cnt}">'
-            f'<span class="cr-left">{logo(r["to"])}<b>{esc(r["to"])}</b></span>'
-            f'<span class="cr-meter"><i style="width:{bar_w:.1f}%;--cr-c:{col}"></i></span>'
-            f'<span class="cr-num"><strong>{t_cnt}</strong><small>{share_pct}%</small></span>'
+            f'{logo(r["to"])}'
+            f'<div class="cr-mid"><div class="cr-top"><b>{esc(r["to"])}</b>'
+            f'<span class="cr-num"><strong>{t_cnt}</strong> {ui("次", "×")}<small>{share_pct}%</small></span></div>'
+            f'<span class="cr-meter"><i style="width:{bar_w:.1f}%;--cr-c:{col}"></i></span></div>'
             '</button>'
         )
 
     head = edition_html(
-        f'主控 <b>{esc(lead_from)}</b> 最常联动 <b>{esc(top_to)}</b>（<em>{count(top_tasks)}</em> 次）',
-        f'Lead <b>{esc(lead_from)}</b> paired most with <b>{esc(top_to)}</b> (<em>{count(top_tasks)}</em>×)',
+        f'跨模型协作：<b>{esc(lead_from)}</b> 最常叫 <b>{esc(top_to)}</b> 帮忙 · <em>{count(top_tasks)}</em> 次',
+        f'Teamwork: <b>{esc(lead_from)}</b> called on <b>{esc(top_to)}</b> · <em>{count(top_tasks)}</em>×',
     )
     return (
         '<div class="crew-board rise">'
-        '<div class="crew-head">'
-        f'<span class="crew-kicker">{ui("跨模协奏台 · 主控分工", "STUDIO PATCHBAY · MODEL CREW")}</span>'
-        f'<p class="crew-line" data-default-zh="主控 {esc(lead_from)} 最常联动 {esc(top_to)}（{top_tasks:,} 次）" '
-        f'data-default-en="Lead {esc(lead_from)} paired most with {esc(top_to)} ({top_tasks:,}×)">{head}</p>'
-        '</div>'
+        f'<p class="crew-line" data-default-zh="跨模型协作：{esc(lead_from)} 最常叫 {esc(top_to)} 帮忙 · {top_tasks:,} 次" '
+        f'data-default-en="Teamwork: {esc(lead_from)} called on {esc(top_to)} · {top_tasks:,}×">{head}</p>'
         f'<div class="crew-list">{"".join(items_html)}</div>'
         '</div>'
     )
 
 
 def orchestration_card(metrics: Dict[str, Any]) -> str:
-    """Original Multi-Agent Audio DAW Console (Overdrive Mixer Tracks + Crew Patchbay Matrix)."""
+    """Airy, plain-language Multi-Agent Parallelism slide (2-second clarity, zero nested boxes)."""
     orch = metrics.get("orchestration") or {}
     sw = orch.get("super_workday")
     aw = orch.get("away_work")
@@ -1700,71 +1688,80 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
     if sw:
         hrs_f = float(sw["agent_hours"])
         laps = float(sw["laps"])
+        human_pct = max(14.0, min(88.0, (24.0 / max(24.1, hrs_f)) * 100.0))
         title = edition_html(
-            f'一天 24 小时，多轨跑出<br><em>{count(f"{hrs_f:.1f}")}h</em> 算力',
-            f'<em>{count(f"{hrs_f:.1f}")}h</em> of Parallel AI<br>in a Single Day',
+            f'一天 24 小时，AI 替你<br>干了 <em>{count(f"{hrs_f:.1f}")}</em> 小时',
+            f'In One 24h Day,<br>AI Put In <em>{count(f"{hrs_f:.1f}")}h</em>',
         )
         sub = edition_html(
-            f'{esc(sw["date"])} · {count(sw["thread_count"])} 条音轨并行，达人类 24h 极限的 <b>{laps:.1f}×</b>',
-            f'{esc(sw["date"])} · {count(sw["thread_count"])} concurrent tracks = <b>{laps:.1f}×</b> a 24h day',
+            f'{esc(sw["date"])} · {count(sw["thread_count"])} 个任务并行，跑出 <b>{laps:.1f} 天</b>的工作量',
+            f'{esc(sw["date"])} · {count(sw["thread_count"])} parallel tasks = <b>{laps:.1f} days</b> of work',
         )
-        payload = json.dumps({"agent_hours": hrs_f, "laps": laps, "threads": sw["threads"]}, ensure_ascii=False).replace("<", "\\u003c")
         visual = (
-            '<div class="daw-stage rise">'
-            '<div class="daw-head">'
-            f'<span>{ui("多轨超频音台 · 24h 满格标尺", "OVERDRIVE MIXER · 24H CAPACITY")}</span>'
-            f'<b class="daw-tip">{ui("滑过任意轨查看线程", "Hover any track")}</b>'
+            '<div class="day-compare rise">'
+            f'<div class="dc-ref" style="left:{human_pct:.1f}%" aria-hidden="true"><span>24h</span></div>'
+            '<div class="dc-row">'
+            f'<div class="dc-meta"><span>{ui("人类的一天", "A human day")}</span><b>24h</b></div>'
+            f'<div class="dc-track"><i class="dc-human" style="width:{human_pct:.1f}%"></i></div>'
             '</div>'
-            '<canvas class="daw-canvas" width="840" height="236" aria-label="多 Agent 混音超频轨" data-en-label="Multi-agent overdrive mixer console"></canvas>'
-            f'<script type="application/json" class="daw-data">{payload}</script>'
+            '<div class="dc-row is-ai">'
+            f'<div class="dc-meta"><span>{ui("你的 AI 巅峰日", "Your peak AI day")}</span>'
+            f'<b>{hrs_f:.1f}h <small>· {laps:.1f}{ui(" 天", "d")}</small></b></div>'
+            f'<div class="dc-track"><i class="dc-ai" style="--cut:{human_pct:.1f}%"></i></div>'
+            '</div>'
             '</div>'
         )
     elif aw:
+        away_h = float(aw["away_hours"])
+        agent_h = float(aw["agent_hours"])
+        away_pct = max(16.0, min(88.0, (away_h / max(away_h + 0.1, agent_h)) * 100.0))
         title = edition_html(
-            f'离座 <em>{aw["away_hours"]}h</em>，<br>后台自动续写 <em>{aw["agent_hours"]}h</em>',
-            f'<em>{aw["agent_hours"]}h</em> Auto-Run<br>While Away <em>{aw["away_hours"]}h</em>',
+            f'你离开 <em>{away_h}</em> 小时，<br>AI 替你干了 <em>{agent_h}</em> 小时',
+            f'Away <em>{away_h}h</em>,<br>AI Worked <em>{agent_h}h</em>',
         )
         sub = edition_html(
-            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · 最多 <b>{aw["max_lanes"]}</b> 轨并行自动推进',
-            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · Up to <b>{aw["max_lanes"]}</b> active tracks',
-        )
-        lane_rows = "".join(
-            '<div class="away-lane">' + "".join(
-                f'<i style="left:{seg["l"]*100:.2f}%;width:{seg["w"]*100:.2f}%"></i>' for seg in ln
-            ) + '</div>'
-            for ln in aw.get("lanes", [])[:8]
+            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · 最多 <b>{aw["max_lanes"]}</b> 个任务同时推进',
+            f'{esc(aw["date"])} {esc(aw["start_time"])}–{esc(aw["end_time"])} · Up to <b>{aw["max_lanes"]}</b> parallel tasks',
         )
         visual = (
-            f'<div class="away-chart rise"><div class="away-axis"><span>{esc(aw["start_time"])}</span><span>{esc(aw["end_time"])}</span></div>'
-            f'<div class="away-lanes">{lane_rows}</div></div>'
+            '<div class="day-compare rise">'
+            '<div class="dc-row">'
+            f'<div class="dc-meta"><span>{ui("你离开电脑", "Time away")}</span><b>{away_h}h</b></div>'
+            f'<div class="dc-track"><i class="dc-human" style="width:{away_pct:.1f}%"></i></div>'
+            '</div>'
+            '<div class="dc-row is-ai">'
+            f'<div class="dc-meta"><span>{ui("AI 后台产出", "AI worked")}</span><b>{agent_h}h</b></div>'
+            f'<div class="dc-track"><i class="dc-ai" style="--cut:{away_pct:.1f}%"></i></div>'
+            '</div>'
+            '</div>'
         )
     elif pk:
         title = edition_html(
-            f'同一瞬间，最多 <em>{count(pk["count"])}</em> 轨<br>Agent 并行奏响',
-            f'Peak <em>{count(pk["count"])} Parallel</em><br>Agent Tracks',
+            f'同一瞬间，最多 <em>{count(pk["count"])}</em> 个<br>AI 同时替你干活',
+            f'Up to <em>{count(pk["count"])} Agents</em><br>Working at Once',
         )
         sub = edition_html(
-            f'高能时刻：{esc(pk["date"])} {esc(pk["time"])}',
+            f'巅峰时刻：{esc(pk["date"])} {esc(pk["time"])}',
             f'Peak moment: {esc(pk["date"])} {esc(pk["time"])}',
         )
         lanes = "".join(
             f'<div class="conc-lane"><i class="pre" style="left:{sp["start_rel"]*64:.1f}%;width:{max(3.0, (1-sp["start_rel"])*64):.1f}%"></i>'
             f'<i class="post" style="left:64%;width:{max(2.0, sp["end_rel"]*36):.1f}%"></i></div>'
-            for sp in pk.get("spans", [])[:12]
+            for sp in pk.get("spans", [])[:10]
         )
         visual = f'<div class="conc-chart rise"><div class="conc-now"><span>{esc(pk["time"])}</span></div>{lanes}</div>'
     else:
-        title = ui("跨模型协奏台", "Multi-model studio console")
-        sub = ui("你的 AI 乐队分工明确", "Your AI crew collaborated across models")
+        title = ui("跨模型协作", "Multi-model teamwork")
+        sub = ui("你的 AI 搭档们正在互相配合", "Your AI tools teamed up across models")
 
     badges = []
     if pk:
-        badges.append(f'<div><b>{count(pk["count"])}</b><span>{ui("轨同时并行峰值", "Peak tracks")}</span></div>')
+        badges.append(f'<div><b>{count(pk["count"])}</b><span>{ui("同时并行峰值", "Peak parallel")}</span></div>')
     if aw:
         aw_h = aw["away_hours"]
-        badges.append(f'<div><b>{aw["agent_hours"]}h</b><span>{ui(f"离座 {aw_h}h 自动产出", f"Auto-run in {aw_h}h gap")}</span></div>')
+        badges.append(f'<div><b>{aw["agent_hours"]}h</b><span>{ui(f"离座 {aw_h}h 产出", f"In {aw_h}h away")}</span></div>')
     if orch.get("handoffs_total"):
-        badges.append(f'<div><b>{count(orch["handoffs_total"])}</b><span>{ui("次跨模协作", "Crew dispatches")}</span></div>')
+        badges.append(f'<div><b>{count(orch["handoffs_total"])}</b><span>{ui("次跨模协作", "Team handoffs")}</span></div>')
     elif metrics["totals"].get("phone_prompts"):
         badges.append(f'<div><b>{count(metrics["totals"]["phone_prompts"])}</b><span>{ui("次手机遥控", "Mobile prompts")}</span></div>')
     badge_strip = f'<div class="orch-stats rise">{"".join(badges[:3])}</div>' if badges else ""
@@ -2790,13 +2787,13 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         page("families", "模型阵营变迁", fam_html)
     spend_html = spend_card(metrics)
     if spend_html:
-        page("spend", "等效 API 账单", spend_html)
+        page("spend", "年度账单", spend_html)
     launch_html = launches_card(metrics)
     if launch_html:
         page("launches", "新模型首发雷达", launch_html)
     orch_html = orchestration_card(metrics)
     if orch_html:
-        page("orchestration", "AI 多轨混音台", orch_html)
+        page("orchestration", "多 AI 并行协作", orch_html)
 
     page("clock", "深夜亮灯时刻", clock_card(metrics, editorial))
     page("heatmap", "全年星光声纹", heatmap_card(metrics))
@@ -2827,8 +2824,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
 
     en_titles = {
         "opening": "First meeting", "numbers": "Numbers & words", "apps": "Tools & models",
-        "families": "Model shift", "spend": "Compute receipt", "launches": "Release radar",
-        "orchestration": "Multi-track console", "clock": "After dark", "heatmap": "Activity pulse",
+        "families": "Model shift", "spend": "Annual bill", "launches": "Release radar",
+        "orchestration": "Parallel AI", "clock": "After dark", "heatmap": "Activity pulse",
         "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
         "persona": "Personality", "share-card": "Collector card",
     }
@@ -3116,7 +3113,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.1 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.2 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
@@ -3189,7 +3186,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "8.1.0",
+        "version": "8.2.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],

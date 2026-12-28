@@ -2170,9 +2170,10 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         cards = TestV6Story.sections(html_doc)
         for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "persona", "share-card"):
             self.assertIn(sid, cards, f"Missing v8 slide {sid}")
-        self.assertIn('class="daw-canvas"', cards["orchestration"])
+        self.assertIn('class="day-compare rise"', cards["orchestration"])
         self.assertIn('class="crew-row', cards["orchestration"])
-        self.assertIn('class="receipt-slip rise"', cards["spend"])
+        self.assertIn('class="bill-hero rise"', cards["spend"])
+        self.assertIn("年度账单", cards["spend"])
         self.assertIn('class="radar-node rise is-best"', cards["launches"])
         self.assertIn('class="wave-canvas"', cards["heatmap"])
         self.assertIn('class="tape-canvas"', cards["mixtape"])
@@ -2181,6 +2182,7 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertNotIn("Air Traffic Controller", html_doc)
         self.assertNotIn("Your year as a city", html_doc)
         self.assertNotIn("cash-svg", html_doc)
+        self.assertNotIn("年度算力小票", html_doc)
 
         md_doc = rw.render_markdown(metrics, ed)
         self.assertIn("等效 API 算力账单", md_doc)

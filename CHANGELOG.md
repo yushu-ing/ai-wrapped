@@ -2,6 +2,25 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.2.0] - 2026-12-28
+
+### 更新内容
+- **全站去框化减噪（「去 AI 味」）+「年度账单」与「24h 并行协作」极简重写**：
+  - **`spend` 更名并重写为「年度账单」**：移除锯齿小票外框与嵌套订阅胶囊，改用开放式星海编辑排版——大字号 `$4,629` + 一行顶配订阅月数换算 + 无框细线模型占比列表 + 左侧光条反差备注。
+  - **`orchestration` 彻底化繁为简**：砍掉难懂的 `CH01–CH05` / `OVERDRIVE MIXER` 音轨表与 10 层套娃圆角框，改为一眼看懂的 **「人类一天 24h vs 你的 AI 巅峰日（53.4h · 2.2 天）」双条对比光带** + 大白话「跨模型协作 Top 3」无框列表 + 底部三列极细分隔线大数字。
+  - **全站统一无框呼吸感**：同步剥离 `numbers`（`.kpi-strip`）、`apps`（`.model-reign-box`）、`launches`（`.radar-node`）、`heatmap`（`.pulse-stage`）、`mixtape`（`.tape-deck`）、`before-active`（`.bf-timeline`）、`persona`（`.behavior-badge`）上的圆角卡片外框，仅保留排版层级、细线分隔与发光数据条，与网易云原版经典页视觉气质完全统一。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`：重写 `spend_card()` 与 `orchestration_card()` / `_crew_dispatch_board()`，移除 `paintDawConsole()`，全量去框化改造 9 页样式。
+- `skills/ai-wrapped/scripts/collect_chats.py`、`tests/test_ai_wrapped.py`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`SKILL.md`、`README.md`、`references/spotify-design-spec.md`：同步 `8.2.0` 版本号与回归断言。
+
+### 原因与踩坑
+- v8.1 实拍反馈直指核心问题：虽然避开了 T3 撞脸，但多处 `border + border-radius + 半透明暗底` 卡片套娃导致「AI Dashboard 味太浓」，且多轨音台 `CH01..CH05` 术语增加了理解门槛。去掉全部多余外框并改用「人类 24h vs AI 53.4h」直觉双条对比后，信息 2 秒即懂且通透高级。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（72/72 通过）、`node --check skills/ai-wrapped/assets/report.js` 通过。
+- 重新渲染本机 2026 报告并导出 11 张中英文 1080×1440 PNG（`cards-v82/` 与 `cards-v82-en/`，`failed: []`）逐张目检确认清爽无框、零截断。
+
 ## [8.1.0] - 2026-12-28
 
 ### 更新内容

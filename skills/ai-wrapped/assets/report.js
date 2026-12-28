@@ -449,139 +449,6 @@
     requestAnimationFrame(anim);
   }
 
-  function paintDawConsole(slide, staticEnd = false) {
-    const canvas = slide?.querySelector('.daw-canvas');
-    const dataEl = slide?.querySelector('.daw-data');
-    if (!canvas || !dataEl) return;
-    let payload;
-    try { payload = JSON.parse(dataEl.textContent || 'null'); } catch { return; }
-    const threads = (payload?.threads || []).slice(0, 5);
-    const totalH = Math.max(24, Number(payload?.agent_hours) || 24);
-    const laps = Number(payload?.laps) || (totalH / 24);
-    if (!threads.length) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const tipEl = slide.querySelector('.daw-tip');
-    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 122;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    const padX = 6, meterY = 8, meterH = 18;
-    const meterW = W - padX * 2;
-    const limitX = padX + (24 / totalH) * meterW;
-    const trackTop = 38;
-    const rowGap = 3;
-    const rowH = Math.max(10, Math.floor((H - trackTop - 4 - rowGap * (threads.length - 1)) / threads.length));
-    const maxTh = Math.max(...threads.map(t => Number(t.hours) || 0.1), 0.1);
-    const trackRects = threads.map((th, idx) => {
-      const y = trackTop + idx * (rowH + rowGap);
-      const frac = Math.max(0.14, (Number(th.hours) || 0) / maxTh);
-      return { idx, y, h: rowH, frac, hours: Number(th.hours) || 0, title: th.title || `Track ${idx + 1}` };
-    });
-    const draw = (prog, pointedIdx) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      // 1. Top 24h Capacity + Overdrive LED Meter
-      ctx.fillStyle = 'rgba(255, 255, 255, .06)';
-      ctx.beginPath(); ctx.roundRect(padX, meterY, meterW, meterH, 5); ctx.fill();
-      const segCount = 44;
-      const segGap = 2;
-      const segW = (meterW - segGap * (segCount - 1)) / segCount;
-      const activeSegs = Math.round(segCount * prog);
-      for (let s = 0; s < activeSegs; s++) {
-        const sx = padX + s * (segW + segGap);
-        const isOver = sx + segW * 0.5 > limitX;
-        ctx.fillStyle = isOver ? (s > segCount * 0.85 ? '#ffce73' : '#ff5ca8') : '#6cdcff';
-        ctx.globalAlpha = isOver ? 0.96 : 0.88;
-        ctx.beginPath(); ctx.roundRect(sx, meterY + 2, Math.max(1.5, segW), meterH - 4, 1.5); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      // 24h human limit marker line + label
-      ctx.strokeStyle = '#fbe9a6';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(limitX, meterY - 3); ctx.lineTo(limitX, meterY + meterH + 3); ctx.stroke();
-      ctx.fillStyle = '#fbe9a6';
-      ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('24H', Math.max(padX + 14, Math.min(W - 44, limitX)), meterY + meterH + 11);
-      ctx.fillStyle = '#ff96c5';
-      ctx.textAlign = 'right';
-      ctx.fillText(`${laps.toFixed(1)}× OVERDRIVE`, W - padX, meterY + meterH + 11);
-
-      // 2. Parallel Studio Tracks (Top 6 Threads)
-      const labelW = 42, durW = 34;
-      const laneX = padX + labelW, laneW = Math.max(40, W - padX * 2 - labelW - durW);
-      const colors = ['#7de3ff', '#b9a5ff', '#7cf3c2', '#ff96c5', '#ffce73', '#9db8ff'];
-      for (const tr of trackRects) {
-        const focused = pointedIdx === tr.idx;
-        const faded = pointedIdx !== null && !focused;
-        ctx.globalAlpha = faded ? 0.34 : 1;
-        // Channel index
-        ctx.fillStyle = focused ? '#fbe9a6' : 'rgba(220, 210, 245, .68)';
-        ctx.font = '700 9px ui-monospace, SFMono-Regular, monospace';
-        ctx.textAlign = 'left';
-        ctx.fillText(`CH${String(tr.idx + 1).padStart(2, '0')}`, padX, tr.y + tr.h * 0.78);
-        // Track bed
-        ctx.fillStyle = 'rgba(255, 255, 255, .05)';
-        ctx.beginPath(); ctx.roundRect(laneX, tr.y, laneW, tr.h, 3.5); ctx.fill();
-        // Filled clip with subtle staggered audio waveform notches
-        const clipW = Math.max(8, laneW * tr.frac * prog);
-        const col = focused ? '#fbe9a6' : colors[tr.idx % colors.length];
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.roundRect(laneX, tr.y + 1, clipW, tr.h - 2, 3); ctx.fill();
-        // Subtle waveform ticks inside clip
-        ctx.fillStyle = 'rgba(12, 8, 28, .28)';
-        for (let wx = laneX + 5; wx < laneX + clipW - 4; wx += 6) {
-          const wh = ((Math.sin(wx * 0.45 + tr.idx * 2.1) + 1) * 0.5) * (tr.h - 5) + 2;
-          ctx.fillRect(wx, tr.y + (tr.h - wh) / 2, 2, wh);
-        }
-        // Duration tag on right
-        ctx.fillStyle = focused ? '#fff' : 'rgba(240, 224, 248, .85)';
-        ctx.textAlign = 'right';
-        const dTxt = tr.hours < 1 ? `${Math.max(1, Math.round(tr.hours * 60))}m` : `${tr.hours.toFixed(1)}h`;
-        ctx.fillText(dTxt, W - padX, tr.y + tr.h * 0.78);
-      }
-      ctx.globalAlpha = 1;
-    };
-    const hitTrack = my => {
-      for (const tr of trackRects) {
-        if (my >= tr.y - 2 && my <= tr.y + tr.h + 2) return tr;
-      }
-      return null;
-    };
-    if (!canvas.dataset.bound) {
-      canvas.dataset.bound = '1';
-      const defaultTip = () => root.dataset.language === 'en' ? 'Hover any track' : '滑过任意轨查看线程';
-      const onMove = ev => {
-        const r = canvas.getBoundingClientRect();
-        const tr = hitTrack(ev.clientY - r.top);
-        draw(1, tr ? tr.idx : null);
-        if (tipEl) {
-          if (tr) {
-            const dTxt = tr.hours < 1 ? `${Math.max(1, Math.round(tr.hours * 60))}m` : `${tr.hours.toFixed(1)}h`;
-            tipEl.textContent = `${dTxt} · ${tr.title}`;
-          } else {
-            tipEl.textContent = defaultTip();
-          }
-        }
-      };
-      canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
-      canvas.addEventListener('click', onMove);
-      canvas.addEventListener('pointerleave', () => {
-        draw(1, null);
-        if (tipEl) tipEl.textContent = defaultTip();
-      });
-    }
-    if (staticEnd || reduced.matches) return draw(1, null);
-    const t0 = performance.now();
-    const anim = now => {
-      const p = Math.min(1, (now - t0) / 950);
-      draw(1 - Math.pow(1 - p, 3), null);
-      if (p < 1) requestAnimationFrame(anim);
-    };
-    requestAnimationFrame(anim);
-  }
-
   function paintCassetteDeck(slide, staticEnd = false) {
     const canvas = slide?.querySelector('.tape-canvas');
     const dataEl = slide?.querySelector('.tape-data');
@@ -594,14 +461,14 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const tipEl = slide.querySelector('.tape-tip');
-    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 86;
+    const W = canvas.clientWidth || 396, H = canvas.clientHeight || 84;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
-    const reelR = Math.min(24, H * 0.30);
-    const leftCx = reelR + 12, rightCx = W - reelR - 12, cy = H * 0.45;
+    const reelR = Math.min(23, H * 0.29);
+    const leftCx = reelR + 10, rightCx = W - reelR - 10, cy = H * 0.45;
     const winL = leftCx + reelR + 14, winR = rightCx - reelR - 14;
-    const winW = Math.max(80, winR - winL), barH = Math.min(28, H * 0.36), barY = cy - barH / 2;
+    const winW = Math.max(80, winR - winL), barH = Math.min(26, H * 0.34), barY = cy - barH / 2;
     const gap = 3;
     const availW = Math.max(20, winW - gap * Math.max(0, days.length - 1));
     const maxDay = Math.max(...days.map(d => d.prompts || 1), 1);
@@ -612,7 +479,6 @@
       curX += w + gap;
       return seg;
     });
-    // Normalize if min-widths overflowed availW slightly
     const spanUsed = curX - gap - winL;
     if (spanUsed > winW) {
       const k = winW / spanUsed;
@@ -620,17 +486,15 @@
       for (const s of segs) { s.x = ax; s.w *= k; ax += s.w + gap * k; }
     }
     const drawReel = (cx, spoolFrac, angle) => {
-      // Magnetic tape wound ring
-      ctx.fillStyle = 'rgba(248, 213, 104, .14)';
-      ctx.beginPath(); ctx.arc(cx, cy, reelR * (0.64 + 0.34 * spoolFrac), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(248, 213, 104, .58)';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = 'rgba(248, 213, 104, .12)';
+      ctx.beginPath(); ctx.arc(cx, cy, reelR * (0.62 + 0.34 * spoolFrac), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(248, 213, 104, .54)';
+      ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.arc(cx, cy, reelR, 0, Math.PI * 2); ctx.stroke();
-      // Hub + 3 sprocket teeth
       ctx.fillStyle = '#0e1320';
       ctx.beginPath(); ctx.arc(cx, cy, reelR * 0.44, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fbe9a6';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       for (let t = 0; t < 3; t++) {
         const a = angle + (t * Math.PI * 2) / 3;
         ctx.beginPath();
@@ -642,14 +506,10 @@
     const draw = (prog, pointedIdx) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      // Recessed cassette window
-      ctx.fillStyle = 'rgba(6, 10, 22, .65)';
-      ctx.strokeStyle = 'rgba(255, 255, 255, .14)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(winL - 6, barY - 6, winW + 12, barH + 12, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(6, 10, 22, .45)';
+      ctx.beginPath(); ctx.roundRect(winL - 5, barY - 5, winW + 10, barH + 10, 7); ctx.fill();
       drawReel(leftCx, 0.85, prog * 2.4);
       drawReel(rightCx, 0.55, prog * 3.1);
-      // Multi-day proportional audio tape blocks
       const palette = ['#7de3ff', '#7cf3c2', '#ffe47a', '#ff9e68', '#b9a5ff', '#ff7aa8'];
       const revealX = winL + winW * prog;
       for (const s of segs) {
@@ -659,23 +519,21 @@
         ctx.globalAlpha = pointedIdx !== null && !focused ? 0.28 : 1;
         ctx.fillStyle = focused ? '#ffffff' : palette[s.i % palette.length];
         ctx.beginPath(); ctx.roundRect(s.x, barY, Math.max(2, dw), barH, 4); ctx.fill();
-        // Subtle vertical tape VU lines inside wider blocks
         if (dw > 16) {
-          ctx.fillStyle = 'rgba(10, 15, 30, .28)';
+          ctx.fillStyle = 'rgba(10, 15, 30, .24)';
           for (let tx = s.x + 5; tx < s.x + dw - 4; tx += 6) {
             ctx.fillRect(tx, barY + 5, 1.5, barH - 10);
           }
         }
       }
       ctx.globalAlpha = 1;
-      // First & last day captions under cassette window
       ctx.fillStyle = 'rgba(220, 232, 255, .74)';
       ctx.font = '600 9.5px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText(days[0].day.slice(5), winL - 2, H - 5);
+      ctx.fillText(days[0].day.slice(5), winL - 2, H - 4);
       if (days.length > 1) {
         ctx.textAlign = 'right';
-        ctx.fillText(days[days.length - 1].day.slice(5), winR + 2, H - 5);
+        ctx.fillText(days[days.length - 1].day.slice(5), winR + 2, H - 4);
       }
     };
     const hitSeg = mx => segs.find(s => mx >= s.x - 1 && mx <= s.x + s.w + 1) || null;
@@ -714,11 +572,10 @@
   function paintSlideCanvases(slide, staticEnd = false) {
     if (!slide) return;
     if (slide.id === 'heatmap') paintActivityPulse(slide, staticEnd);
-    else if (slide.id === 'orchestration') paintDawConsole(slide, staticEnd);
     else if (slide.id === 'mixtape') paintCassetteDeck(slide, staticEnd);
   }
 
-  // Interactive Release Radar node toggle & Studio Patchbay crew row highlight
+  // Interactive Release Radar node toggle & cross-model teamwork highlight
   document.querySelectorAll('.radar-node').forEach(btn => {
     btn.addEventListener('click', () => {
       const pressed = btn.getAttribute('aria-pressed') === 'true';
@@ -739,7 +596,7 @@
       const en = root.dataset.language === 'en';
       if (target) {
         const f = target.dataset.from, t = target.dataset.to, n = Number(target.dataset.tasks).toLocaleString();
-        cLine.textContent = en ? `Lead ${f} routed ${n} tasks to ${t}` : `主控 ${f} 向 ${t} 路由了 ${n} 次协作`;
+        cLine.textContent = en ? `Teamwork: ${f} called on ${t} ${n} times` : `跨模型协作：${f} 叫 ${t} 帮忙了 ${n} 次`;
       } else {
         cLine.textContent = en ? cLine.dataset.defaultEn : cLine.dataset.defaultZh;
       }
