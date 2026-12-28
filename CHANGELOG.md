@@ -2,6 +2,26 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.4.1] - 2026-12-28
+
+### 更新内容
+- **2026 年度科技月报内容补强（06 / 11 / 12 月双语同步）**：
+  - **06 月**：升级为「库克谢幕 × 世界杯开踢」——补充蒂姆·库克主持 CEO 任内最后一场 WWDC（Siri 接入定制 Gemini）、48 队 2026 美加墨世界杯揭幕、NiKo 第 17 次出征圆梦科隆 Major 并创 CS 历史收视新高、ChatGPT 突破 10 亿月活、以及 Claude Fable 5 发布 3 天遭美国商务部叫停下线，并保留月末 GPT-5.6 Sol、Claude Sonnet 5 与算力 Token 套餐收尾。
+  - **11 月**：新增英伟达 CEO 黄仁勋 11 月 12 日突辞、11 天后（11 月 23 日）获董事会全票复职大事件，日期区间同步扩展为 `2026.11.12–23` 并加入 `nvidia` 品牌标识。
+  - **12 月**：新增 12 月 1 日「股神」沃伦·巴菲特辞世（享年 96 岁），日期区间同步扩展为 `2026.12.01–24`。
+
+### 修改内容
+- `skills/ai-wrapped/assets/chronicle-2026.json`：更新 `06` / `11` / `12` 月双语正文、`brief`、`focus`、`dispatch` 与 `beats` 卡片文案。
+- `skills/ai-wrapped/references/chronicle-2026.md`：同步核对口径与事件日期说明。
+- `skills/ai-wrapped/scripts/render_wrapped.py`：`MODEL_LABEL` 增补 `Fable` / `Mythos` 专名高亮匹配。
+- `tests/test_ai_wrapped.py`：同步 11 / 12 月日期区间断言。
+
+### 原因与踩坑
+- 原 6 月仅包含 Siri AI、Token 套餐与月末两款模型，事件密度明显偏薄；新增 12 月 `beats` 副卡文案时首版中文 `lead` 达 91 字触发单测 80 字排版护栏，精炼至 72 字后避免 3:4 卡片溢行。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（73/73 全通过）与 `git diff --check` 无告警。
+
 ## [8.4.0] - 2026-12-28
 
 ### 更新内容

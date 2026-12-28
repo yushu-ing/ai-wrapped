@@ -588,7 +588,7 @@ MODEL_LABEL = re.compile(
     r"(GPT-(?:4o|Ada|\d+(?:\.\d+)?(?: (?:Astra|Terra|Sol)|-Codex)?)|"
     r"ChatGPT Images 2\.0|ChatGPT Atlas|DeepSeek[- ]V4(?:-(?:Pro|Flash))?|"
     r"(?:DeepSeek-)?V4-(?:Pro|Flash)|Gemini [34](?:\.\d)?(?: (?:Argon|Neon|Flash|Pro))?|"
-    r"Claude (?:Opus |Sonnet |Haiku )?\d+(?:\.\d+)?|(?:Opus|Sonnet|Haiku) \d+(?:\.\d+)?|"
+    r"Claude (?:Opus |Sonnet |Haiku |Fable |Mythos )?\d+(?:\.\d+)?|(?:Opus|Sonnet|Haiku|Fable|Mythos) \d+(?:\.\d+)?|"
     r"iPhone 18 Pro|iPhone Duo|iOS \d+|Llama \d+(?:\.\d+)?|A(?:18|20) Pro|MacBook Neo|Intel 18A|Vera Rubin|HBM4|"
     r"High-NA EUV|Jiuzhang 4\.0|Flight \d+|MiniMax-M\d+|Re\(s\) > 7/8|"
     r"WorkBuddy|QClaw|Lean 4|Kimi K2\.6|Grok 4\.5|GPT Image 2|Antigravity 2\.0|"

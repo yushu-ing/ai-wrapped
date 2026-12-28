@@ -230,31 +230,33 @@
       "openai"
     ],
     "zh": {
-      "brief": "WWDC 展示 Siri AI 跨应用接力，Claude Sonnet 5 登场，算力进入 Token 货架时代",
-      "title": "助手跨应用接力",
-      "deck": "WWDC、Claude Sonnet 5 与日均百万亿级 Token",
-      "desk": "生态与算力",
+      "brief": "库克主持最后一场 WWDC，美加墨世界杯揭幕；ChatGPT 破 10 亿月活，Claude Fable 5 遭美商务部叫停，NiKo 圆梦科隆 Major。",
+      "title": "库克谢幕 × 世界杯开踢",
+      "deck": "最后一场 WWDC、ChatGPT 破十亿与 Fable 5 被叫停",
+      "desk": "年中大戏",
       "focus": [
-        "Claude Sonnet 5",
-        "Token 成为标准商品"
+        "最后一场 WWDC",
+        "美加墨世界杯",
+        "Claude Fable 5"
       ],
       "paragraphs": [
-        "6 月 8 日 WWDC 展示 Siri AI 跨应用接力；国内大模型日均消耗飙破数百万亿级，运营商上架套餐让 Token 成为标准商品。",
-        "26 日 GPT-5.6 Sol 预览，30 日 Claude Sonnet 5 登场，多轮长任务修订彻底走向常态。"
+        "6 月 8 日蒂姆·库克以 CEO 身份主持最后一场 WWDC，Siri 正式接入定制 Gemini 重构；11 日 48 队美加墨世界杯揭幕，21 日 NiKo 第 17 次出征圆梦科隆 Major、创 CS 收视历史新高。",
+        "AI 侧同样高潮迭起：ChatGPT 冲破 10 亿月活；Claude Fable 5 发布仅 3 天遭美商务部叫停下线，月末与 GPT-5.6 Sol 预览、Claude Sonnet 5 及算力 Token 套餐同台收尾。"
       ]
     },
     "en": {
-      "brief": "Siri AI at WWDC, Claude Sonnet 5, and metered AI token plans",
-      "title": "The handoff",
-      "deck": "Cross-app Siri AI and Claude Sonnet 5",
-      "desk": "Interfaces",
+      "brief": "Tim Cook hosts his final WWDC as the World Cup kicks off; ChatGPT hits 1B MAU, Claude Fable 5 is halted, and NiKo wins Cologne Major.",
+      "title": "Cook’s finale & World Cup",
+      "deck": "Last WWDC, 1B ChatGPT users & Fable 5 halted",
+      "desk": "Mid-year",
       "focus": [
-        "Claude Sonnet 5",
-        "metered like a utility"
+        "final WWDC",
+        "World Cup",
+        "Claude Fable 5"
       ],
       "paragraphs": [
-        "At WWDC on June 8, Siri AI carried tasks across apps; surging usage pushed carriers to sell AI tokens metered like a utility.",
-        "GPT-5.6 Sol previewed June 26, and Claude Sonnet 5 landed June 30 for long multi-draft jobs."
+        "On June 8, Tim Cook hosted his final WWDC as CEO with a Gemini-powered Siri AI; the 48-team World Cup kicked off June 11, and NiKo won his first Major in Cologne on June 21 to record CS viewership.",
+        "ChatGPT crossed 1 billion monthly users, while U.S. export rules briefly halted Claude Fable 5 three days after launch before GPT-5.6 Sol, Claude Sonnet 5, and metered token plans closed June."
       ]
     },
     "slug": "sonnet"
@@ -623,39 +625,42 @@
     ]
   },
   "11": {
-    "date": "2026.11.13–23",
+    "date": "2026.11.12–23",
     "brands": [
       "claude",
+      "nvidia",
       "rockstar",
       "gemini"
     ],
     "zh": {
-      "brief": "等了 13 年《GTA VI》全球发售！Claude 挑战广义黎曼猜想，Gemini 4 Neon「哈基米」逆袭。",
+      "brief": "等了 13 年《GTA VI》全球发售！黄仁勋辞职 11 天戏剧复职，Claude 挑战广义黎曼猜想，Gemini 4 Neon 逆袭。",
       "title": "GTA VI × 黎曼猜想",
-      "deck": "十三年游戏核爆、数学突破与哈基米翻盘",
+      "deck": "十三年游戏核爆、黄仁勋 11 天离职复职与哈基米翻盘",
       "desk": "全球沸腾",
       "focus": [
         "《GTA VI》全球发售",
+        "11 天后全票复职",
         "广义黎曼猜想"
       ],
-      "dispatch": "11 月 19 日《GTA VI》全球解禁；20 日 Alpöge 与 Claude 宣布广义黎曼猜想 Lean 4 证明，23 日 47 年 Valiant 猜想出稿。",
+      "dispatch": "11 月 12 日黄仁勋辞职后仅 11 天即获复职；19 日《GTA VI》全球解禁；20 日 Alpöge 与 Claude 宣布广义黎曼猜想 Lean 4 证明，23 日 47 年 Valiant 猜想出稿。",
       "paragraphs": [
-        "11 月 19 日等了 13 年的《GTA VI》全球发售引爆互联网；前一日 Gemini 4 Neon 登场让「哈基米」逆袭翻盘；更早的 13–14 日，星舰第 15 飞首次夹住二级飞船。",
+        "11 月 19 日等了 13 年的《GTA VI》全球发售引爆互联网；同期英伟达 CEO 黄仁勋 12 日突辞、11 天后全票复职震动硅谷；18 日 Gemini 4 Neon 登场让「哈基米」逆袭，13–14 日星舰第 15 飞首次夹住二级飞船。",
         "20 日 Alpöge 与 Claude 宣布广义黎曼猜想 Lean 4 证明；23 日 47 年 Valiant 猜想也公开 70 页证明稿。"
       ]
     },
     "en": {
-      "brief": "GTA VI launches after 13 years, Gemini 4 Neon surges back, and Claude posts a GRH proof.",
+      "brief": "GTA VI launches after 13 years, Jensen Huang resigns and returns in 11 days, Gemini 4 Neon surges back, and Claude posts a GRH proof.",
       "title": "GTA VI & Riemann",
-      "deck": "Gaming’s 13-year wait meets historic math claims",
+      "deck": "13-year wait, Jensen’s 11-day return & GRH",
       "desk": "Culture & Math",
       "focus": [
         "GTA VI finally launched",
+        "reinstated 11 days later",
         "Generalized Riemann Hypothesis"
       ],
-      "dispatch": "GTA VI launched Nov. 19; Nov. 20 brought Alpöge’s Claude-assisted Lean 4 Generalized Riemann Hypothesis proof, followed Nov. 23 by a proof of Valiant’s conjecture.",
+      "dispatch": "Jensen Huang resigned Nov. 12 and was reinstated 11 days later; GTA VI launched Nov. 19; Nov. 20 brought Alpöge’s Claude-assisted Lean 4 Generalized Riemann Hypothesis proof, followed Nov. 23 by a proof of Valiant’s conjecture.",
       "paragraphs": [
-        "After 13 years, GTA VI finally launched worldwide on Nov. 19, a day after Gemini 4 Neon’s comeback and days after Flight 15’s first ship catch.",
+        "After 13 years, GTA VI finally launched worldwide on Nov. 19; NVIDIA CEO Jensen Huang stunned markets by resigning Nov. 12 before being reinstated 11 days later, alongside Gemini 4 Neon’s comeback and Flight 15’s first ship catch.",
         "On Nov. 20, Alpöge and Claude posted a Lean 4 Generalized Riemann Hypothesis proof, followed Nov. 23 by a 70-page proof of Valiant’s conjecture."
       ]
     },
@@ -673,12 +678,12 @@
     },
     "beats": [
       {
-        "date": "2026.11.18–19",
+        "date": "2026.11.12–19",
         "brand": "rockstar",
         "zh": {
           "desk": "全球沸腾",
           "title": "等了 13 年，《GTA VI》发售",
-          "lead": "11 月 19 日《GTA VI》全球解禁引爆全网；前一日 Gemini 4 Neon 登场，让「哈基米」口碑彻底翻盘。",
+          "lead": "11 月 19 日《GTA VI》全球解禁；同期黄仁勋辞职 11 天后戏剧复职，Gemini 4 Neon 让「哈基米」口碑彻底翻盘。",
           "focus": [
             "《GTA VI》全球解禁"
           ]
@@ -686,9 +691,9 @@
         "en": {
           "desk": "Global launch",
           "title": "GTA VI arrives after 13 years",
-          "lead": "GTA VI launched worldwide Nov. 19, one day after Gemini 4 Neon sparked a massive comeback.",
+          "lead": "GTA VI launched Nov. 19 alongside Jensen Huang’s dramatic 11-day resignation and return, plus Gemini 4 Neon’s comeback.",
           "focus": [
-            "GTA VI launched worldwide"
+            "GTA VI launched"
           ]
         }
       },
@@ -715,39 +720,41 @@
     ]
   },
   "12": {
-    "date": "2026.12.11–24",
+    "date": "2026.12.01–24",
     "brands": [
       "openai",
       "claude",
       "spacex"
     ],
     "zh": {
-      "brief": "星舰第 16 飞「筷子」双回收。《科学》评 AI 数学研究为年度突破，GPT-Ada 邀请预览压轴。",
+      "brief": "12 月 1 日巴菲特辞世享年 96 岁；星舰第 16 飞「筷子」双回收，《科学》评 AI 数学研究为年度突破，GPT-Ada 压轴。",
       "title": "星舰双回收 × 年度突破",
-      "deck": "两级火箭同归塔臂，《科学》登顶年度科学突破",
+      "deck": "股神巴菲特谢幕、两级火箭归巢与 AI 数学年度突破",
       "desk": "年终特刊",
       "focus": [
+        "巴菲特辞世",
         "「筷子」双回收",
         "AI 数学研究"
       ],
-      "dispatch": "BSD 猜想的秩部分、150 年的布罗卡–拉马努金问题迎来证明稿。《科学》评 AI 数学研究为年度突破。",
+      "dispatch": "12 月 1 日沃伦·巴菲特去世，享年 96 岁；BSD 猜想的秩部分、150 年的布罗卡–拉马努金问题迎来证明稿，《科学》评 AI 数学研究为年度突破。",
       "paragraphs": [
-        "12 月 21–22 日星舰第 16 飞实现「筷子」双回收；GPT-6.3 Astra、Claude 5.6 与 GPT-Ada 压轴收官。",
+        "12 月 1 日「股神」沃伦·巴菲特辞世，享年 96 岁，一个投资时代落幕；21–22 日星舰第 16 飞实现「筷子」双回收，GPT-6.3 Astra、Claude 5.6 与 GPT-Ada 压轴收官。",
         "BSD 猜想秩部分与 150 年布罗卡–拉马努金问题出稿，《科学》评 AI 数学研究为年度突破。"
       ]
     },
     "en": {
-      "brief": "Flight 16’s double catch, Science’s Breakthrough of the Year, and a private preview of GPT-Ada.",
+      "brief": "Warren Buffett passes away at 96; Flight 16’s double catch, Science’s Breakthrough of the Year, and GPT-Ada’s preview close 2026.",
       "title": "Double catch & Breakthrough",
-      "deck": "Both stages caught as AI math tops Science",
+      "deck": "Warren Buffett’s passing, Starship catch & AI math",
       "desk": "Year in review",
       "focus": [
+        "Warren Buffett passed away",
         "double catch",
         "AI in mathematics"
       ],
-      "dispatch": "New proofs address BSD ranks and the 150-year-old Brocard–Ramanujan problem. Science names AI in mathematics its breakthrough of the year.",
+      "dispatch": "Warren Buffett passed away Dec. 1 at 96; new proofs address BSD ranks and the 150-year-old Brocard–Ramanujan problem as Science names AI in mathematics its breakthrough of the year.",
       "paragraphs": [
-        "Flight 16 nailed a historic double catch Dec. 21–22 as GPT-6.3 Astra, Claude 5.6, and GPT-Ada closed the year.",
+        "On Dec. 1, Warren Buffett passed away at 96, closing an era in investing; Flight 16 nailed a historic double catch Dec. 21–22 as GPT-6.3 Astra, Claude 5.6, and GPT-Ada closed the year.",
         "Proofs tackled BSD ranks and the 150-year Brocard–Ramanujan problem; Science named AI in mathematics Breakthrough of the Year."
       ]
     },
@@ -796,12 +803,12 @@
         }
       },
       {
-        "date": "2026.12.11–21",
+        "date": "2026.12.01–21",
         "brand": "openai",
         "zh": {
           "desk": "年末压轴",
           "title": "《科学》头号突破 × 百年难题",
-          "lead": "BSD 猜想的秩部分与 150 年难题迎新稿，《科学》评 AI 数学为年度突破；GPT-6.3 Astra、Claude 5.6 压轴。",
+          "lead": "12 月 1 日巴菲特辞世享年 96 岁；BSD 猜想的秩部分迎新稿，《科学》评 AI 数学为年度突破，GPT-6.3 Astra、Claude 5.6 压轴。",
           "focus": [
             "BSD 猜想的秩部分"
           ]
@@ -809,7 +816,7 @@
         "en": {
           "desk": "Mathematics",
           "title": "Science’s Breakthrough of the Year",
-          "lead": "Proofs hit BSD ranks and a 150-year puzzle as Science crowned AI math, closed by GPT-6.3 Astra and Claude 5.6.",
+          "lead": "Warren Buffett passed away at 96; proofs hit BSD ranks as Science crowned AI math Breakthrough of the Year, closed by GPT-6.3 Astra & Claude 5.6.",
           "focus": [
             "BSD ranks"
           ]

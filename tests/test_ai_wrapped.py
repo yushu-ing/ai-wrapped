@@ -752,7 +752,7 @@ class TestV6Story(unittest.TestCase):
 
     def test_dated_editions_highlight_literal_phrases_in_either_format(self):
         dates = ("05–30", "05–19", "04–20", "01–26", "13–28", "08–30",
-                 "01–28", "09–16", "03–29", "06–26", "13–23", "11–24")
+                 "01–28", "09–16", "03–29", "06–26", "12–23", "01–24")
         for month, day in enumerate(dates, 1):
             issue = rw.ISSUES[f"{month:02d}"]
             prefix = f"2026.{month:02d}"
