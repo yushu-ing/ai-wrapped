@@ -578,17 +578,7 @@
     else if (slide.id === 'mixtape') paintCassetteDeck(slide, staticEnd);
   }
 
-  // Interactive Release Radar node toggle & cross-model teamwork highlight
-  document.querySelectorAll('.radar-node').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const pressed = btn.getAttribute('aria-pressed') === 'true';
-      btn.setAttribute('aria-pressed', String(!pressed));
-      const tEl = btn.querySelector('.launch-time');
-      if (!tEl) return;
-      if (!pressed && btn.dataset.exact) tEl.textContent = btn.dataset.exact;
-      else tEl.textContent = root.dataset.language === 'en' ? btn.dataset.waitEn : btn.dataset.waitZh;
-    });
-  });
+  // Cross-model teamwork highlight
   const crewBoard = $('.crew-board');
   if (crewBoard) {
     const crewRows = Array.from(crewBoard.querySelectorAll('.crew-row'));
@@ -1076,7 +1066,7 @@
         const moods = {
           blue:['#2868fc','#a89aff'],
           opening:['#5c48df','#ec90ff'], numbers:['#1089aa','#67ffc3'], apps:['#2868fc','#a89aff'],
-          families:['#36428c','#f08a5d'], spend:['#0c7054','#6ee7b7'], launches:['#1c64c4','#7de3ff'],
+          families:['#36428c','#f08a5d'], spend:['#0c7054','#6ee7b7'],
           orchestration:['#6c1d6e','#ff8cc6'], clock:['#7551e1','#d68cff'], heatmap:['#0d968e','#8ef6cd'],
           words:['#ba1760','#ff90b5'], mixtape:['#b83c18','#ff9d6e'], 'before-active':['#284694','#ffe48f'],
           'share-card':['#2668f6','#ffd672'],

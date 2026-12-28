@@ -171,7 +171,7 @@ footer > span { flex: none; font-weight: 600; letter-spacing: .09em }
   background: linear-gradient(155deg,#2430a145 2%,#8a307438 18%,transparent 38%),
               linear-gradient(18deg,transparent 17%,#2868ed42 32%,transparent 52%);
 }
-.dust, .numbers::before, .month::before, .words::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
+.dust, .numbers::before, .month::before, .words::before, .families::before, .spend::before, .orchestration::before, .before-active::before {
   background-size: 475px 475px;
 }
 .dust { z-index: 1; opacity: .72; inset: -22px }
@@ -268,7 +268,7 @@ html:has(dialog[open]) { overflow: hidden }
 .flip-toggle { min-height: 42px; color: #f6e7f8; font-size: .93em; align-self: center }
 .flip-toggle .icon { height: 1.15em }
 .numbers { --night:#070f28; --base:#15346e; --accent:#8cecff }
-.numbers::before, .month::before, .words::before, .families::before, .spend::before, .launches::before, .orchestration::before, .before-active::before {
+.numbers::before, .month::before, .words::before, .families::before, .spend::before, .orchestration::before, .before-active::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .26;
 }
 .numbers h2 { font-size: 2.65em; line-height: 1.12 }
@@ -542,51 +542,6 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .spend-foot { font-size: .73em; line-height: 1.42; color: #bde6d6b8 }
 .spend.compact .bill-hero strong { font-size: 3.65em }
 .spend.compact .bill-list { gap: 5px }
-
-.launches { --night:#092140; --base:#154a8a; --accent:#7de3ff }
-.launches h2 { font-size: 2.32em; line-height: 1.14 }
-.radar-list {
-  flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column;
-  justify-content: space-evenly; gap: 6px; padding-left: 2px;
-}
-.radar-list::before {
-  content: ""; position: absolute; left: 17px; top: 18px; bottom: 18px; width: 1px;
-  background: linear-gradient(180deg, rgba(125,227,255,.58), rgba(125,227,255,.12));
-  pointer-events: none;
-}
-.radar-node {
-  position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 11px;
-  width: 100%; text-align: left; padding: 4px 2px; border-radius: 8px;
-  background: transparent; border: 0;
-  transition: opacity .2s ease;
-}
-.radar-node[aria-pressed="true"] .launch-time { color: #fff }
-.rn-badge {
-  position: relative; z-index: 1; width: 32px; height: 32px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: #0a1b3d; border: 1.5px solid var(--bar-c, #7de3ff); color: var(--bar-c, #7de3ff);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--bar-c, #7de3ff) 32%, transparent);
-}
-.radar-node.is-best .rn-badge { box-shadow: 0 0 18px color-mix(in srgb, var(--bar-c, #7de3ff) 60%, transparent) }
-.rn-badge .brand { width: 17px; height: 17px }
-.rn-main { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
-.rn-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .9em }
-.rn-top strong { font-weight: 620; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.radar-node.is-best .rn-top strong { color: var(--cream) }
-.launch-time { font: 700 .92em/1 var(--aero); color: var(--cream); white-space: nowrap; letter-spacing: .02em }
-.rn-stem { position: relative; height: 8px; display: flex; align-items: center; border-radius: 999px; background: rgba(255,255,255,.07) }
-.rn-line {
-  display: block; height: 2px; border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255,255,255,.16), var(--bar-c, #7de3ff));
-}
-.rn-dot {
-  position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
-  background: var(--bar-c, #7de3ff); box-shadow: 0 0 0 3px rgba(255,255,255,.14), 0 0 10px var(--bar-c, #7de3ff);
-}
-.radar-axis { position: relative; height: 18px; margin-left: 46px; font-size: .72em; color: #bddbffc8; font-family: var(--mono) }
-.radar-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap }
-.radar-axis span:first-child { transform: none }
-.radar-axis span:last-child { transform: translateX(-100%) }
 
 .orchestration { --night:#180a26; --base:#3e154c; --accent:#ff96c5 }
 .orchestration h2 { font-size: 2.38em; line-height: 1.12 }

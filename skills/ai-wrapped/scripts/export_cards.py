@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 from typing import List, Optional, Sequence, Tuple
 
 
-DEFAULT_CARDS = ("opening", "numbers", "apps", "families", "spend", "launches",
+DEFAULT_CARDS = ("opening", "numbers", "apps", "families", "spend",
                  "orchestration", "clock", "heatmap", "words", "mixtape",
                  "before-active", "share-card")
 

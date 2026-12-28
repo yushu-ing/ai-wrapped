@@ -2173,15 +2173,16 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         ed = rw.build_default_editorial(metrics)
         html_doc = rw.render_html(metrics, ed, include_video=False)
         cards = TestV6Story.sections(html_doc)
-        for sid in ("families", "spend", "launches", "orchestration", "heatmap", "mixtape", "before-active", "share-card"):
+        for sid in ("families", "spend", "orchestration", "heatmap", "mixtape", "before-active", "share-card"):
             self.assertIn(sid, cards, f"Missing v8 slide {sid}")
         self.assertNotIn("persona", cards)
         self.assertNotIn("closing", cards)
+        self.assertNotIn("launches", cards)
+        self.assertFalse(hasattr(rw, "launches_card"))
         self.assertIn('class="day-compare rise"', cards["orchestration"])
         self.assertIn('class="crew-row', cards["orchestration"])
         self.assertIn('class="bill-hero rise"', cards["spend"])
         self.assertIn("年度账单", cards["spend"])
-        self.assertIn('class="radar-node rise is-best"', cards["launches"])
         self.assertIn('class="wave-canvas"', cards["heatmap"])
         self.assertIn('class="tape-canvas"', cards["mixtape"])
         self.assertNotIn("DBPM", html_doc)

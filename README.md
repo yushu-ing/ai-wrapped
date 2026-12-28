@@ -9,7 +9,6 @@
 - **五大原创深度数据章节与网易云 × 工作室风交互 Canvas 引擎：**
   - **阵营迁徙（`families`）**：按活跃周期自适应月/周/日堆叠图，量化你的模型主力迁移与换挡次数。
   - **年度账单（`spend`）**：结合 Codex / Antigravity / Claude Code / T3 缓存读写 Token，按离线公开 API 牌价折算成清爽无框大数字账单，附「约等于 X 个月 $200 顶配订阅」换算、模型细线占比与提问/账单反差提示。
-  - **2026 新模型首发雷达（`launches`）**：无框竖向发光轴 + 对数脉冲节点展示 2026 各大旗舰模型发布后的首次上手耗时，点按节点切换精确尝鲜时刻。
   - **多 AI 并行协作（`orchestration`）**：融合 T3 `provider_turns` 与 `subagents`，用一眼看懂的「人类一天 24h vs AI 巅峰日」双条光带直观呈现超人类单日工时，下方列出 Top 3 跨模型协作搭档与 3 项开放式大数字汇总。
   - **全年星光声纹（`heatmap`）× 夜间静默睡眠带（`clock`）× 深聊黑胶磁带轨（`mixtape`）**：滑动星光声波谱与双轮磁带窗，随时查看任意一天脉冲与多日深聊轨迹。
 - **16 款 2026 主题盲盒珍藏卡直接压轴收官。** 彻底移除 MBTI 四字人格与冗余收尾页，活跃月看完直抵末页 `share-card` —— **16 款 2026 主题盲盒珍藏卡 × 4090 Blender 3D 雕塑卡背与物理撕包**，支持 3D 翻面、离线 `1080×1440` 正/背面高清 PNG 下载与 Safari 兼容剪贴板分享；「ChatGPT 苍蝇拍 · 拍飞 403」解压小游戏改为底栏按需弹窗（`#swat-modal`）。
@@ -64,7 +63,7 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py --metrics ~/AI-Wrapped/2026/
 | 逐月全景 | 用顶部活跃月份栏直达任一活跃月；点击「重播」可重看开场。 |
 | 新闻全文 | 在活跃月卡底部新闻条点「月报 ↗」就地展开完整双语新闻，点「← 返回个人月卡」或按 Esc 回到个人月卡。 |
 | 报告语言 | 工具栏的地球按钮切换整份网页。默认中文。`?lang=en`、`?lang=zh` 优先于生成网页时选定的初始语言。 |
-| 互动图表与彩蛋 | 悬停/点击星光声纹、多轨超频音台、跨模协奏路由、磁带音轨与首发雷达节点查看详情；珍藏卡底栏可一键翻看 3D 卡背、下载原图或打开 20 秒解压小游戏。 |
+| 互动图表与彩蛋 | 悬停/点击星光声纹、阵营图例聚焦、跨模协奏路由与磁带音轨查看详情；珍藏卡底栏可一键翻看 3D 卡背、下载原图或打开 20 秒解压小游戏。 |
 | 快捷入口 | `?skipIntro=1` 跳过开场，`?card=opening&side=B` / `?card=share-card&side=B` 查看背面，`?card=month-12&edition=full` 导出完整月报。 |
 
 夜景楼群统计 **22:00–次日 05:30 的双方消息**，24 小时曲线自动阴影标出**夜间静默睡眠带**，楼下引文只取 **00:00–05:30 的用户提问**。模型份额按带模型标记的消息计算并自动清洗推理档位后缀。口头禅和常用词只统计用户提问。
@@ -108,7 +107,7 @@ python3 skills/ai-wrapped/scripts/export_cards.py \
   --out ./my-ai-wrapped/cards
 ```
 
-`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选核心卡）、`months`（所有活跃自然月）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)（如 `numbers,spend,launches,orchestration,heatmap,share-card`）。`--edition full` 导出活跃月对应的完整双语新闻全文，文件名带 `-full`。英文导出再加 `-en`，开场与珍藏卡背面附加 `-back`。也可在 HTML 路径后加 `?card=month-12&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
+`card` 为 1080 × 1440，`story` 为 1080 × 1920，`poster` 为 1280 × 960。`--cards` 接受 `core`（默认精选核心卡）、`months`（所有活跃自然月）、`all`（全部已渲染页面）或逗号分隔的[卡片 ID](skills/ai-wrapped/references/spotify-design-spec.md)（如 `numbers,spend,orchestration,heatmap,share-card`）。`--edition full` 导出活跃月对应的完整双语新闻全文，文件名带 `-full`。英文导出再加 `-en`，开场与珍藏卡背面附加 `-back`。也可在 HTML 路径后加 `?card=month-12&edition=full&lang=en`。有单张失败时命令返回非零状态，输出的 `failed` 会列出具体卡片。
 
 ## 图片来源与分享
 

@@ -1724,62 +1724,6 @@ def spend_card(metrics: Dict[str, Any]) -> str:
     )
 
 
-def launches_card(metrics: Dict[str, Any]) -> str:
-    """Original 2026 Release Radar: vertical mission timeline with logarithmic response stems."""
-    items = (metrics.get("model_launches") or [])[:6]
-    if len(items) < 2:
-        return ""
-    q = items[0]
-    wh = float(q["wait_hours"])
-
-    def fmt_wait(h: float) -> tuple[str, str]:
-        if h <= 1.0:
-            return ("1 小时内", "< 1h")
-        if h < 48.0:
-            n = max(1, round(h))
-            return (f"+{n} 小时", f"+{n}h")
-        d = max(1, round(h / 24.0))
-        return (f"+{d} 天", f"+{d}d")
-
-    w0_zh, w0_en = fmt_wait(wh)
-    title = edition_html(
-        f'<em>{esc(q["model"])}</em> 首发 <em>{esc(w0_zh.lstrip("+"))}</em>，<br>你就按下抢先键',
-        f'Release Radar · <em>{esc(w0_en.lstrip("+"))}</em><br>to <em>{esc(q["model"])}</em>',
-    )
-    sub = ui("2026 新模型首发响应雷达 · 点按任意节点切换精确上手时刻", "2026 model launch response radar · Tap any node for exact timestamp")
-
-    max_h = max(36.0, float(items[-1]["wait_hours"]))
-    denom = math.log1p(max_h) or 1.0
-    rows = []
-    for idx, it in enumerate(items):
-        h = float(it["wait_hours"])
-        pos = max(0.06, min(0.96, math.log1p(h) / denom))
-        w_zh, w_en = fmt_wait(h)
-        exact = f'{it.get("tried_date", "")[5:]} {it.get("tried_time", "")}'.strip()
-        color = FAMILY_COLORS.get(it["family"], "#7DE3FF")
-        rows.append(
-            f'<button type="button" class="radar-node rise{" is-best" if idx == 0 else ""}" '
-            f'data-wait-zh="{esc(w_zh)}" data-wait-en="{esc(w_en)}" data-exact="{esc(exact)}" aria-pressed="false">'
-            f'<span class="rn-badge" style="--bar-c:{color}">{logo(it["model"])}</span>'
-            f'<div class="rn-main">'
-            f'<div class="rn-top"><strong>{esc(it["model"])}</strong>'
-            f'<span class="launch-time">{ui(w_zh, w_en)}</span></div>'
-            f'<div class="rn-stem"><i class="rn-line" style="width:{pos * 100:.1f}%;--bar-c:{color}"></i>'
-            f'<b class="rn-dot" style="left:{pos * 100:.1f}%;--bar-c:{color}"></b></div>'
-            '</div></button>'
-        )
-    ticks = [(0.0, "首发", "T+0"), (1.0, "1h", "1h"), (24.0, "1天", "1d"), (168.0, "1周", "1w"), (720.0, "1月", "1mo")]
-    axis_html = "".join(
-        f'<span style="left:{(math.log1p(th) / denom * 100) if th > 0 else 0:.1f}%">{ui(zh, en)}</span>'
-        for th, zh, en in ticks if th <= max_h * 1.05
-    )
-    return (
-        headline(title, sub)
-        + f'<div class="radar-list">{"".join(rows)}</div>'
-        + f'<div class="radar-axis rise">{axis_html}</div>'
-    )
-
-
 def _crew_dispatch_board(handoffs: Sequence[Dict[str, Any]], total_handoffs: int) -> str:
     """Clean borderless cross-model collaboration list (3 rows, zero nested boxes)."""
     rows = list(handoffs)[:3]
@@ -2744,7 +2688,7 @@ def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None)
         ".champion .emblem::before,.record": "art/vinyl_orb.jpg",
         ".landscape": "almanac.webp",
         ".side-a .print": "dawn.webp",
-        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.families::before,.spend::before,.launches::before,.orchestration::before,.before-active::before": "stars.webp",
+        ".dust,.numbers::before,.month::before,.reader-page::before,.clock::before,.words::before,.families::before,.spend::before,.orchestration::before,.before-active::before": "stars.webp",
     }
     if 'id="share-card"' in markup:
         paths[".share-card::before"] = "art/card_pack_bg.jpg"
@@ -2897,9 +2841,6 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
     spend_html = spend_card(metrics)
     if spend_html:
         page("spend", "年度账单", spend_html)
-    launch_html = launches_card(metrics)
-    if launch_html:
-        page("launches", "新模型首发雷达", launch_html)
     orch_html = orchestration_card(metrics)
     if orch_html:
         page("orchestration", "多 AI 并行协作", orch_html)
@@ -2932,7 +2873,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
 
     en_titles = {
         "opening": "First meeting", "numbers": "Numbers & words", "apps": "Tools & models",
-        "families": "Model shift", "spend": "Annual bill", "launches": "Release radar",
+        "families": "Model shift", "spend": "Annual bill",
         "orchestration": "Parallel AI", "clock": "After dark", "heatmap": "Activity pulse",
         "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
         "share-card": "Collector card",

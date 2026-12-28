@@ -2,6 +2,21 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.6.2] - 2026-12-28
+
+### 更新内容
+- **移除 `launches`（2026 新模型首发雷达）页面**：删除 `launches_card()`、页面注册、对应雷达时间轴样式与节点交互脚本以及默认导出项，`spend`（年度账单）后直接衔接 `orchestration`（多 AI 并行协作），全片节奏更加紧凑利落。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`：移除 `launches_card()`、`page("launches", ...)`、`.launches` / `.radar-*` / `.rn-*` / `.launch-time` 样式与点击监听、`moods.launches` 及 `DEFAULT_CARDS` 中的 `"launches"`。
+- `skills/ai-wrapped/SKILL.md`、`references/spotify-design-spec.md`、`README.md`、`tests/test_ai_wrapped.py`：同步章节说明与无 `launches` 页断言。
+
+### 原因与踩坑
+- 精简章节数量，去除不需要的模型首发耗时对比页，保留更高信息密度的账单、阵营迁徙与多 AI 并行协作页。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（74/74 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 无告警；重新渲染本机 2026 个人报告确认总页数为 18 页且不再包含 `launches`。
+
 ## [8.6.1] - 2026-12-28
 
 ### 更新内容
