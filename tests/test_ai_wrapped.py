@@ -2261,6 +2261,10 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertNotIn("](https://", oct_ed["highlight"])
         self.assertIn("github.com/Lakr233/vphone-cli", oct_ed["highlight"])
 
+        # 3. Tear-seam golden glow (.pack-mouth) must fade out immediately when pack enters 'opening' state
+        css_text = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
+        self.assertIn('.share-card[data-pack="opening"] :is(.pack-tear-trigger, .pack-dial, .pack-orbit, .pack-shadow, .pack-mouth)', css_text)
+
 
 if __name__ == "__main__":
     unittest.main()

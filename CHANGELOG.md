@@ -10,6 +10,7 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
   - 月度页「这个月，你常提到『…』」与热词列表改为**优先展示用户真实说出的高频关键词**（并美化 `GTA`/`API`/`PHP`/`macOS`/`DeepSeek` 等大小写，过滤 `file_complete`/`AGENTS.md`/`不需`/`根据`/`公众` 等噪音），仅在去重后补充至多 1 个干净的真实仓库名；同时限制「夜里还和 … 说了很多话」最多触发 1 个峰值熬夜月，避免多月重复文案；清洗月度最长深聊标题中裸露的 Markdown 链接语法（`[url](url)`）。
 - **星舰 F16 双回收珍藏卡（`12-starship-f16.webp`）升级为官方实拍写真级卡板**：
   - 放弃扁平 2D 矢量/SVG 风格与粗糙程序化 CG，采用 **SpaceX 官方黎明机械臂塔架回收高清实拍**（`spacex.com`）精修调色，精准避让左上角 `@用户名 2026` / `年度字数` 安全区，平滑过渡至深海黑曜石下半版，搭配 4× 超采样轨道星舰徽章与紧字距 `STARSHIP F16 • 星舰双回收` 落款；文件体积由 `97.8 KB` 降至 `51.7 KB`，并同步补充 `assets/cards/NOTICE.txt` 来源说明（其余科隆教堂、迈阿密落日等高质感卡板保持原样）。
+- **修复拆包动画期间黄色撕口光条残留**：将 `.pack-mouth` 纳入 `.share-card[data-pack="opening"]` 淡出选择器并在点击直拆时保持 `--tear: 0`，彻底消除 3D 卡包撕开出卡与翻面过程中横亘在卡片上方的黄色光条。
 
 ### 修改内容
 - `skills/ai-wrapped/scripts/collect_chats.py`：增强 `project_name_from_cwd()` 噪音/临时目录/时间串/UUID/URL-Slug/叠词过滤，扩充停用词与常见缩写规范化，升至 `8.3.0`。

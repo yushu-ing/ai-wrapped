@@ -1794,7 +1794,7 @@
     const st = slide.querySelector('.pack-stage');
     if (st) {
       st.classList.remove('gripped');
-      st.style.setProperty('--tear', '1');
+      st.style.setProperty('--tear', fromDrag ? '1' : '0');
     }
     const vid = slide.querySelector('video.pack-video');
     const sealed = slide.querySelector('.pack-sealed');
