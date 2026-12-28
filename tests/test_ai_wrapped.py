@@ -1880,12 +1880,17 @@ class TestV67CollectorShareCard(unittest.TestCase):
         metrics = TestV3Data.series(msgs, "2026", name="小宇")
         ed = rw.build_default_editorial(metrics)
 
-        # Deterministic card selection by ID/keyword & single-plate embedding (Scheme B)
+        # Deterministic card selection by ID/keyword & single-plate embedding (Scheme B) + 3D Blender card back
+        self.assertTrue((rw.ASSETS / "cards" / "card_back.webp").is_file(), "Missing Blender 3D card_back.webp")
         doc_blg = rw.render_html(metrics, ed, include_video=False, card_choice="blg")
         self.assertIn('data-card-id="15-blg-s16-worlds"', doc_blg)
         self.assertIn('data-rarity="UR"', doc_blg)
         self.assertIn('data-prob="0.5%"', doc_blg)
         self.assertIn('.cc-plate{background-image:url("data:image/webp;base64,', doc_blg)
+        self.assertIn('.cc-back-plate{background-image:url("data:image/webp;base64,', doc_blg)
+        self.assertIn('data-card-flip', doc_blg)
+        self.assertIn('class="cc-face cc-back"', doc_blg)
+        self.assertIn('NO. 15 / 16 · UR · 0.5%', doc_blg)
         self.assertIn('id="swat-game"', doc_blg)
         self.assertIn('data-swat-arena', doc_blg)
         self.assertIn('#brand-openai', doc_blg)

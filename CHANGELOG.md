@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [7.1.0] - 2026-12-28
+
+### 更新内容
+- **盲盒珍藏卡新增 Blender Cycles 3D 雕塑卡背与交互式 3D 翻面**：
+  - 使用 Windows RTX 4090 主机 Blender 4.3.2 Cycles OptiX（256 采样 + AgX Punchy）实景建模渲染 `1080×1440` 收藏级 3D 卡背（`skills/ai-wrapped/assets/cards/card_back.webp`）：CNC 倒角午夜蓝宝石钛金属外框、瑞士制表级同心波纹 + 72 射线矶镂表盘（60 刻度 + 12 月份棱柱标 + 16 颗盲盒星轨菱钉）、双倾斜 3D 金/铂金星环、拉丝 18K 香槟金八面折光北极星与中心八角切割克什米尔蓝宝石主石、无年份通配 `AI WRAPPED · COLLECTOR EDITION` 浮雕铭文，以及底部深蓝内凹收藏铭牌槽。
+  - **动态铭牌落款 + 3D 指针微倾反光 + 离线正/背面下载**：开封后点击卡面或下方新增的「`卡背` / `正面`」按钮（亦支持键盘 Enter/Space）即可 3D `preserve-3d` 丝滑 180° 翻转查看卡背与专属编号铭牌（如 `NO. 05 / 16 · R · 8%`、卡名、年份、`@用户名` 及可 `--brand off` 白标的出品署名）；正反面均支持指针微倾高光；翻至卡背时「下载卡片」自动切换为「下载卡背」，离线 Canvas 2D 原生导出 `1080×1440` 高清 `*-back.png`，同时支持 `export_cards.py --cards share-card --side B` 与 `?card=share-card&side=B` 静态导出。
+- **升级 4090 Blender 60fps 撕包动画（`card_pack_open.mp4`）**：保留 1:1 零跳变 Frame 0 机位与熔金撕口，重构实体卡出袋逻辑——卡片先**背面朝外**滑出银色内箔袋口清晰展示 3D 蓝金星盘卡背，稍作停顿承接扫光后再执行物理 **180° 翻转**无缝过渡至抽中的个人卡面。
+
+### 修改内容
+- `skills/ai-wrapped/assets/cards/card_back.webp`、`skills/ai-wrapped/assets/cinema3d/card_pack_open.mp4`、`skills/ai-wrapped/assets/cards/NOTICE.txt`：新增 4090 Blender Cycles 渲染的 `1080×1440` 3D 卡背图板与升级版 60fps 背面出袋翻转撕包动画（工程源码留档于 4090 `F:\VideoProjects\2026-12-28_ai-wrapped-card-back\`）。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`assets/report.css`、`assets/report.js`、`scripts/export_cards.py`：新增 `.cc-flipper`/`.cc-front`/`.cc-back`/`.cc-back-plaque` 3D 双面卡结构、`.cc-back-plate` 离线嵌入、`[data-card-flip]` 翻面控件、离线 Canvas 2D 卡背出图与 `share-card --side B` 导出支持。
+- `tests/test_ai_wrapped.py`、`tests/check_layout.cjs`、`tests/check_motion.cjs`、`plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`collect_chats.py`、`SKILL.md`、`README.md`：同步版本号至 `7.1.0`，新增卡背资产/DOM/翻面/卡背下载与 `share-card&side=B` 自动化回归验证。
+
+### 原因与踩坑
+- 此前 `card_pack_open.mp4` 卡片出袋旋转 360° 时背面为空白蓝板，且开封后的珍藏卡无法翻面查看卡背；同时 CSS 中父容器 `.collector-card` 原本设置 `overflow: hidden` 会强制拍平 `transform-style: preserve-3d`。本次将圆角裁剪、边框与高光 `::after` 下沉至 `.cc-front` / `.cc-back` 两个独立面、在 `.cc-stage` 设置 `perspective: 1150px`，并在 `.export` 静态导出态关闭 3D 变换，兼顾丝滑双面 3D 翻转与无损清晰导出。
+- 首版 Blender 渲染在北极星大斜面上开启无 UV 的各向异性与 8 向顶点 Bevel 产生轻微噪斑，取消各向异性与顶点重叠倒角后获得纯净瑞士表针级 Zaratsu 折光质感。
+
+### 验证方式
+- macOS 本机：`node --check skills/ai-wrapped/assets/report.js`、`python3 -m unittest -q tests/test_ai_wrapped.py`（69/69 通过）。
+- Windows RTX 4090：Playwright `check_motion.cjs`（全量 7 段视频含新版 `card_pack_open.mp4`、撕包、正面下载、翻面至卡背、卡背 `*-back.png` 下载、重播复位）与 `check_layout.cjs`（5 档分辨率 94/94 含 `share-card&side=B` 双语 + 18 组全景 + 12 组故事视口 0 缺陷）全部通过，并目检实机正面、3D 翻面卡背、Canvas 下载卡背原图与英文 `--side B` 导出图。
+
 ## [7.0.2] - 2026-12-25
 
 ### 更新内容

@@ -10,7 +10,7 @@ description: >-
   生成我的 AI 年终总结, 每月聊天记录总结, 网易云风格年度报告, 双语 AI 月报, 年度 Agent 和模型榜, or an AI chat poster.
 ---
 
-# AI Wrapped 7.0 · 逐月写给自己的 AI 年报
+# AI Wrapped 7.1 · 逐月写给自己的 AI 年报
 
 用本地聊天记录写一份有具体时间、提问和项目细节的报告。网页默认中文，用户要英文时可以在生成时加 `--lang en`，也可以用 `?lang=en` 或顶部语言按钮切换。交付带得意黑标题、双语月报、WebGL 交互、真实星舰影像与个人榜单的独立离线网页、Markdown 归档和所需 PNG 分享卡。
 
@@ -82,7 +82,7 @@ python3 "<SKILL_DIR>/scripts/collect_chats.py" --year auto --name "<用户署名
 - 有记录的七至十二月，故事模式滑过个人页后展开当月第一条大事。下一次滑动在同页插入第二条，再滑才翻页。反向操作倒序收起。点「阅读全文」可展开当月全文，点「返回本月大事」或按 Esc 回到原来的位置。全景和 PNG 同时呈现两条。
 - 手机热力图按上下半年排成两组，每天一格，全年保留 365 或 366 天。最长连击在图下，久别重逢在高屏与 Markdown 中保留。深聊标题单行显示。
 - 2026 年专属 `starship` 展示 12 月 21–22 日星舰第 16 飞双回收实拍；5/7/9/11/12 月同步带当月星舰状态条，3/4/8/9/12 月附短命项目跨月回响（QClaw、Sora、ChatGPT Atlas）。非 2026 年及历年合计自动隐藏 2026 专属星舰与尾声页。
-- 按消息量分别揭晓年度 Agent 和带模型标记的对话榜。关键词与口头禅来自用户提问。没有模型记录时省略模型榜。2026 版在分享海报（`finale`）之后新增 **16 款 2026 主题盲盒珍藏卡（`share-card`，方案 B 一发入魂锁死）**：故事模式采用星盘环悬浮金属卡包 + 实时手势撕开/点击播放 4090 Blender Cycles 60fps 物理拆包动画，随后按真实概率梯度揭晓你抽中的 1 款专属 3:4 海报（9 款常驻/爆梗 `R` 7%–8% · 4 款史诗 `SR` 5%–6% · 722 篇数学证明 `HIDDEN` **7%** · **BLG S16 夺冠 `UR` 0.5%** · **CS2 科隆 Major `UR` 0.5%**；非 2026 年报自动从 4 款无年份常青卡抽取），聚焦五项核心个人数据与真实品牌 Logo，并自带 **100% 离线 Canvas 1080×1440 满版高清下载（`下载卡片`）、原生系统分享/复制图片（`分享`）与 `重播` 按钮**；默认启用极简宇数工作室出品署名（`--brand off` 关闭、`--brand-qr` 换码、`--card <id>` 测试指定款、`--card-seed` 复现抽卡）。紧随珍藏卡之后（倒数第二页，`ada-stinger` 尾声之前）附带离线解压彩蛋小游戏 **`swat-game`（ChatGPT 螺旋网格苍蝇拍 × 拍飞 403 乱窜 Claude 图标，20 秒限时局，`--no-game` 可关闭）**。导出分享卡可指定 `finale,share-card`。
+- 按消息量分别揭晓年度 Agent 和带模型标记的对话榜。关键词与口头禅来自用户提问。没有模型记录时省略模型榜。2026 版在分享海报（`finale`）之后新增 **16 款 2026 主题盲盒珍藏卡（`share-card`，方案 B 一发入魂锁死）× Blender 3D 雕塑卡背**：故事模式采用星盘环悬浮金属卡包 + 实时手势撕开/点击播放 4090 Blender Cycles 60fps 物理拆包动画（卡片背面朝外滑出展示雕塑金蓝星盘卡背，再 180° 翻转揭晓抽中卡面），按真实概率梯度揭晓 1 款专属 3:4 海报（9 款常驻/爆梗 `R` 7%–8% · 4 款史诗 `SR` 5%–6% · 722 篇数学证明 `HIDDEN` **7%** · **BLG S16 夺冠 `UR` 0.5%** · **CS2 科隆 Major `UR` 0.5%**；非 2026 年报自动从 4 款无年份常青卡抽取），聚焦五项核心个人数据与真实品牌 Logo；点击卡片或「卡背」按钮可 3D 翻面欣赏 Blender Cycles 渲染的蓝金矶镂星盘卡背与专属编号铭牌，并自带 **100% 离线 Canvas 1080×1440 正/背面高清下载（`下载卡片`/`下载卡背`）、原生系统分享/复制图片（`分享`）、`卡背`/`正面` 与 `重播` 按钮**（亦支持 `--side B` / `?card=share-card&side=B` 静态导出卡背）；默认启用极简宇数工作室出品署名（`--brand off` 关闭、`--brand-qr` 换码、`--card <id>` 测试指定款、`--card-seed` 复现抽卡）。紧随珍藏卡之后（倒数第二页，`ada-stinger` 尾声之前）附带离线解压彩蛋小游戏 **`swat-game`（ChatGPT 螺旋网格苍蝇拍 × 拍飞 403 乱窜 Claude 图标，20 秒限时局，`--no-game` 可关闭）**。导出分享卡可指定 `finale,share-card`。
 
 ## 4. 生成与验收
 
@@ -99,10 +99,10 @@ python3 "<SKILL_DIR>/scripts/export_cards.py" --html "~/AI-Wrapped/2026/index.ht
 | 精选、12 个月、独立新闻、全部已渲染页面 | `--cards core`、`--cards months`、`--cards news`、`--cards all` |
 | 报告语言 | `--lang zh`（默认）或 `--lang en`（英文文件名带 `-en`） |
 | 仅导出该月新闻全文 | `--cards news-10 --edition full` 或 `?card=month-10&edition=full&lang=en`，缺少全文时保留月卡 |
-| 背面和海报换色 | `--side B`、`--theme blue` / `green` / `red` |
+| 开场与珍藏卡背面 / 海报换色 | `--side B`、`--theme blue` / `green` / `red` |
 | 隐藏或替换工作室署名/二维码 | `--brand off` 或 `--brand-qr "/path/to/qr.png"` |
 | 盲盒珍藏卡指定款 / 复现种子 / 关闭彩蛋游戏 | `--card blg`（或 `auto`）、`--card-seed demo`、`--no-game` |
-| 直接查看 | `?skipIntro=1`、`?card=month-02&lang=en`、`?card=opening&side=B`、`?card=finale&theme=green` |
+| 直接查看 | `?skipIntro=1`、`?card=month-02&lang=en`、`?card=opening&side=B`、`?card=share-card&side=B`、`?card=finale&theme=green` |
 
 检查导出结果中 `failed` 为空，查看成品的文字、月份标签和署名边界，必要时精简编辑稿重渲染。各版本可用不同输出目录。参见[视觉与导出规范](references/spotify-design-spec.md)。
 

@@ -213,8 +213,8 @@ async function verify(browser) {
   const months = Array.from({length:12},(_,i) => 'month-'+String(i+1).padStart(2,'0'));
   assert.deepEqual(ids.filter(id=>/^month-\d/.test(id)),months);
   const extras = await p.locator('template[id^="edition-"]').evaluateAll(t=>t.map(e=>e.id.slice(8)));
-  const variants = [...ids,'opening&side=B','finale&theme=red','finale&theme=green',...ids.map(id=>id+'&lang=en'),
-    'opening&side=B&lang=en','finale&theme=green&lang=en','finale&theme=red&lang=en',
+  const variants = [...ids,'opening&side=B','share-card&side=B','finale&theme=red','finale&theme=green',...ids.map(id=>id+'&lang=en'),
+    'opening&side=B&lang=en','share-card&side=B&lang=en','finale&theme=green&lang=en','finale&theme=red&lang=en',
     ...extras.flatMap(id=>[id+'&edition=full',id+'&edition=full&lang=en'])];
   const ready = () => p.evaluate(async () => { await document.fonts.ready; await new Promise(r=>requestAnimationFrame(r)); });
   for (const [width,height] of [[540,720],[540,960],[1080,1440],[1080,1920],[640,480]]) {

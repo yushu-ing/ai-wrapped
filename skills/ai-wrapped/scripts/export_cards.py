@@ -412,7 +412,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--preset", choices=list(ASPECT_PRESETS.keys()), default="card", help="Aspect ratio preset: story (9:16), card (3:4, default), poster (4:3)")
     parser.add_argument("--cards", default="core", help="core, months, news (standalone stories), all, or comma-separated IDs")
     parser.add_argument("--theme", choices=("blue", "green", "red"), default="blue", help="Finale poster theme")
-    parser.add_argument("--side", choices=("A", "B"), default="A", help="Opening card side")
+    parser.add_argument("--side", choices=("A", "B"), default="A", help="Card side for opening and share-card (A=front, B=back)")
     parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Report language, including news and captions")
     parser.add_argument("--edition", choices=("auto", "full"), default="auto",
                         help="Export full articles for news-MM or month-MM IDs when available")
@@ -445,7 +445,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for idx, cid in enumerate(card_ids, 1):
         suffix = "-full" if args.edition == "full" and re.fullmatch(r"(?:month|news)-\d{2}", cid) else ""
         suffix += "-en" if args.lang == "en" else ""
-        if cid == "opening" and args.side == "B":
+        if cid in ("opening", "share-card") and args.side == "B":
             suffix += "-back"
         if cid == "finale" and args.theme != "blue":
             suffix += "-" + args.theme

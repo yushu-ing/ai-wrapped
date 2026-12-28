@@ -150,6 +150,8 @@
     languageButton.querySelector('span').textContent = english ? 'English' : '中文';
     if (previous !== root.dataset.language) localize(document);
     showSide(flip.getAttribute('aria-pressed') === 'true');
+    const cc = $('#share-card .collector-card');
+    if (cc) setCollectorFlipped(cc.dataset.flipped === 'true');
   }
   setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
@@ -178,6 +180,58 @@
       b.setAttribute('aria-pressed', String(name === b.dataset.theme));
     });
   }
+  function fitCardSlots() {
+    const card = $('#share-card .collector-card.card-plate-mode');
+    if (!card) return;
+    for (const el of card.querySelectorAll('.cc-slot')) {
+      if (el.classList.contains('cc-qr-slot')) continue;
+      const base = parseFloat(el.dataset.baseFs || el.style.getPropertyValue('--fs'));
+      if (!base) continue;
+      if (!el.dataset.baseFs) el.dataset.baseFs = String(base);
+      el.style.setProperty('--fs', String(base));
+      const tEl = el.querySelector('.cc-btext') || el;
+      let cur = base;
+      for (let i = 0; i < 12 && tEl.clientWidth && tEl.scrollWidth > tEl.clientWidth + 1; i++) {
+        cur = Math.max(10, cur * (tEl.clientWidth / tEl.scrollWidth) * 0.96);
+        el.style.setProperty('--fs', cur.toFixed(2));
+      }
+    }
+    const backDefaults = [['.cc-back-meta', 11.8], ['.cc-back-title', 18.2], ['.cc-back-sig', 11.2]];
+    for (const [sel, base] of backDefaults) {
+      const el = card.querySelector(sel);
+      if (!el) continue;
+      el.style.setProperty('--fs', String(base));
+      let cur = base;
+      for (let i = 0; i < 12 && el.clientWidth && el.scrollWidth > el.clientWidth + 1; i++) {
+        cur = Math.max(8, cur * (el.clientWidth / el.scrollWidth) * 0.96);
+        el.style.setProperty('--fs', cur.toFixed(2));
+      }
+    }
+  }
+  function setCollectorFlipped(back) {
+    const sc = $('#share-card');
+    const cc = sc?.querySelector('.collector-card');
+    if (!cc) return;
+    const isBack = !!back;
+    const en = root.dataset.language === 'en';
+    cc.dataset.flipped = String(isBack);
+    cc.setAttribute('aria-pressed', String(isBack));
+    cc.setAttribute('aria-label', en
+      ? (isBack ? 'Click to flip to card front' : 'Click to flip to card back')
+      : (isBack ? '点击翻回正面' : '点击翻看卡背'));
+    cc.querySelector('.cc-front')?.setAttribute('aria-hidden', String(isBack));
+    cc.querySelector('.cc-back')?.setAttribute('aria-hidden', String(!isBack));
+    const flipBtn = sc.querySelector('[data-card-flip]');
+    if (flipBtn) {
+      flipBtn.setAttribute('aria-pressed', String(isBack));
+      const tip = en ? (isBack ? 'Flip to card front' : 'Flip to 3D card back') : (isBack ? '翻回珍藏卡正面' : '翻看 3D 卡背');
+      flipBtn.setAttribute('title', tip);
+      const lbl = flipBtn.querySelector('[data-flip-label]');
+      if (lbl) lbl.textContent = en ? (isBack ? 'Front' : 'Back') : (isBack ? '正面' : '卡背');
+    }
+    const dlLbl = sc.querySelector('[data-card-download] [data-dl-label]');
+    if (dlLbl) dlLbl.textContent = en ? (isBack ? 'Save Back' : 'Download') : (isBack ? '下载卡背' : '下载卡片');
+  }
   function showSide(back) {
     flip.setAttribute('aria-pressed', String(back));
     $('.side-a').setAttribute('aria-hidden', String(back));
@@ -190,6 +244,7 @@
   }
   pickTheme(['red', 'green'].includes(params.get('theme')) ? params.get('theme') : 'blue');
   showSide(params.get('side') === 'B');
+  setCollectorFlipped(params.get('side') === 'B');
   let resizeFrame;
   addEventListener('resize', () => {
     // Ignore mobile browser chrome height-only resizes in Panorama mode to prevent multi-screen jumps.
@@ -233,6 +288,8 @@
     root.classList.add('export');
     target.classList.add('export-target','seen');
     sizeArt();
+    fitCardSlots();
+    document.fonts?.ready?.then(fitCardSlots);
     return;
   }
 
@@ -1366,7 +1423,7 @@
     if (!story || modalOpen() || e.button !== 0) return;
     if (!e.isPrimary) { finishDrag(null,true); return; }
     const interactive = e.target.closest('button, a, input, textarea, select, [contenteditable], [role=button]');
-    const touchPassThrough = interactive && e.pointerType === 'touch' && interactive.matches('.flip-card, .string');
+    const touchPassThrough = interactive && e.pointerType === 'touch' && interactive.matches('.flip-card, .collector-card, .string');
     if (interactive && !touchPassThrough) return;
     clearDrag();
     drag = {pointer:e.pointerId,x:e.clientX,y:e.clientY,lastTime:e.timeStamp,
@@ -1643,6 +1700,7 @@
     slide.querySelector('.pack-sealed')?.classList.remove('has-video');
     slide.classList.remove('unsealing', 'entering');
     packOpened = false;
+    setCollectorFlipped(false);
     setPackState(slide, 'sealed');
     const st = slide.querySelector('.pack-stage');
     if (st) {
@@ -1711,23 +1769,21 @@
     shareCardSlide.querySelector('.repack-btn')?.addEventListener('click', () => {
       resealPack(shareCardSlide);
     });
-    const fitCardSlots = () => {
-      const card = shareCardSlide.querySelector('.collector-card.card-plate-mode');
-      if (!card) return;
-      for (const el of card.querySelectorAll('.cc-slot')) {
-        if (el.classList.contains('cc-qr-slot')) continue;
-        const base = parseFloat(el.dataset.baseFs || el.style.getPropertyValue('--fs'));
-        if (!base) continue;
-        if (!el.dataset.baseFs) el.dataset.baseFs = String(base);
-        el.style.setProperty('--fs', String(base));
-        const target = el.querySelector('.cc-btext') || el;
-        let cur = base;
-        for (let i = 0; i < 12 && target.clientWidth && target.scrollWidth > target.clientWidth + 1; i++) {
-          cur = Math.max(10, cur * (target.clientWidth / target.scrollWidth) * 0.96);
-          el.style.setProperty('--fs', cur.toFixed(2));
-        }
-      }
+    const collectorCardEl = shareCardSlide.querySelector('.collector-card.card-plate-mode');
+    const flipCardBtn = shareCardSlide.querySelector('[data-card-flip]');
+    const toggleCollectorFlip = () => {
+      if (!collectorCardEl || shareCardSlide.dataset.pack !== 'opened') return;
+      setCollectorFlipped(collectorCardEl.dataset.flipped !== 'true');
+      fitCardSlots();
     };
+    flipCardBtn?.addEventListener('click', toggleCollectorFlip);
+    collectorCardEl?.addEventListener('click', toggleCollectorFlip);
+    collectorCardEl?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleCollectorFlip();
+      }
+    });
     fitCardSlots();
     addEventListener('resize', fitCardSlots);
     document.fonts?.ready?.then(fitCardSlots);
@@ -1816,6 +1872,36 @@
       const specEl = slide.querySelector('.cc-export-spec');
       let spec = null;
       try { spec = JSON.parse(specEl?.textContent || 'null'); } catch {}
+      const isBack = slide.querySelector('.collector-card')?.dataset.flipped === 'true';
+      if (isBack) {
+        const backPlateImg = await loadImg(extractBgUrl(slide.querySelector('.cc-back-plate')));
+        ctx.fillStyle = '#06112b';
+        ctx.fillRect(0, 0, W, H);
+        if (backPlateImg) ctx.drawImage(backPlateImg, 0, 0, W, H);
+        const bk = spec?.back;
+        if (bk) {
+          const cx = W / 2, maxW = 636;
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const titleTxt = lang === 'en' ? (bk.title_en || bk.title_zh || '') : (bk.title_zh || bk.title_en || '');
+          const sigTxt = lang === 'en' ? (bk.sig_en || bk.sig_zh || '') : (bk.sig_zh || bk.sig_en || '');
+          if (bk.meta) {
+            ctx.fillStyle = '#f6dc96';
+            drawClampedText(ctx, bk.meta, cx, 1166, maxW, 24, 16, fontMap.sans, 650);
+          }
+          if (titleTxt) {
+            ctx.fillStyle = '#fdf6e2';
+            drawClampedText(ctx, titleTxt, cx, 1210, maxW, 36, 22, fontMap.sans, 700);
+          }
+          if (sigTxt) {
+            ctx.fillStyle = '#a9c5ed';
+            drawClampedText(ctx, sigTxt, cx, 1252, maxW, 22, 15, fontMap.sans, 500);
+          }
+          ctx.restore();
+        }
+        return canvas;
+      }
       const plateEl = slide.querySelector('.cc-plate');
       const plateImg = await loadImg(extractBgUrl(plateEl));
       ctx.fillStyle = spec?.dark ? '#080c18' : '#faf9f4';
@@ -1995,12 +2081,16 @@
       return hint;
     }
     const flashBtn = (btn, zhText, enText) => {
-      const span = btn.querySelector('[data-en]') || btn;
+      const span = btn.querySelector('[data-dl-label], [data-en]') || btn;
       const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
       if (!btn.dataset[langKey]) btn.dataset[langKey] = span.textContent;
       span.textContent = root.dataset.language === 'en' ? enText : zhText;
       clearTimeout(btn._flashTimer);
       btn._flashTimer = setTimeout(() => {
+        if (btn === dlBtn) {
+          setCollectorFlipped(collectorCardEl?.dataset.flipped === 'true');
+          return;
+        }
         const rk = root.dataset.language === 'en' ? 'origEn' : 'origZh';
         if (btn.dataset[rk]) span.textContent = btn.dataset[rk];
         else localize(btn);
@@ -2011,8 +2101,9 @@
       const rawUser = cardEl?.dataset.user || 'wrapped';
       const uname = rawUser.replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
       const cid = (cardEl?.dataset.cardId || '').replace(/[^\w-]+/g, '');
+      const isBack = cardEl?.dataset.flipped === 'true';
       const yr = main.dataset.year || document.body.dataset.year || root.dataset.year || document.title.match(/^(20\d{2})\b/)?.[1] || 'ai';
-      return 'ai-wrapped-' + yr + '-' + uname + (cid ? '-' + cid : '') + '.png';
+      return 'ai-wrapped-' + yr + '-' + uname + (cid ? '-' + cid : '') + (isBack ? '-back' : '') + '.png';
     };
     const ua = navigator.userAgent;
     const inApp = /MicroMessenger|Weibo|QQ\/|QQBrowser|; wv\b|FBAN|FBAV|Instagram/i.test(ua);
@@ -2401,7 +2492,7 @@
     }
     if (isOpen(theater) || !story || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape') return mode(false);
-    if (event.code === 'Space' && event.target.closest('button:focus-visible')) return;
+    if (event.code === 'Space' && event.target.closest('button:focus-visible, [role=button]:focus-visible')) return;
     const delta = ['ArrowRight','ArrowDown',' '].includes(event.key) ? 1
       : ['ArrowUp','ArrowLeft'].includes(event.key) ? -1 : 0;
     if (delta) {

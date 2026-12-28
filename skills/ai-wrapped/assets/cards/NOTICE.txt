@@ -1,7 +1,8 @@
 Collector Card Series Artwork Notices
 =====================================
 
-All 16 collector card backdrop plates in this directory are original compositions
+All 16 collector card backdrop plates and the 3D Blender-rendered collector
+card back (`card_back.webp`) in this directory are original compositions
 created for ai-wrapped-skill except for the two attributed community works below:
 
 1. 09-naiwa-wanderer.webp

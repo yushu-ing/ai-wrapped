@@ -2187,19 +2187,35 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
                 "fs": sl["fs"], "fw": sl["fw"], "ff": ff, "color": sl["color"], "zh": zh_txt, "en": en_txt,
             })
 
+    card_idx = next((i for i, c in enumerate(CARD_CATALOG, 1) if c["id"] == card["id"]), 1)
+    card_total = len(CARD_CATALOG)
+    prob_txt = _fmt_card_prob(card["prob"])
+    back_meta = f'NO. {card_idx:02d} / {card_total:02d} · {card["rarity"]} · {prob_txt}'
+    back_title_zh = str(card["name_zh"])
+    back_title_en = str(card["name_en"])
+    back_sig_zh = f'{year_str} · {user_handle}' + (f' · {brand["studio_zh"]}' if brand else "")
+    back_sig_en = f'{year_str} · {user_handle}' + (f' · {str(brand["studio_en"]).upper()}' if brand else "")
+
     export_payload = {
         "id": card["id"],
         "rarity": card["rarity"],
-        "prob": _fmt_card_prob(card["prob"]),
+        "prob": prob_txt,
         "name_zh": card["name_zh"],
         "name_en": card["name_en"],
         "user": user_handle,
         "year": year_str,
         "dark": bool(card.get("dark")),
         "slots": export_slots,
+        "back": {
+            "meta": back_meta,
+            "title_zh": back_title_zh,
+            "title_en": back_title_en,
+            "sig_zh": back_sig_zh,
+            "sig_en": back_sig_en,
+            "accent": card["accent"],
+        },
     }
     safe_spec_json = json.dumps(export_payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    prob_txt = _fmt_card_prob(card["prob"])
     ban_meta_html = (
         f'<p class="cc-ban-note rise">{logo("claude")}<span>{ui(ban_note_zh, ban_note_en)}</span></p>'
         if ban_note_zh else ""
@@ -2207,22 +2223,41 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
 
     return (
         '<div class="cc-stage">'
-        f'<div class="collector-card card-plate-mode" data-card-id="{esc(card["id"])}" '
+        f'<div class="collector-card card-plate-mode" role="button" tabindex="0" aria-pressed="false" '
+        f'aria-label="点击翻看卡背" data-en-label="Click to flip to card back" '
+        f'title="点击翻转卡片" data-en-title="Click to flip card" '
+        f'data-card-id="{esc(card["id"])}" '
         f'data-rarity="{esc(card["rarity"])}" data-prob="{esc(prob_txt)}" '
         f'data-dark="{"true" if card.get("dark") else "false"}" '
         f'data-user="{esc(user_handle)}" data-edition-zh="{esc(card["name_zh"])}" '
-        f'data-edition-en="{esc(card["name_en"])}" style="--card-accent:{esc(card["accent"])}">'
+        f'data-edition-en="{esc(card["name_en"])}" data-flipped="false" '
+        f'style="--card-accent:{esc(card["accent"])}">'
         '<svg class="cc-ratio" viewBox="0 0 540 720" aria-hidden="true"></svg>'
+        '<div class="cc-flipper">'
+        '<div class="cc-face cc-front">'
         '<div class="cc-canvas">'
         '<div class="cc-plate" aria-hidden="true"></div>'
         + "".join(slot_nodes)
         + '</div>'
         + '</div>'
+        + '<div class="cc-face cc-back" aria-hidden="true">'
+        + '<div class="cc-canvas cc-back-canvas">'
+        + '<div class="cc-back-plate" aria-hidden="true"></div>'
+        + '<div class="cc-back-plaque">'
+        + f'<span class="cc-back-meta">{esc(back_meta)}</span>'
+        + f'<strong class="cc-back-title">{ui(back_title_zh, back_title_en)}</strong>'
+        + f'<span class="cc-back-sig">{ui(back_sig_zh, back_sig_en) if back_sig_zh != back_sig_en else esc(back_sig_zh)}</span>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
         + '</div>'
         + ban_meta_html
         + '<div class="card-actions rise">'
-        + f'<button type="button" class="card-action is-primary" data-card-download data-done-zh="已保存高清图 ✓" data-done-en="Saved PNG ✓">{icon("Download")} {ui("下载卡片", "Download")}</button>'
+        + f'<button type="button" class="card-action is-primary" data-card-download data-done-zh="已保存高清图 ✓" data-done-en="Saved PNG ✓">{icon("Download")} <span data-dl-label>{ui("下载卡片", "Download")}</span></button>'
         + f'<button type="button" class="card-action" data-card-share data-done-zh="已复制图片 ✓" data-done-en="Copied PNG ✓" data-saved-zh="已保存并复制文案 ✓" data-saved-en="Saved & copied ✓">{icon("Share")} {ui("分享", "Share")}</button>'
+        + f'<button type="button" class="card-action" data-card-flip aria-pressed="false" title="翻看 3D 卡背" data-en-title="Flip to 3D card back">{icon("RefreshCcw")} <span data-flip-label>{ui("卡背", "Back")}</span></button>'
         + f'<button type="button" class="repack-btn" title="重播开包动画" data-en-title="Replay pack">{icon("RotateCcw")} {ui("重播", "Replay")}</button>'
         + '</div>'
         + f'<script type="application/json" class="cc-export-spec">{safe_spec_json}</script>'
@@ -2290,6 +2325,7 @@ def embedded_art(markup: str = "", brand_qr_path: Optional[pathlib.Path] = None)
     if 'id="share-card"' in markup:
         paths[".share-card::before"] = "art/card_pack_bg.jpg"
         paths[".pack-sealed::before"] = "art/card_pack_sealed.webp"
+        paths[".cc-back-plate"] = "cards/card_back.webp"
         m_card = re.search(r'data-card-id="([^"]+)"', markup)
         if m_card:
             cid = m_card.group(1)

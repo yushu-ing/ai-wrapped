@@ -426,8 +426,18 @@ async function verifyMotion(browser) {
     page.click('#share-card [data-card-download]')
   ]);
   assert.match(dl.suggestedFilename(), /^ai-wrapped-.*\.png$/);
+  // Flip collector card to 3D Blender card back, verify back download, and flip back
+  await page.click('#share-card [data-card-flip]');
+  assert.equal(await page.locator('#share-card .collector-card').getAttribute('data-flipped'),'true');
+  assert.equal(await page.locator('#share-card .cc-back').getAttribute('aria-hidden'),'false');
+  const [dlBack] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#share-card [data-card-download]')
+  ]);
+  assert.match(dlBack.suggestedFilename(), /^ai-wrapped-.*-back\.png$/);
   await page.click('#share-card .repack-btn');
   assert.equal(await page.locator('#share-card').getAttribute('data-pack'),'sealed');
+  assert.equal(await page.locator('#share-card .collector-card').getAttribute('data-flipped'),'false');
   await page.click('#share-card .pack-tear-trigger');
   await page.waitForFunction(()=>document.querySelector('#share-card')?.dataset.pack==='opened',{timeout:6000});
   await page.waitForFunction(()=>!document.querySelector('#share-card.unsealing'));
