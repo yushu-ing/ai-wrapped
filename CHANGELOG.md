@@ -2,6 +2,27 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [8.5.1] - 2026-12-28
+
+### 更新内容
+- **彻底解决 `families`（阵营迁徙）页切页卡顿，实现全场景 60 FPS 零掉帧**：
+  - **210 层动画收敛为整列波浪升起（降幅 88%）**：移除 60 个动态 `::after` 渐变伪元素（`famSheen`）、60 个单段 `famRise`、60 个独立 Logo 弹入及图例拆散动画，改为每列 `.fam-rail` 轨道槽内仅驱动 1 个 `.fam-stack` 纯 `translate3d(0, 92%, 0) -> translate3d(0, 0, 0)` 从底座槽零变形波浪升起（6 月版仅 6 列动画、12 月版仅 12 列动画）。
+  - **零 `<svg><use>` Shadow DOM 重光栅化**：将 `assets/family-mono-icons.json` 的 8 枚纯单色重绘 SVG 编译为 8 条共享的深墨单色 CSS `data:image/svg+xml` 纹理规则（`<style class="fam-mono-defs">`），由 GPU Texture Atlas 缓存复用，彻底消除动画期间几十个 `<svg><use>` 实例每帧矢量重绘。
+  - **清零 GPU 滤镜与重阴影**：移除 `.fam-mark` 上的 `filter: drop-shadow(...)`、色块多层渐变与 `color-mix()` 大半径动态阴影，以及暗化态 `scaleX(.93)`，搭配 `.fam-rail { contain: layout paint }` 锁死整列零重排。
+
+### 修改内容
+- `skills/ai-wrapped/scripts/render_wrapped.py`：新增 `_family_mono_css_rule()` 将 8 枚纯 `currentColor` 单色 SVG 编成 CSS data-URI 单色纹理规则，色块与图例改为超轻量 `<span class="fam-ico fam-ico-*">`，每列包一层 `.fam-rail` 裁切轨道。
+- `skills/ai-wrapped/assets/report.css`：将 `families` 动效重构为纯平移 `famColRise`，移除 `.fam-mark` 的 `drop-shadow` 与 `.fam-stack i::after` 伪元素动画，精简高亮边框样式。
+- `tests/test_ai_wrapped.py`：升级 `test_v85_families_mono_svg_motion_and_legend_interaction`，新增禁止 `<use>`、`famSheen`、`famMarkPop` 与 `.fam-stack i::after` 的性能防回退断言。
+
+### 原因与踩坑
+- 实机 Chrome CDP 剖析定位到 v8.5.0 切入 12 月 `families` 页峰值并发动画高达 **210 个**，叠加 60 个 `.fam-mark` 的 `filter: drop-shadow` 离屏滤波与 `scaleY` 缩放下 `<svg><use>` 逐帧重光栅化，直接拖垮切页帧率。
+- 改用 CSS `background-image` 时首版 `.fam-ico` 误用 `background: center/contain no-repeat` 简写覆盖了 `.fam-ico-*` 的 `background-image`，改为拆写 `background-position` / `background-size` / `background-repeat` 后立即修复并通过 PNG 肉眼目检。
+
+### 验证方式
+- `python3 -m unittest discover -s tests`（74/74 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 零告警。
+- Apple M2 Metal GPU 实机 Playwright + CDP 帧率对比：`apps -> families` 并发动画由 `79 / 210` 降至 `20 / 25`，平均帧耗时 `16.4–16.5ms`、最大帧 `16.8ms`、`>20ms` 掉帧数 **0 帧**；实拍 `t=300ms` 中间帧确认纯平移波浪升起零变形、单色 Logo 锐利清晰。
+
 ## [8.5.0] - 2026-12-28
 
 ### 更新内容

@@ -18,6 +18,7 @@ import random
 import re
 import secrets
 import sys
+import urllib.parse
 from typing import Any, Dict, List, Optional, Sequence
 
 from collect_chats import FAMILY_LABELS, public_model_name, redact_text
@@ -1484,36 +1485,20 @@ def _load_family_mono_icons() -> Dict[str, str]:
     return data
 
 
-_MONO_SVG_ATTRS = ("viewBox", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule")
-
-
-def _family_mono_symbol(key: str, raw_svg: str) -> str:
-    """Convert a monochrome <svg> icon into a reusable <symbol> preserving vector presentation attrs."""
-    m = re.match(r"\s*<svg\b([^>]*)>(.*)</svg>\s*$", raw_svg, re.S | re.I)
-    if not m:
-        return ""
-    attr_src, body = m.group(1), re.sub(r"<title>.*?</title>", "", m.group(2), flags=re.S | re.I).strip()
-    vb_m = re.search(r'\bviewBox\s*=\s*"([^"]*)"', attr_src)
-    vb = vb_m.group(1) if vb_m else "0 0 24 24"
-    g_attrs: Dict[str, str] = {}
-    for name in _MONO_SVG_ATTRS:
-        if name == "viewBox":
-            continue
-        am = re.search(rf'\b{re.escape(name)}\s*=\s*"([^"]*)"', attr_src)
-        if am:
-            g_attrs[name] = am.group(1)
-    if "fill" not in g_attrs and "stroke" not in g_attrs:
-        g_attrs["fill"] = "currentColor"
-    g_attr_str = " ".join(f'{k}="{esc(v)}"' for k, v in g_attrs.items())
-    return f'<symbol id="fam-mono-{esc(key)}" viewBox="{esc(vb)}"><g {g_attr_str}>{body}</g></symbol>'
+def _family_mono_css_rule(key: str, raw_svg: str) -> str:
+    """Compile a pure currentColor SVG into a GPU-cached CSS data-URI background texture."""
+    clean = re.sub(r"<title>.*?</title>", "", raw_svg, flags=re.S | re.I).strip()
+    clean = re.sub(r"\s+", " ", clean)
+    if "xmlns=" not in clean:
+        clean = clean.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
+    inked = clean.replace("currentColor", "#0b0e18")
+    encoded = urllib.parse.quote(inked, safe=":/,;=()!$'*-_.~")
+    return f'.fam-ico-{esc(key)}{{background-image:url("data:image/svg+xml,{encoded}")}}'
 
 
 def _family_mono_use(key: str, icons: Dict[str, str], cls: str = "fam-ico") -> str:
     if key in icons:
-        return (
-            f'<svg class="{cls}" data-mono-family="{esc(key)}" viewBox="0 0 24 24" aria-hidden="true">'
-            f'<use href="#fam-mono-{esc(key)}"/></svg>'
-        )
+        return f'<span class="{cls} fam-ico-{esc(key)}" data-mono-family="{esc(key)}" aria-hidden="true"></span>'
     return f'<span class="{cls} fam-ico-fallback" aria-hidden="true">{esc(key[:1].upper())}</span>'
 
 
@@ -1568,11 +1553,8 @@ def families_card(metrics: Dict[str, Any]) -> str:
     if "other" in all_fams and all_fams[-1] != "other":
         all_fams = [f for f in all_fams if f != "other"] + ["other"]
     legend_fams = all_fams[:8]
-    sym_html = "".join(_family_mono_symbol(f, mono_icons[f]) for f in all_fams if f in mono_icons)
-    defs_svg = (
-        f'<svg class="fam-mono-defs" width="0" height="0" aria-hidden="true">{sym_html}</svg>'
-        if sym_html else ""
-    )
+    icon_rules = "".join(_family_mono_css_rule(f, mono_icons[f]) for f in all_fams if f in mono_icons)
+    defs_svg = f'<style class="fam-mono-defs">{icon_rules}</style>' if icon_rules else ""
 
     legend_items = []
     for k_idx, f in enumerate(legend_fams):
@@ -1638,7 +1620,7 @@ def families_card(metrics: Dict[str, Any]) -> str:
         lbl = ui(period_zh, period_en) if show_lbl else ""
         cols.append(
             f'<div class="fam-col" style="--col:{i}">'
-            f'<div class="fam-stack">{"".join(segs)}</div><span>{lbl}</span></div>'
+            f'<div class="fam-rail"><div class="fam-stack">{"".join(segs)}</div></div><span>{lbl}</span></div>'
         )
 
     tip_bar = (
@@ -1662,7 +1644,7 @@ def families_card(metrics: Dict[str, Any]) -> str:
     return (
         defs_svg
         + headline(title, sub)
-        + f'<div class="fam-legend" role="group" aria-label="模型家族图例" data-en-label="Model families">{"".join(legend_items)}</div>'
+        + f'<div class="fam-legend rise" role="group" aria-label="模型家族图例" data-en-label="Model families">{"".join(legend_items)}</div>'
         + tip_bar
         + f'<div class="fam-chart{density_cls}" style="--col-step:{col_step}ms">{"".join(cols)}</div>'
         + reign_foot

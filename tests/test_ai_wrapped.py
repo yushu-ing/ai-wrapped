@@ -2296,13 +2296,13 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
             "model_reign": {"ranking": [{"model": "GPT-6.2 Astra", "days": 68}, {"model": "Gemini 4 Neon", "days": 51}]},
         }
         card_6 = rw.families_card(metrics_6)
-        defs_m = re.search(r'<svg class="fam-mono-defs"[^>]*>(.*?)</svg>', card_6, re.S)
-        self.assertIsNotNone(defs_m, "Missing inline monochrome symbol defs")
-        self.assertIsNone(hex_re.search(defs_m.group(1)), "Hex color leaked into fam-mono-defs")
-        self.assertNotIn("url(#", defs_m.group(1))
+        defs_m = re.search(r'<style class="fam-mono-defs">(.*?)</style>', card_6, re.S)
+        self.assertIsNotNone(defs_m, "Missing inline monochrome CSS icon rules")
+        self.assertNotIn("url(%23", defs_m.group(1))
+        self.assertNotIn("<use ", card_6, "Should use GPU-cached CSS SVG textures instead of heavy <svg><use> Shadow DOM")
         for fam in fams:
-            self.assertIn(f'id="fam-mono-{fam}"', defs_m.group(1))
-            self.assertIn(f'href="#fam-mono-{fam}"', card_6)
+            self.assertIn(f'.fam-ico-{fam}{{background-image:url("data:image/svg+xml,', defs_m.group(1))
+            self.assertIn(f'fam-ico-{fam}" data-mono-family="{fam}"', card_6)
             self.assertIn(f'class="fam-key" data-family="{fam}"', card_6)
         # Stagger motion custom properties & interactive segment attributes
         self.assertIn("--col-step:56ms", card_6)
@@ -2345,8 +2345,8 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertIn('class="fam-chart is-dense" style="--col-step:32ms"', card_12)
         self.assertIn('class="fam-col" style="--col:11"', card_12)
         self.assertNotIn("fam-pct", card_12)
-        self.assertIn('id="fam-mono-qwen"', card_12)
-        self.assertIn('id="fam-mono-other"', card_12)
+        self.assertIn('.fam-ico-qwen{background-image:', card_12)
+        self.assertIn('.fam-ico-other{background-image:', card_12)
 
         # 3b. >6 families (all 8 families across periods while families_present only carries Top 6):
         # all 8 symbols, legend buttons, and segments must render (other placed last) with flex-grow sum >= 1
@@ -2370,24 +2370,29 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertEqual(set(legend_order), set(rw.FAMILY_COLORS.keys()))
         self.assertEqual(legend_order[-1], "other")
         for fam in rw.FAMILY_COLORS:
-            self.assertIn(f'id="fam-mono-{fam}"', card_8)
+            self.assertIn(f'.fam-ico-{fam}{{background-image:', card_8)
             self.assertIn(f'data-family="{fam}"', card_8)
         # Ensure each non-empty column fills 100% stack height (flex-grow sum >= 1.0 even when 1% sliver filtered)
         for stack_html in re.findall(r'<div class="fam-stack">(.*?)</div>', card_8, re.S):
             grows = [float(x) for x in re.findall(r'style="flex:([0-9.]+)\s+0\s+0;', stack_html)]
             self.assertGreaterEqual(sum(grows), 1.0)
 
-        # 4. CSS entrance choreography, static export & reduced-motion guardrails + JS legend spotlight & drag pass-through
+        # 4. Lean compositor-only column wave choreography (no per-segment drop-shadow/::after layer explosion),
+        # static export & reduced-motion guardrails + JS legend spotlight & drag pass-through
         css_text = (rw.ASSETS / "report.css").read_text(encoding="utf-8")
         js_text = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
         for token in (
-            "@keyframes famLegendIn", "@keyframes famRise", "@keyframes famMarkPop",
-            "@keyframes famSheen", "@keyframes famLabelIn",
-            ".families.entering .fam-stack i", ".families.entering .fam-mark",
+            "@keyframes famColRise",
+            ".families.entering .fam-stack",
+            "contain: layout paint",
             ".export .fam-tip { display: none !important }",
-            ".fam-key,.fam-stack i,.fam-mark,.fam-pct,.fam-col > span",
+            ".export :is(.rise,.filament,.pulse,.tower,.blink,.bar,.skyline,.fam-stack)",
         ):
             self.assertIn(token, css_text)
+        # Perf regression guard: avoid per-segment pseudo-element/filter layer storms on families entrance
+        self.assertNotIn(".families.entering .fam-stack i::after", css_text)
+        self.assertNotIn("famSheen", css_text)
+        self.assertNotIn("famMarkPop", css_text)
         for token in ("famSlide.dataset.famFocus", "interactive.matches('.fam-seg')", "resetFamiliesTransient", "if (lockedFam === f)"):
             self.assertIn(token, js_text)
 
