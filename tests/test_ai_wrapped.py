@@ -8,6 +8,7 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import pathlib
 import re
 import sqlite3
@@ -1558,6 +1559,7 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
         self.assertIn("[USER@HOST]", safe_pii)
         self.assertIn("[IP]", safe_pii)
 
+    @unittest.skipIf(os.name == "nt", "POSIX install.sh test")
     def test_installer_refuses_ancestor_overlap_and_empty_project(self):
         import subprocess
         repo_root = pathlib.Path(__file__).resolve().parent.parent
@@ -1580,6 +1582,22 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
             res = subprocess.run(["bash", str(fake_repo / "install.sh"), "--target", "agents"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
             self.assertNotEqual(res.returncode, 0)
             self.assertTrue(sentinel.exists())
+
+            # 3. --project <repo>, --project <repo>/skills, and symlink to repo must refuse BEFORE mkdir -p (zero .agents residue)
+            iso_repo = fake_home / "iso-repo"
+            (iso_repo / "skills" / "ai-wrapped").mkdir(parents=True)
+            (iso_repo / "skills" / "ai-wrapped" / "SKILL.md").write_text("# skill\n", encoding="utf-8")
+            (iso_repo / "install.sh").write_text(installer.read_text(encoding="utf-8"), encoding="utf-8")
+            repo_link = fake_home / "iso-repo-link"
+            repo_link.symlink_to(iso_repo)
+            for proj_arg in (str(iso_repo), str(iso_repo / "skills"), str(repo_link)):
+                res_proj = subprocess.run(
+                    ["bash", str(iso_repo / "install.sh"), "--project", proj_arg],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+                )
+                self.assertNotEqual(res_proj.returncode, 0, f"Expected refusal for --project {proj_arg}")
+                self.assertFalse((iso_repo / ".agents").exists(), f"Left .agents residue in repo for {proj_arg}")
+                self.assertFalse((iso_repo / "skills" / ".agents").exists(), f"Left .agents residue in skills/ for {proj_arg}")
 
     def test_codex_my_request_recovery_and_fork_replay_dedup(self):
         # 1. Newer "## My request:" wrapper recovers human prompt
@@ -1756,17 +1774,21 @@ class TestV66HardeningAuditFixes(unittest.TestCase):
             nip = root / "no_iend.png"
             nip.write_bytes(no_iend_png)
             self.assertFalse(ec.has_picture(nip))
-            # Symlink target must be refused
+            # Symlink target must be refused (skip only if OS denies symlink privilege, e.g. unprivileged Windows)
             outside = root / "secret.txt"
             outside.write_text("keep me", encoding="utf-8")
             cards_dir = root / "cards"
             cards_dir.mkdir()
             link_png = cards_dir / "01-cover.png"
-            link_png.symlink_to(outside)
-            dummy_html = root / "index.html"
-            dummy_html.write_text("<html></html>", encoding="utf-8")
-            self.assertFalse(ec.export_card("chrome", dummy_html, "cover", link_png, (1080, 1440)))
-            self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
+            try:
+                link_png.symlink_to(outside)
+            except OSError:
+                link_png = None
+            if link_png is not None:
+                dummy_html = root / "index.html"
+                dummy_html.write_text("<html></html>", encoding="utf-8")
+                self.assertFalse(ec.export_card("chrome", dummy_html, "cover", link_png, (1080, 1440)))
+                self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
 
 
 class TestV67CollectorShareCard(unittest.TestCase):
@@ -2470,6 +2492,45 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertNotIn("paintCassetteDeck", js_text)
         for token in ("refreshMixtapeUI", "resetMixtapeTransient", "mixtapeSlide.querySelectorAll('.mt-col')"):
             self.assertIn(token, js_text)
+
+    def test_v87_plugin_manifest_and_installer_consistency(self):
+        """Regression guard: plugin & marketplace manifests align on v8.7.0 and valid ./ skill paths."""
+        repo_root = pathlib.Path(__file__).resolve().parent.parent
+        root_manifest = json.loads((repo_root / "plugin.json").read_text(encoding="utf-8"))
+        claude_manifest = json.loads((repo_root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        marketplace = json.loads((repo_root / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(root_manifest["version"], "8.7.0")
+        self.assertEqual(claude_manifest["version"], "8.7.0")
+        self.assertTrue(marketplace.get("description", "").strip())
+        self.assertTrue(marketplace.get("plugins"))
+        for entry in marketplace["plugins"]:
+            self.assertEqual(entry["version"], "8.7.0")
+
+        for name, manifest in (("plugin.json", root_manifest), (".claude-plugin/plugin.json", claude_manifest)):
+            skills = manifest.get("skills", [])
+            self.assertTrue(skills, f"{name} missing skills list")
+            for sp in skills:
+                self.assertTrue(sp.startswith("./"), f"{name} skill path must start with './': {sp}")
+                self.assertNotIn("..", sp, f"{name} skill path must not contain '..': {sp}")
+                self.assertTrue((repo_root / sp / "SKILL.md").is_file(), f"{name} skill path missing SKILL.md: {sp}")
+            desc = manifest.get("description", "")
+            for stale in ("14–20 slide", ">24h workday clock", "model launch speed", "3D isometric activity city", "serpentine thread ribbon"):
+                self.assertNotIn(stale, desc, f"{name} description still references retired feature: {stale}")
+
+        # Windows PowerShell installer stays pure ASCII without UTF-8 BOM and enforces strict binding & realpath checks
+        ps1_bytes = (repo_root / "install.ps1").read_bytes()
+        self.assertFalse(ps1_bytes.startswith(b"\xef\xbb\xbf"), "install.ps1 must not have UTF-8 BOM")
+        self.assertTrue(all(b < 128 for b in ps1_bytes), "install.ps1 must be pure ASCII for PowerShell 5.1 safety")
+        ps1_text = ps1_bytes.decode("ascii")
+        for token in ("[CmdletBinding()]", '[Alias("Symlink")]', '[Alias("h")]', "GetFinalPathNameByHandleW", "export_cards.py"):
+            self.assertIn(token, ps1_text)
+
+        # Chronicle reference has no dead links or retired standalone starship slide anchors
+        chronicle_doc = (repo_root / "skills" / "ai-wrapped" / "references" / "chronicle-2026.md").read_text(encoding="utf-8")
+        self.assertNotIn("deepseek_whale_girl.webp", chronicle_doc)
+        self.assertNotIn("#starship", chronicle_doc)
+        self.assertNotIn("starship-log", chronicle_doc)
 
 
 if __name__ == "__main__":

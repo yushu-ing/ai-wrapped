@@ -1,4 +1,4 @@
-# 2026 科技月报 · 资料与核对口径
+# 2026 科技月报 · 资料与核对口径（v8.7.0）
 
 [双语正文](../assets/chronicle-2026.json)随 Skill 一起发布。每月的个人统计与科技新闻分开呈现。下列链接供编辑核对，渲染器和阅读器均不访问它们。
 
@@ -23,7 +23,7 @@
 - **09.03–29**　9 月 9 日苹果正式发布史上首款折叠屏手机 **iPhone Duo**（7.6 寸内屏 + A20 Pro）与 iPhone 18 Pro；9 月 24 日腾讯发布公告宣布 **QClaw** 停止新用户注册与付费订阅并引导迁移至 WorkBuddy；[GPT-6 Astra](https://openai.com/index/gpt-6-astra/)、[Claude Opus 5.5](https://www.anthropic.com/news/claude-opus-5-5)、[GPT-6.1 Sol](https://openai.com/index/introducing-gpt-6-1-sol/) 与 [Dots](https://openai.com/index/introducing-dots/)。「震惊瘫坐」作为旧梗使用。
 - **10.06–26**　10 月 6 日 OpenAI 公布 `openai/math` 首批 722 份数学手稿；AI 数据中心 HBM4 采购引发全行业内存紧缺（「RAMageddon」）；[Claude Haiku 5.5](https://www.anthropic.com/news/claude-haiku-5-5)、[Gemini 4 Argon](https://ai.google.dev/gemini-api/docs/changelog)（10 月 13 日正式开放）与 [GPT-6.1 Terra](https://openai.com/index/introducing-gpt-6-1-terra/) 相继登场。
 - **11.12–23**　11 月 12 日英伟达（NVIDIA）CEO 黄仁勋宣布辞去总裁、CEO 及董事职务（CFO Colette Kress 任临时 CEO），仅 11 天后（11 月 23 日）董事会全票投票恢复其职务；11 月 19 日 Rockstar Games 正式发售等了 13 年的 **《Grand Theft Auto VI》（GTA VI）**；11 月 18 日 Google 开放 Gemini 4 Neon（模型标识 `gemini-4-neon`）；[星舰第 15 飞](https://www.space.com/news/live/spacex-starship-flight-15-live-updates-nov-14-2026-starship-first-double-landing-attempt)首次由塔臂接住二级飞船；20 日与 23 日分别发布广义黎曼猜想 Lean 4 证明稿与 Valiant 猜想证明稿。
-- **12.01–24**　12 月 1 日伯克希尔-哈撒韦名誉董事长沃伦·巴菲特（Warren Buffett）辞世，享年 96 岁；[GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/)、[Claude 5.6](https://www.anthropic.com/news/claude-opus-5-6) 与 [OpenAI Voyager](https://openai.com/index/voyager/)。GPT-Ada 为受邀预览，片尾的 2027 年台词是一句玩笑。[星舰第 16 飞](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)两级先后由塔臂回收。单独的 `#starship` 实拍页已更新为 **2026 年 12 月 21–22 日第 16 飞当月真实双回收影像**（Booster 23 塔臂回收 + Ship 43 翻转与仰拍筷子夹持）。12 月 24 日 00:00，3 月上线的腾讯 **QClaw** 正式停止运营并下线，全程仅约 9 个月（数据备份保留至 2027 年 3 月 24 日）。
+- **12.01–24**　12 月 1 日伯克希尔-哈撒韦名誉董事长沃伦·巴菲特（Warren Buffett）辞世，享年 96 岁；[GPT-6.3 Astra](https://openai.com/index/introducing-gpt-6-3-astra/)、[Claude 5.6](https://www.anthropic.com/news/claude-opus-5-6) 与 [OpenAI Voyager](https://openai.com/index/voyager/)。GPT-Ada 为受邀预览，片尾的 2027 年台词是一句玩笑。[星舰第 16 飞](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)两级先后由塔臂回收（Booster 23 塔臂回收 + Ship 43 首次双回收，对应里程碑亦收录于 12 月新闻锚点与末页珍藏卡 `12-starship-f16`）。12 月 24 日 00:00，3 月上线的腾讯 **QClaw** 正式停止运营并下线，全程仅约 9 个月（数据备份保留至 2027 年 3 月 24 日）。
 
 ## 短命项目回响（上线 → 停运）
 
@@ -35,7 +35,7 @@
 
 ## 星舰飞行志
 
-`starship-log` 以 2026 年五次发射为分母，单列第 12、13、15 飞的三次助推器返航异常。这里统计的是返航阶段的失利或中止。五次发射都离开发射台，飞船和助推器各有自己的任务目标，不能将三次异常记为三次发射失败。
+2026 年星舰五次发射在对应 05 / 07 / 09 / 11 / 12 五个活跃月的新闻锚点条中以飞次徽章逐月标注，单列第 12、13、15 飞的三次助推器返航异常。这里统计的是返航阶段的失利或中止。五次发射都离开发射台，飞船和助推器各有自己的任务目标，不能将三次异常记为三次发射失败。
 
 - **05.22 · 第 12 飞**　[首飞记录](https://www.space.com/news/live/spacex-starship-flight-12-launch-updates-may-21-2026)记载了第三代星舰与猛禽 3 的首次飞行。飞船按计划溅落印度洋，助推器未完成返航点火。此次原定就不尝试返塔。
 - **07.24 · 第 13 飞**　[飞行报道](https://www.space.com/space-exploration/launches-spacecraft/spacexs-starship-megarocket-makes-the-softest-splashdown-ever-after-launching-next-gen-starlink-satellites-in-flight-13-test-video)记录在亚轨道释放 20 颗第三代星链卫星，卫星按计划再入烧毁。助推器着陆点火失利。
@@ -43,7 +43,7 @@
 - **11.13–14 · 第 15 飞**　[飞行记录](https://www.space.com/news/live/spacex-starship-flight-15-live-updates-nov-14-2026-starship-first-double-landing-attempt)记载助推器因低燃料报警中止返塔。14 日，发射塔首次接住二级飞船。
 - **12.21–22 · 第 16 飞**　[双回收报道](https://www.space.com/space-exploration/launches-spacecraft/spacex-starship-flight-16-ship-landing-holy-grail-of-rocketry-success)按得州当地时间记录两次捕获。21 日接住助推器，22 日接住飞船，算作一次完整双回收。
 
-星舰实拍页（`#starship`）现采用 2026 年 12 月 21–22 日第 16 飞当月双回收剪辑（Booster 23 塔臂回收 + Ship 43 首次双回收）；并在 05 / 07 / 09 / 11 / 12 五个飞行月卡片上逐月标注对应飞次的失利或成功状态。飞行志背景的五条光弧是艺术示意，不能用来读出实际的高度和轨迹。
+05 / 07 / 09 / 11 / 12 五个飞行月的个人月卡底部锚点条会逐月标注对应飞次的返航或成功状态；第 16 飞双回收纪念视觉同时收录于末页盲盒珍藏卡 `12-starship-f16`（署名与出处详见[珍藏卡署名说明](../assets/cards/NOTICE.txt)）。
 
 ## 数学专题
 
@@ -68,8 +68,8 @@
 
 六月只使用品牌标志和大标题。其余月份的两条报道也以品牌标志为主。新闻正文与配图按月绑定，更换报道时一起移除旧配图。
 
-## 八月推屏动画
+## 同人蓝鲸娘珍藏卡署名（`10-blue-whale-girl`）
 
-[鲸鱼娘跑动精灵](../assets/art/deepseek_whale_girl.webp)原设为**上善无形**，DeepSeek 女仆鲸鱼娘二创为 **ZipZipPipe**。二创角色设计标注 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，要求署名、非商业使用和相同方式共享。来源为非官方同人站[蓝色大肥鱼档案馆](https://fisharchive.cc/)和 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning)。所提供的精灵已水平镜像为向左跑动，缩放后打包为 440 × 400 透明 WebP，四帧循环播放。反向阅读时在网页内水平翻转。
+盲盒珍藏卡 [10-blue-whale-girl.webp](../assets/cards/10-blue-whale-girl.webp) 中的同人角色原设为**上善无形**，DeepSeek 女仆鲸鱼娘二创为 **ZipZipPipe**。二创角色设计标注 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，要求署名、非商业使用和相同方式共享，来源为非官方同人站[蓝色大肥鱼档案馆](https://fisharchive.cc/)与 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning)。
 
-[上游素材许可说明](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)将运行时图片与代码许可分开。角色设计的许可与上述项目的 MIT 代码许可均不足以确认跑动精灵可自由再分发。当前保留在本地演示中，公开分发前需单独核实精灵使用权。可在渲染时传 `--no-mascot` 省略精灵及其图片数据。使用时保留[署名与说明](../assets/art/whale-NOTICE.txt)。该同人作品不代表相关品牌的官方立场。
+[上游素材许可说明](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)将运行时图片与代码许可分开，角色设计许可与上述项目的 MIT 代码许可均不足以确认二创图片可自由商业再分发。公开分发前需单独核实图片使用权；可在渲染时传 `--no-mascot` 将该卡从自动盲盒抽卡池中排除。使用时保留[署名与说明](../assets/art/whale-NOTICE.txt)及[珍藏卡署名说明](../assets/cards/NOTICE.txt)。该同人作品不代表相关品牌的官方立场。

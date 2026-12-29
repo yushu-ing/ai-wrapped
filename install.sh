@@ -20,7 +20,7 @@ usage() {
 Usage: ./install.sh [options]
 
 Options:
-  --target <all|antigravity|claude|codex|agents|cursor|workbuddy|codebuddy|openclaw|qclaw>
+  --target <all|antigravity|claude|codex|agents|gemini|opencode|kimi|cursor|workbuddy|codebuddy|openclaw|qclaw>
                                                           Target AI client(s) (default: all)
   --project <path>                                        Install into <path>/.agents/skills/ai-wrapped
   --symlink                                               Use symlinks instead of copying (auto-syncs with git pull)
@@ -51,18 +51,62 @@ fi
 
 resolve_path() {
   local target="$1"
-  if [[ -d "${target}" ]]; then
-    (cd "${target}" 2>/dev/null && pwd -P)
-    return 0
+  if [[ "${target}" != /* ]]; then
+    target="$(pwd -P)/${target}"
   fi
-  local parent base
-  parent="$(dirname "${target}")"
-  base="$(basename "${target}")"
-  if [[ -d "${parent}" ]]; then
-    printf '%s/%s\n' "$(cd "${parent}" 2>/dev/null && pwd -P)" "${base}"
+  while [[ "${target}" != "/" && "${target}" == */ ]]; do
+    target="${target%/}"
+  done
+
+  local cur="${target}"
+  local suffix=""
+  while [[ ! -d "${cur}" ]]; do
+    local base parent
+    base="$(basename "${cur}")"
+    parent="$(dirname "${cur}")"
+    if [[ "${parent}" == "${cur}" ]]; then
+      break
+    fi
+    if [[ -n "${suffix}" ]]; then
+      suffix="${base}/${suffix}"
+    else
+      suffix="${base}"
+    fi
+    cur="${parent}"
+  done
+
+  local resolved
+  if [[ -d "${cur}" ]]; then
+    resolved="$(cd "${cur}" 2>/dev/null && pwd -P)" || resolved="${cur}"
   else
-    printf '%s\n' "${target}"
+    resolved="${cur}"
   fi
+
+  if [[ -n "${suffix}" ]]; then
+    local -a parts=()
+    IFS='/' read -r -a parts <<< "${suffix}"
+    local comp
+    for comp in ${parts[@]+"${parts[@]}"}; do
+      if [[ -z "${comp}" || "${comp}" == "." ]]; then
+        continue
+      elif [[ "${comp}" == ".." ]]; then
+        if [[ "${resolved}" != "/" ]]; then
+          resolved="$(dirname "${resolved}")"
+        fi
+      else
+        if [[ "${resolved}" == "/" ]]; then
+          resolved="/${comp}"
+        else
+          resolved="${resolved}/${comp}"
+        fi
+      fi
+      if [[ -d "${resolved}" ]]; then
+        resolved="$(cd "${resolved}" 2>/dev/null && pwd -P)" || true
+      fi
+    done
+  fi
+
+  printf '%s\n' "${resolved}"
 }
 
 is_same_or_nested() {
@@ -76,21 +120,20 @@ SRC_REAL="$(resolve_path "${SKILL_SRC}")"
 install_one() {
   local dest_parent="$1"
   local dest="${dest_parent}/${SKILL_NAME}"
-  local dest_real=""
+  local dest_parent_real dest_real
 
+  dest_parent_real="$(resolve_path "${dest_parent}")"
   if [[ -L "${dest}" ]]; then
-    dest_real=""
+    dest_real="${dest_parent_real%/}/${SKILL_NAME}"
   elif [[ -e "${dest}" ]]; then
     dest_real="$(resolve_path "${dest}")"
-  elif [[ -d "${dest_parent}" ]]; then
-    dest_real="$(resolve_path "${dest}")"
+  else
+    dest_real="${dest_parent_real%/}/${SKILL_NAME}"
   fi
 
-  if [[ -n "${dest_real}" ]]; then
-    if is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"; then
-      echo "Refused (destination overlaps skill source or repo): ${dest}" >&2
-      return 1
-    fi
+  if is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"; then
+    echo "Refused (destination overlaps skill source or repo): ${dest}" >&2
+    return 1
   fi
 
   if [[ "${UNINSTALL}" == true ]]; then
@@ -100,6 +143,9 @@ install_one() {
     elif [[ -d "${dest}" ]]; then
       rm -rf "${dest}"
       echo "Removed: ${dest}"
+    elif [[ -e "${dest}" ]]; then
+      rm -f "${dest}"
+      echo "Removed: ${dest}"
     else
       echo "Not installed: ${dest}"
     fi
@@ -107,8 +153,13 @@ install_one() {
   fi
 
   mkdir -p "${dest_parent}"
-  dest_real="$(resolve_path "${dest}")"
-  if [[ ! -L "${dest}" ]] && (is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"); then
+  dest_parent_real="$(resolve_path "${dest_parent}")"
+  if [[ -L "${dest}" ]]; then
+    dest_real="${dest_parent_real%/}/${SKILL_NAME}"
+  else
+    dest_real="$(resolve_path "${dest}")"
+  fi
+  if is_same_or_nested "${dest_real}" "${SRC_REAL}" || is_same_or_nested "${dest_real}" "${REPO_REAL}"; then
     echo "Refused (destination overlaps skill source or repo): ${dest}" >&2
     return 1
   fi
@@ -149,7 +200,14 @@ install_one() {
       find "$stage" -type f -name "*.pyc" -delete
       chmod +x "$stage/scripts/"*.py 2>/dev/null || true
     fi
-    for required in SKILL.md scripts/collect_chats.py scripts/render_wrapped.py; do
+    for required in \
+      SKILL.md \
+      scripts/collect_chats.py \
+      scripts/render_wrapped.py \
+      scripts/export_cards.py \
+      assets/chronicle-2026.json \
+      assets/cards/catalog.json \
+      assets/family-mono-icons.json; do
       if [[ ! -f "$stage/$required" ]]; then
         echo "Error: staged skill missing $required for $dest" >&2
         exit 1
@@ -186,20 +244,22 @@ case "${TARGET}" in
       "${HOME}/.codex/skills"
       "${HOME}/.agents/skills"
     )
-    for opt in .gemini .config/opencode .kimi; do
-      [[ -d "$HOME/$opt" ]] && TARGET_DIRS+=("$HOME/$opt/skills")
+    # Detect optional clients BEFORE installing core targets; never treat bare ~/.gemini
+    # (created by Antigravity's ~/.gemini/config/skills) as a Gemini CLI installation.
+    if [[ -d "${HOME}/.gemini/skills" || -d "${HOME}/.gemini/tmp" || -f "${HOME}/.gemini/settings.json" ]]; then
+      TARGET_DIRS+=("${HOME}/.gemini/skills")
+    fi
+    for opt in .config/opencode .kimi .cursor .workbuddy-ai .workbuddy .codebuddy .openclaw .qclaw; do
+      [[ -d "${HOME}/${opt}" ]] && TARGET_DIRS+=("${HOME}/${opt}/skills")
     done
-    [[ -d "${HOME}/.cursor" ]] && TARGET_DIRS+=("${HOME}/.cursor/skills")
-    [[ -d "${HOME}/.workbuddy-ai" ]] && TARGET_DIRS+=("${HOME}/.workbuddy-ai/skills")
-    [[ -d "${HOME}/.workbuddy" ]] && TARGET_DIRS+=("${HOME}/.workbuddy/skills")
-    [[ -d "${HOME}/.codebuddy" ]] && TARGET_DIRS+=("${HOME}/.codebuddy/skills")
-    [[ -d "${HOME}/.openclaw" ]] && TARGET_DIRS+=("${HOME}/.openclaw/skills")
-    [[ -d "${HOME}/.qclaw" ]] && TARGET_DIRS+=("${HOME}/.qclaw/skills")
     ;;
   antigravity) TARGET_DIRS=("${HOME}/.gemini/config/skills") ;;
   claude)      TARGET_DIRS=("${HOME}/.claude/skills") ;;
   codex)       TARGET_DIRS=("${HOME}/.codex/skills") ;;
   agents)      TARGET_DIRS=("${HOME}/.agents/skills") ;;
+  gemini)      TARGET_DIRS=("${HOME}/.gemini/skills") ;;
+  opencode)    TARGET_DIRS=("${HOME}/.config/opencode/skills") ;;
+  kimi)        TARGET_DIRS=("${HOME}/.kimi/skills") ;;
   cursor)      TARGET_DIRS=("${HOME}/.cursor/skills") ;;
   workbuddy)   TARGET_DIRS=("${HOME}/.workbuddy-ai/skills" "${HOME}/.workbuddy/skills") ;;
   codebuddy)   TARGET_DIRS=("${HOME}/.codebuddy/skills") ;;

@@ -1,10 +1,10 @@
-# AI Wrapped 8.2 · 我的年度 AI 报告
+# AI Wrapped 8.7.0 · 我的年度 AI 报告
 
 从第一句提问，到年度账单、24 小时并行协作对比与 16 款 3D 盲盒珍藏卡，AI Wrapped 把本地和网页导出的对话做成一本清爽耐看的年度报告。打开报告默认读中文，在顶部工具栏可一键切到英文。
 
-## v8.2 这一版有什么（去 AI 味无框排版 × 原创视觉 × 极致减脂）
+## v8.7.0 这一版有什么（去 AI 味无框排版 × 原创视觉 × 极致减脂）
 
-- **黄金 14–20 页极简节奏，单文件大幅减重。** 彻底删去重复的独立封面、四季、星轨、星舰、皇冠、旧版三色海报与尾声页，删除 9 个重体积旧素材（~2.3 MB），并将 2026 年所有空白月折叠为一页「科技快进总览（`before-active`）」。有记录的活跃月采用「1 页个人月卡 + 底部新闻锚点条」，点「月报 ↗」可按需展开双语全文，不再强迫连滑两倍页数。
+- **自适应 10–23 页极简节奏（常见 13–19 页），单文件大幅减重。** 彻底删去重复的独立封面、四季、星轨、星舰、皇冠、旧版三色海报与尾声页，删除 9 个重体积旧素材（~2.3 MB），并将 2026 年所有空白月折叠为一页「科技快进总览（`before-active`）」。有记录的活跃月采用「1 页个人月卡 + 底部新闻锚点条」，点「月报 ↗」可按需展开双语全文，不再强迫连滑两倍页数。
 - **总览 × 人机字海硬刚（`numbers`）+ 搭档 × 模型主权色带（`apps`）。** 同屏展示年度四大核心指标、真实人类输出 vs AI 回复字数倍率、《三体》/A4 纸折算与过滤注入量；搭档页整合 4090 黑胶转盘、每日模型主权色带、清洗掉推理档位后缀的 Top 模型榜与 Claude 封号雷达。
 - **五大原创深度数据章节与网易云 × 工作室风交互 Canvas 引擎：**
   - **阵营迁徙（`families`）**：按活跃周期自适应月/周/日堆叠图，量化你的模型主力迁移与换挡次数。
@@ -22,6 +22,11 @@
 ```bash
 # 推荐：通用 Skills CLI（自动识别 30+ AI 客户端）
 npx skills add yushu-ing/ai-wrapped
+```
+
+```text
+# Claude Code 官方插件市场（2.1.275+ 一步安装）
+/plugin install ai-wrapped --marketplace yushu-ing/ai-wrapped
 ```
 
 ```bash
@@ -49,11 +54,11 @@ python3 skills/ai-wrapped/scripts/render_wrapped.py --metrics ~/AI-Wrapped/2026/
 ```
 
 - `--year auto` 在 1–2 月会优先选取记录更完整的上一年（方便跨年后补做年终总结），其余月份优先当年，当年不足 5 条消息时选择记录最多的可用年份。`--year all` 按历年同月汇总，保留闰日。
-- `--tz Asia/Shanghai` 可指定统计时区（不传时按每条记录发生时的本机系统时区自动遵循夏令时）。`--as-of 2026-12-23T14:00:00+08:00`（支持 `Z` 后缀）将采集范围限定到该时刻，包含边界。
+- `--tz Asia/Shanghai` 可指定统计时区（不传时按每条记录发生时的本机系统时区自动遵循夏令时；Windows 若未安装 `tzdata` 包，显式指定欧美夏令时地区会回退到固定标准时差，如需精算夏令时可执行 `pip install tzdata` 或不传 `--tz` 沿用本机时区）。`--as-of 2026-12-23T14:00:00+08:00`（支持 `Z` 后缀）将采集范围限定到该时刻，包含边界。
 - `--sources codex,claude-code` 或 `--exclude cursor` 可限定本机范围；`--import ~/Downloads/chatgpt-export.zip` 可重复传入，`--scan-downloads` 自动扫描下载目录常见导出包；`--include-subagents` 可把后台子代理计入主报告，`--max-samples-per-month N` 与 `--max-digest-chars N` 控制摘要抽样规模。
 - 「Claude 封号雷达」只统计所选聊天和本地错误记录里的疑似事件，72 小时内的重复线索归为一组；未用过 Claude 不会误判为 0 封号。知道全年实际总数时，可传 `--claude-bans 2` 或 `--claude-bans 0` 覆盖展示值。它不会查询账号状态。
 - 采集器写出 `raw-metrics.json` 和 `prompt-digest.md`。助手根据[文案指南](skills/ai-wrapped/references/editorial-guide.md)编写 `editorial.json`，重新渲染时传入 `--editorial ~/AI-Wrapped/2026/editorial.json`。省略该参数会使用数据生成的默认文案，已有的编辑稿会保留。
-- 在输出目录用系统浏览器（Safari / Chrome / Edge）打开 `index.html` 阅读，`wrapped-summary.md` 适合存档。发微信/朋友圈推荐点击倒数第二页的「下载卡片 / 分享」直接存图（微信等受限环境自动支持长按保存）。
+- 在输出目录用系统浏览器（Safari / Chrome / Edge）打开 `index.html` 阅读，`wrapped-summary.md` 适合存档。发微信/朋友圈推荐点击最后一页珍藏卡的「下载卡片 / 分享」直接存图（微信等受限环境自动支持长按保存）。
 
 ## 两种读法
 
@@ -121,7 +126,7 @@ python3 skills/ai-wrapped/scripts/export_cards.py \
 | 四月 | [NASA Artemis II Earthset on the Far Side (`art002e021219`)](https://images.nasa.gov/details/art002e021219) | NASA Public Domain（美国联邦政府公共领域免版权），2026 年 4 月 6 日猎户座月球背面实拍 |
 | 五月 | [SpaceX Starship ignition during IFT-5](https://commons.wikimedia.org/wiki/File:SpaceX_Starship_ignition_during_IFT-5.jpg) | Steve Jurvetson，[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)。第 5 飞资料图经裁切缩放，正文讲述第 12 飞 |
 
-八月动画的鲸鱼娘原设为**上善无形**，女仆鲸鱼娘二创为 **ZipZipPipe**（[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，署名、非商业、相同方式共享）。四帧奔跑精灵来自非官方[蓝色大肥鱼档案馆](https://fisharchive.cc/)与 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)。上游将代码与运行时图片的权限分开。当前精灵用于本地演示，公开分发前须单独确认图片授权。可用 `--no-mascot` 生成不含该素材的横推版。详见[角色署名](skills/ai-wrapped/assets/art/whale-NOTICE.txt)与[月报资料](skills/ai-wrapped/references/chronicle-2026.md)。
+珍藏卡 `10-blue-whale-girl`（蓝鲸娘）使用的同人角色原设为**上善无形**，女仆鲸鱼娘二创为 **ZipZipPipe**（[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，署名、非商业、相同方式共享），来源为非官方[蓝色大肥鱼档案馆](https://fisharchive.cc/)与 [EDMOK/fishrunning](https://github.com/EDMOK/fishrunning/blob/github-public/ASSET-LICENSE.md)。上游将代码与运行时图片的权限分开，公开分发前须单独确认图片授权；渲染时传入 `--no-mascot` 可在自动盲盒抽卡池中排除该珍藏卡。其余第三方珍藏卡图（如 `09-naiwa-wanderer`、`12-starship-f16`）的出处与声明详见[珍藏卡署名说明](skills/ai-wrapped/assets/cards/NOTICE.txt)、[角色署名](skills/ai-wrapped/assets/art/whale-NOTICE.txt)与[月报资料](skills/ai-wrapped/references/chronicle-2026.md)。
 
 ## 隐私与验证
 
@@ -139,6 +144,6 @@ python3 tests/render_fixture.py --all-active ./my-ai-wrapped/all-active
 node tests/check_layout.cjs ./my-ai-wrapped/all-active/index.html
 ```
 
-动态测试会读取 WebGL 像素、检查七段影片在九处的播放和遮挡情况，并用滚轮、拖动、触摸和键盘验证两条新闻的次序、反向翻页、鲸鱼娘推屏和语言切换。布局测试用模拟的 60 Hz 和 120 Hz 时间戳检查动画时长。实际帧率取决于设备。
+动态测试会读取真实 WebGL 像素、检查 4 段 4090 视频的播放与遮挡情况，并用滚轮、拖动、触摸和键盘验证双语新闻展开/返回、反向翻页、全交互图表（阵营图例、声纹、最长深聊柱图、3D 卡背）与语言切换。布局测试用模拟的 60 Hz 和 120 Hz 时间戳检查动画时长。实际帧率取决于设备。
 
-视觉设计参考网易云音乐年度听歌报告。得意黑子集 Wrapped Display 按 [SIL OFL 1.1](skills/ai-wrapped/assets/fonts/OFL.txt) 分发。多数品牌 SVG 来自 [Lobe Icons](skills/ai-wrapped/assets/logos/LICENSE)，Lucide 与 Feather 许可保存在图标文件中。应用图标、品牌标识与 SpaceX 影像的权利归各自权利人。相关说明见[视觉与导出规范](skills/ai-wrapped/references/spotify-design-spec.md)。
+视觉设计参考网易云音乐年度听歌报告。内嵌的 8 套开源字体子集均按 [SIL OFL 1.1](skills/ai-wrapped/assets/fonts/OFL.txt) 分发（上游清单见 [FONTS-NOTICE.txt](skills/ai-wrapped/assets/fonts/FONTS-NOTICE.txt)）。多数品牌 SVG 来自 [Lobe Icons](skills/ai-wrapped/assets/logos/LICENSE)（MIT）与 Simple Icons（CC0），Lucide 与 Feather 许可保存在图标文件中。应用图标、品牌标识与 SpaceX 影像的权利归各自权利人。相关说明见[视觉与导出规范](skills/ai-wrapped/references/spotify-design-spec.md)。

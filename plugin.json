@@ -1,8 +1,8 @@
 {
   "name": "ai-wrapped",
-  "version": "8.4.0",
-  "description": "Offline AI year in review v8: compressed 14–20 slide story deck combining multi-source chat histories with T3-inspired Agent orchestration (>24h workday clock, concurrency, away-work, cross-model handoffs), equivalent API compute spend, model launch speed, 3D isometric activity city, serpentine thread ribbon, 16-edition 4090 Blender 3D collector card with sculpted back, and optional bonus 403 arcade modal.",
+  "version": "8.7.0",
+  "description": "Offline AI year in review v8.7: frameless NetEase-inspired story deck combining 20+ local & web chat histories with model family shift, API-equivalent annual bill, 24h vs peak-day parallel AI orchestration, 365-day starlight activity pulse, #01 longest chat daily bars, 16-edition 4090 Blender 3D blind-box collector card with sculpted back, and optional on-demand 403 arcade modal.",
   "skills": [
-    "skills/ai-wrapped"
+    "./skills/ai-wrapped"
   ]
 }

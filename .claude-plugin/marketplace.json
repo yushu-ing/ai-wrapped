@@ -1,5 +1,6 @@
 {
   "name": "yushu-ai-wrapped",
+  "description": "Official Yushu Studio plugin marketplace featuring AI Wrapped — an offline monthly and yearly AI Year-in-Review report generator.",
   "owner": {
     "name": "Yushu Studio",
     "url": "https://github.com/yushu-ing"
@@ -9,7 +10,7 @@
       "name": "ai-wrapped",
       "source": "./",
       "description": "Build an offline, NetEase Cloud Music–inspired monthly and yearly AI Year-in-Review from 20+ local AI tools and web exports.",
-      "version": "8.4.0",
+      "version": "8.7.0",
       "skills": [
         "./skills/ai-wrapped"
       ]

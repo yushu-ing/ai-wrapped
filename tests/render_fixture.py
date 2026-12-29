@@ -35,7 +35,7 @@ def example_metrics(first_month=7):
                 ))
             sessions.append(cc.SessionRec(app, name, f"demo-{month}-{day}", title=f"{month} 月的月相日历",
                                           project="MoonCalendar", messages=messages))
-    # Add one multi-day long thread so mixtape serpentine ribbon is exercised
+    # Add one multi-day long thread so mixtape daily bars are exercised
     long_msgs = []
     base = dt.datetime(2026, 11, 2, 10, 0, tzinfo=dt.timezone.utc).timestamp()
     for d in range(4):
@@ -50,6 +50,12 @@ def example_metrics(first_month=7):
 
 
 if __name__ == "__main__":
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("--all-active", action="store_true", help="Exercise both halves of each poster and reader layout")
