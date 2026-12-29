@@ -74,10 +74,20 @@ def find_browsers() -> List[str]:
             if found:
                 candidates.append(found)
     else:
-        for cmd in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"):
+        for cmd in (
+            "google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
+            "microsoft-edge", "microsoft-edge-stable", "brave-browser",
+        ):
             found = shutil.which(cmd)
             if found:
                 candidates.append(found)
+        candidates.extend([
+            "/opt/google/chrome/chrome",
+            "/snap/bin/chromium",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/usr/bin/microsoft-edge-stable",
+        ])
 
     browsers = []
     seen = set()
@@ -346,33 +356,40 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
 
     query = urlencode({"card": card_id, "theme": theme, "side": side, "lang": lang, "edition": edition})
     file_url = html_path.resolve().as_uri() + "?" + query
-    profile_dir = _make_ascii_profile_dir(out_dir)
+    profile_dirs: List[pathlib.Path] = []
     token = secrets.token_hex(6)
     dest = out_dir / f".aiw-{os.getpid()}-{token}.tmp.png"
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        base_cmd = [
-            browser, "--headless=new", "--hide-scrollbars", "--no-first-run",
-            "--disable-background-networking", "--disable-extensions",
-            f"--user-data-dir={_win_short_path(profile_dir)}",
-            "--force-device-scale-factor=2", "--run-all-compositor-stages-before-draw",
-            "--virtual-time-budget=3000",
-            f"--window-size={w // 2},{h // 2}", f"--screenshot={_win_short_path(dest)}", file_url,
-        ]
-        attempts = [base_cmd]
         system = platform.system()
-        if system in ("Linux", "Windows"):
-            flags = ["--disable-gpu"]
-            if system == "Linux":
-                flags.append("--disable-dev-shm-usage")
-            attempts.append(base_cmd[:-1] + flags + [file_url])
+        extra_sets: List[List[str]] = [[]]
+        if system == "Darwin":
+            extra_sets.append(["--disable-gpu"])
+            extra_sets.append(["--disable-gpu"])
+        elif system == "Linux":
+            extra_sets.append(["--disable-gpu", "--disable-dev-shm-usage"])
+        else:
+            extra_sets.append(["--disable-gpu"])
+
         ok = False
-        for cmd in attempts:
+        last_error = "Could not export PNG"
+        for extra_flags in extra_sets:
             if dest.exists():
                 dest.unlink(missing_ok=True)
+            profile_dir = _make_ascii_profile_dir(out_dir)
+            profile_dirs.append(profile_dir)
+            cmd = [
+                browser, "--headless=new", "--hide-scrollbars", "--no-first-run",
+                "--disable-background-networking", "--disable-extensions",
+                f"--user-data-dir={_win_short_path(profile_dir)}",
+                "--force-device-scale-factor=2", "--run-all-compositor-stages-before-draw",
+                "--virtual-time-budget=3000",
+                f"--window-size={w // 2},{h // 2}", f"--screenshot={_win_short_path(dest)}",
+                *extra_flags, file_url,
+            ]
             try:
                 proc = subprocess.run(
-                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                     timeout=40, creationflags=creationflags,
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
@@ -381,7 +398,17 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
             if proc.returncode == 0 and png_size(dest) == size and has_picture(dest):
                 ok = True
                 break
-            last_error = f"exit code {proc.returncode}" if proc.returncode else "invalid or blank PNG"
+            stderr_tail = ""
+            raw_err = getattr(proc, "stderr", None)
+            if isinstance(raw_err, bytes):
+                stderr_tail = raw_err.decode("utf-8", errors="replace")
+            elif isinstance(raw_err, str):
+                stderr_tail = raw_err
+            if stderr_tail:
+                lines = [ln.strip() for ln in stderr_tail.splitlines() if ln.strip()]
+                stderr_tail = " | ".join(lines[-3:])[-240:]
+            base_err = f"exit code {proc.returncode}" if proc.returncode else "invalid or blank PNG"
+            last_error = f"{base_err} ({stderr_tail})" if stderr_tail else base_err
         if not ok:
             if errors is not None:
                 errors.append(f"{browser}: {last_error}")
@@ -397,10 +424,11 @@ def export_card(browser: str, html_path: pathlib.Path, card_id: str, out_png: pa
             dest.unlink(missing_ok=True)
         except OSError:
             pass
-        try:
-            shutil.rmtree(profile_dir)
-        except OSError:
-            pass
+        for profile_dir in profile_dirs:
+            try:
+                shutil.rmtree(profile_dir)
+            except OSError:
+                pass
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -414,8 +442,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--html", required=True, help="Path to generated index.html")
     parser.add_argument("--out", default=None, help="Directory for exported PNG cards (default: <html_dir>/cards)")
     parser.add_argument("--preset", choices=list(ASPECT_PRESETS.keys()), default="card", help="Aspect ratio preset: story (9:16), card (3:4, default), poster (4:3)")
-    parser.add_argument("--cards", default="core", help="core, months, news (standalone stories), all, or comma-separated IDs")
-    parser.add_argument("--theme", choices=("blue", "green", "red"), default="blue", help="Finale poster theme")
+    parser.add_argument("--cards", default="core", help="core, months, all, or comma-separated IDs")
+    parser.add_argument("--theme", choices=("blue", "green", "red"), default="blue", help=argparse.SUPPRESS)
     parser.add_argument("--side", choices=("A", "B"), default="A", help="Card side for opening and share-card (A=front, B=back)")
     parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Report language, including news and captions")
     parser.add_argument("--edition", choices=("auto", "full"), default="auto",
@@ -440,8 +468,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     index = CardIndex()
     index.feed(html_path.read_text(encoding="utf-8"))
     card_ids = select_cards(args.cards, index.ids)
-    if not card_ids or any(cid not in index.ids or not cid.replace("-", "").isalnum() for cid in card_ids):
-        parser.error("Unknown or missing card ID. Available: " + ", ".join(index.ids))
+    unknown = [cid for cid in card_ids if cid not in index.ids or not cid.replace("-", "").isalnum()]
+    if not card_ids or unknown:
+        failed_ids = unknown if unknown else [args.cards]
+        msg = "Unknown or missing card ID. Available: " + ", ".join(index.ids)
+        print(
+            json.dumps(
+                {
+                    "status": "error",
+                    "error": msg,
+                    "failed": failed_ids,
+                    "available": list(index.ids),
+                },
+                ensure_ascii=False,
+            )
+        )
+        parser.error(msg)
     size = ASPECT_PRESETS[args.preset]
     exported = []
     failed = []

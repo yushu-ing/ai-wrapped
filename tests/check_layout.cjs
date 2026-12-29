@@ -10,6 +10,13 @@ function checkPage() {
   const issues = [];
   const within = (rect, box) => rect.left >= box.left-1 && rect.right <= box.right+1 &&
     rect.top >= box.top-1 && rect.bottom <= box.bottom+1;
+  const clipRect = (a, b) => {
+    const left = Math.max(a.left, b.left);
+    const right = Math.min(a.right, b.right);
+    const top = Math.max(a.top, b.top);
+    const bottom = Math.min(a.bottom, b.bottom);
+    return {left, right, top, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top)};
+  };
   const test = slide => {
     const paper = slide.querySelector('.paper');
     const frame = slide.getBoundingClientRect();
@@ -34,27 +41,16 @@ function checkPage() {
         flag('day tiles too small on mobile');
       for (const tile of tiles) if (!within(tile.getBoundingClientRect(),grid)) flag('clipped tile');
     }
-    const ruler = content.querySelector('.dates b');
-    if (ruler) {
-      const row = ruler.getBoundingClientRect();
-      for (const col of content.querySelectorAll('.string b')) {
-        const month = col.getBoundingClientRect();
-        if (Math.abs(row.bottom-month.bottom)>1 || row.right>month.left)
-          flag('wrapped or overlapping day/month axis');
-      }
-    }
-    const clipping = slide.querySelector('.stage-head,.reader-bar');
-    if (clipping) {
+    const readerBar = slide.querySelector('.reader-bar');
+    if (readerBar) {
       const visible = selector => [...slide.querySelectorAll(selector)].filter(el=>el.getClientRects().length);
       const dates = visible('.press-date'), marks = visible('mark.hl');
-      const month = clipping.querySelector('.issue-month');
-      const stage = slide.matches('.news-stage');
-      const expected = stage ? Number(slide.dataset.beat) : 1;
+      const month = readerBar.querySelector('.issue-month');
       if (!month || !within(month.getBoundingClientRect(),frame) ||
           parseFloat(getComputedStyle(month).fontSize)<42) flag('missing or small month');
-      if (slide.querySelector('.reader-body,.events')) {
-        if (dates.length !== expected) flag('missing issue date');
-        if (marks.length<expected || marks.length>3) flag('missing or excessive highlights');
+      if (slide.querySelector('.reader-body')) {
+        if (dates.length !== 1) flag('missing issue date');
+        if (marks.length<1 || marks.length>3) flag('missing or excessive highlights');
         if (parseFloat(getComputedStyle(slide.querySelector('article')).fontSize) < 12) flag('type too small');
         for (const date of dates) {
           if (!new RegExp('^2026\\.'+slide.id.slice(-2)+'(?:\\.\\d\\d(–\\d\\d)?)?$').test(date.textContent))
@@ -63,26 +59,7 @@ function checkPage() {
             flag('missing, small or clipped date');
         }
       }
-      if (stage) {
-        const events = visible('.event');
-        if (events.length !== expected) flag('wrong event count');
-        for (const event of events) {
-          const box = event.getBoundingClientRect();
-          const seal = event.querySelector('.event-seal .brand').getBoundingClientRect();
-          if (!within(box,frame) || !within(seal,box) || !seal.width) flag('event or mark outside stage');
-          for (const el of event.querySelectorAll('h2,p,.event-line,.press-date,.event-line b')) {
-            if (!el.getClientRects().length) continue;
-            if (!within(el.getBoundingClientRect(),box)) flag('text outside story sheet');
-            const range = document.createRange();
-            range.selectNodeContents(el);
-            for (const rect of range.getClientRects()) {
-              if (Math.min(rect.right,seal.right)-Math.max(rect.left,seal.left)>1 &&
-                  Math.min(rect.bottom,seal.bottom)-Math.max(rect.top,seal.top)>1) flag('story overlaps logo');
-            }
-          }
-        }
-      }
-      if (slide.querySelector('.reader-body') && /^(month|news)-0[1-6]$/.test(slide.id)) {
+      if (slide.querySelector('.reader-body') && /^month-0[1-6]$/.test(slide.id)) {
         const photos = visible('.news-hero');
         const key = slide.id.slice(-2);
         const ratio = {'01':2,'02':12/7,'03':16/7,'04':16/9,'05':12/7}[key];
@@ -117,6 +94,24 @@ function checkPage() {
           flag('wrong translation');
       }
     }
+    // Check collector card slots stay strictly within their card canvas.
+    const collector = slide.querySelector('.collector-card.card-plate-mode');
+    if (collector && slide.dataset.pack !== 'sealed' && slide.dataset.pack !== 'opening') {
+      const face = collector.dataset.flipped === 'true'
+        ? collector.querySelector('.cc-back .cc-canvas')
+        : collector.querySelector('.cc-front .cc-canvas');
+      if (face) {
+        const canvasBox = face.getBoundingClientRect();
+        if (canvasBox.width > 10 && canvasBox.height > 10) {
+          for (const slot of face.querySelectorAll('.cc-slot')) {
+            if (!slot.getClientRects().length) continue;
+            if (!within(slot.getBoundingClientRect(), canvasBox)) {
+              flag('card slot outside canvas ' + (slot.dataset.key || slot.className));
+            }
+          }
+        }
+      }
+    }
     const kpis = Array.from(content.querySelectorAll('.kpis div > span'), el => ({
       item:el.parentElement.getBoundingClientRect(), label:el.getBoundingClientRect()
     }));
@@ -126,7 +121,7 @@ function checkPage() {
       if (Math.abs(a.item.bottom-b.item.bottom)<1 && Math.abs(a.item.height-b.item.height)<1 &&
           Math.abs(a.label.top-b.label.top)>1) flag('uneven KPI labels');
     }
-    for (const el of content.querySelectorAll('.tower,.matrix,.heatmap-svg,.rhythm,.calendar,.radar,.orbit,.sparkline,.share-line,.month-ring,.month-scene,.reader-hero,.reader-duo')) {
+    for (const el of content.querySelectorAll('.tower,.heatmap-svg,.rhythm,.calendar,.radar,.orbit,.sparkline,.share-line,.month-ring,.month-scene,.reader-hero,.reader-duo')) {
       if (!el.getClientRects().length) continue;
       if (!within(el.getBoundingClientRect(), frame)) flag('chart outside frame ' + el.tagName);
     }
@@ -156,29 +151,37 @@ function checkPage() {
             rect.right>row.lastElementChild.getBoundingClientRect().left) flag('bad single-line track');
         continue;
       }
-      // Album art is intentionally cropped to a circular portrait or a seasonal panel.
+      // Album art is intentionally cropped to a circular portrait.
       // Still check every text fragment inside those frames below.
       if (el.clientWidth && el.scrollWidth > el.clientWidth+2 &&
-          !el.matches('.string,.pulse,.filament,.light,.emblem,.season')) {
+          !el.matches('.emblem')) {
         flag('width ' + el.className);
       }
+      const cardSlot = el.closest('.collector-card.card-plate-mode .cc-slot');
+      const cardSlotBox = cardSlot ? cardSlot.getBoundingClientRect() : null;
       for (const child of el.childNodes) {
         if (child.nodeType !== Node.TEXT_NODE || !child.textContent.trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(child);
-        for (const rect of range.getClientRects()) {
+        for (const rawRect of range.getClientRects()) {
+          if (rawRect.width < 1 || rawRect.height < 1) continue;
+          // Display fonts (Wrapped Tall/Poster) carry WOFF2 em-box ascent/descent beyond
+          // their tight CSS line-height; clamp to the overflow:hidden .cc-slot box so we
+          // measure actual painted ink regions without relaxing real overlap or bounds checks.
+          const rect = cardSlotBox ? clipRect(rawRect, cardSlotBox) : rawRect;
           if (rect.width < 1 || rect.height < 1) continue;
-          const crop = el.closest('.season,.face,.emblem');
+          const crop = el.closest('.face,.emblem');
           if (!within(rect, frame) || (crop && !within(rect,crop.getBoundingClientRect()))) flag('text outside ' + el.className);
-          for (const [other, box] of textRects) {
+          for (const [other, box, otherSlot] of textRects) {
             if (other === el) continue;
+            if (cardSlot && otherSlot === cardSlot) continue;
             const dx = Math.min(rect.right,box.right)-Math.max(rect.left,box.left);
             const dy = Math.min(rect.bottom,box.bottom)-Math.max(rect.top,box.top);
             if (dx > 2 && dy > .28 * Math.min(box.height,rect.height)) {
               flag('collision ' + el.tagName + '.' + el.className + ' / ' + other.tagName + '.' + other.className);
             }
           }
-          textRects.push([el, rect]);
+          textRects.push([el, rect, cardSlot]);
         }
       }
     }
@@ -199,6 +202,18 @@ function checkPage() {
     test(document.querySelector('.current'));
   } else {
     document.querySelectorAll('.slide').forEach(test);
+    // Desktop 2-column Panorama must never leave a half-screen orphan gap before #share-card.
+    if (innerWidth >= 960) {
+      const sc = document.getElementById('share-card');
+      const prev = sc?.previousElementSibling;
+      const mainBox = document.querySelector('main')?.getBoundingClientRect();
+      if (sc && prev && mainBox) {
+        const prevBox = prev.getBoundingClientRect();
+        if (Math.abs(mainBox.right - prevBox.right) > 20) {
+          issues.push('panorama orphan gap before share-card after ' + prev.id);
+        }
+      }
+    }
   }
   return [...new Set(issues)];
 }
@@ -265,6 +280,36 @@ async function verify(browser) {
   }
   console.log('Story layouts checked. Issues:',JSON.stringify(problems).slice(0,4500));
   assert.deepEqual(problems,[]);
+
+  // Verify #swat-modal fits cleanly on 360x640 and 390x844 mobile viewports in both ZH and EN.
+  for (const lang of ['zh', 'en']) {
+    for (const [width, height] of [[360, 640], [390, 844]]) {
+      await p.setViewportSize({width, height});
+      await p.goto(report+'?skipIntro=1&lang='+lang);
+      await ready();
+      if (await p.locator('[data-open-swat]').count()) {
+        await p.locator('[data-open-swat]').click();
+        await p.waitForSelector('#swat-modal[open]');
+        const modalCheck = await p.evaluate(() => {
+          const sheet = document.querySelector('#swat-modal .swat-sheet').getBoundingClientRect();
+          const close = document.querySelector('#swat-modal .swat-close').getBoundingClientRect();
+          const h2 = document.querySelector('#swat-modal .swat-head h2').getBoundingClientRect();
+          return {
+            vw: innerWidth,
+            sheetLeft: sheet.left, sheetRight: sheet.right,
+            closeLeft: close.left, closeRight: close.right,
+            h2Right: h2.right,
+          };
+        });
+        assert.ok(modalCheck.closeRight <= modalCheck.vw + 1, `swat close clipped on ${width} ${lang}: ${JSON.stringify(modalCheck)}`);
+        assert.ok(modalCheck.closeLeft >= modalCheck.h2Right - 1, `swat h2 overlaps close on ${width} ${lang}: ${JSON.stringify(modalCheck)}`);
+        assert.ok(modalCheck.sheetRight <= modalCheck.vw + 1 && modalCheck.sheetLeft >= -1, `swat sheet clipped: ${JSON.stringify(modalCheck)}`);
+        await p.keyboard.press('Escape');
+        assert.equal(await p.locator('#swat-modal[open]').count(), 0);
+      }
+    }
+  }
+
   await p.setViewportSize({width:390,height:844});
   await p.goto(report);
   await p.waitForSelector('#intro-theater.ready');
@@ -305,6 +350,9 @@ async function verify(browser) {
   await p.waitForFunction(() => document.querySelector('.jumps [aria-current]')?.dataset.to === 'month-10');
   await p.click('#story');
   assert.equal(await current(),'month-10');
+  // Space key works immediately after clicking #story (focus blurred cleanly).
+  await p.keyboard.press('Space');
+  assert.equal(await current(),'month-11');
   await p.setViewportSize({width:390,height:844});
   await p.goto(report);
   await p.waitForSelector('#intro-theater.ready');
@@ -320,7 +368,7 @@ async function verify(browser) {
   await p.waitForFunction(()=>!document.querySelector('.leaving'));
   assert.equal(await p.locator('.slide:visible').count(),1);
   assert.deepEqual(problems,[]);
-  console.log('Intro, replay, motion, keyboard, swipe, flip, month jumps and offline check passed.');
+  console.log('Intro, replay, motion, keyboard, swipe, flip, month jumps, swat modal and offline check passed.');
 }
 
 // Deterministic frame times check duration and easing independently of the

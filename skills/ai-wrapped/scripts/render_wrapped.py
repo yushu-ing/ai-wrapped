@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render AI Wrapped v8.0 as a standalone, offline story and Markdown archive."""
+"""Render AI Wrapped v8.7.0 as a standalone, offline story and Markdown archive."""
 
 from __future__ import annotations
 
@@ -167,8 +167,20 @@ def month_layout(month: int, reader: bool = False) -> str:
     return layouts[(month - 1) % len(layouts)]
 
 
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+
+def _strip_ctrl(val: Any) -> str:
+    """Strip ANSI CSI sequences and C0/C1 control characters except tab/LF/CR."""
+    s = str(val if val is not None else "")
+    if "\x1b" in s:
+        s = _ANSI_CSI_RE.sub("", s)
+    return _CTRL_CHARS_RE.sub("", s)
+
+
 def esc(val: Any) -> str:
-    return html.escape(str(val if val is not None else ""), quote=True)
+    return html.escape(_strip_ctrl(val), quote=True)
 
 
 def excerpt(val: str, limit: int = 72) -> str:
@@ -1548,8 +1560,14 @@ def families_card(metrics: Dict[str, Any]) -> str:
     all_fams.extend(extras)
     if "other" in all_fams and all_fams[-1] != "other":
         all_fams = [f for f in all_fams if f != "other"] + ["other"]
-    legend_fams = all_fams[:8]
-    icon_rules = "".join(_family_mono_css_rule(f, mono_icons[f]) for f in all_fams if f in mono_icons)
+    if len(all_fams) > 8:
+        non_other = [f for f in all_fams if f != "other"]
+        shown_fams = non_other[:7] + ["other"]
+    else:
+        shown_fams = all_fams
+    shown_set = set(shown_fams)
+    legend_fams = shown_fams
+    icon_rules = "".join(_family_mono_css_rule(f, mono_icons[f]) for f in shown_fams if f in mono_icons)
     defs_svg = f'<style class="fam-mono-defs">{icon_rules}</style>' if icon_rules else ""
 
     legend_items = []
@@ -1574,13 +1592,23 @@ def families_card(metrics: Dict[str, Any]) -> str:
 
     cols = []
     for i, p in enumerate(periods):
-        shares = p.get("shares") or {}
+        raw_shares = p.get("shares") or {}
+        shares: Dict[str, float] = {}
+        for fam_k, raw_v in raw_shares.items():
+            val = float(raw_v or 0.0)
+            if val <= 0.0:
+                continue
+            target_k = fam_k if fam_k in shown_set else ("other" if "other" in shown_set else None)
+            if target_k is not None:
+                shares[target_k] = shares.get(target_k, 0.0) + val
         lead = p.get("leader")
+        if lead not in shown_set:
+            lead = "other" if "other" in shown_set else None
         period_zh = _fmt_period_label(p["start"], unit, "zh")
         period_en = _fmt_period_label(p["start"], unit, "en")
         segs = []
         seg_idx = 0
-        for f in all_fams:
+        for f in shown_fams:
             sh = float(shares.get(f) or 0.0)
             if sh < 0.02:
                 continue
@@ -1849,7 +1877,8 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
         badges.append(f'<div><b>{count(pk["count"])}</b><span>{ui("同时并行峰值", "Peak parallel")}</span></div>')
     if aw:
         aw_h = aw["away_hours"]
-        badges.append(f'<div><b>{aw["agent_hours"]}h</b><span>{ui(f"离座 {aw_h}h 产出", f"In {aw_h}h away")}</span></div>')
+        aw_agent_h = f'{aw["agent_hours"]}h'
+        badges.append(f'<div><b>{count(aw_agent_h)}</b><span>{ui(f"离座 {aw_h}h 产出", f"In {aw_h}h away")}</span></div>')
     if orch.get("handoffs_total"):
         badges.append(f'<div><b>{count(orch["handoffs_total"])}</b><span>{ui("次跨模协作", "Team handoffs")}</span></div>')
     elif metrics["totals"].get("phone_prompts"):
@@ -1857,6 +1886,29 @@ def orchestration_card(metrics: Dict[str, Any]) -> str:
     badge_strip = f'<div class="orch-stats rise">{"".join(badges[:3])}</div>' if badges else ""
     board = _crew_dispatch_board(hf, int(orch.get("handoffs_total") or 0)) if hf else ""
     return headline(title, sub) + visual + board + badge_strip
+
+
+def _format_month_ranges(months: Sequence[int]) -> tuple[str, str]:
+    """Format a sorted sequence of month numbers into accurate contiguous ZH/EN spans."""
+    uniq = sorted({int(m) for m in months if 1 <= int(m) <= 12})
+    if not uniq:
+        return "", ""
+    runs: List[tuple[int, int]] = []
+    start = prev = uniq[0]
+    for m in uniq[1:]:
+        if m == prev + 1:
+            prev = m
+        else:
+            runs.append((start, prev))
+            start = prev = m
+    runs.append((start, prev))
+    zh_parts = [f"{a}–{b}" if a != b else f"{a}" for a, b in runs]
+    en_parts = [
+        f"{MONTH_NAMES_SHORT[a - 1].title()}–{MONTH_NAMES_SHORT[b - 1].title()}" if a != b
+        else MONTH_NAMES_SHORT[a - 1].title()
+        for a, b in runs
+    ]
+    return "、".join(zh_parts) + " 月", ", ".join(en_parts)
 
 
 def before_active_card(metrics: Dict[str, Any], editorial: Dict[str, Any],
@@ -1883,11 +1935,17 @@ def before_active_card(metrics: Dict[str, Any], editorial: Dict[str, Any],
             f'<li class="rise"><span class="bf-mo">{mk}</span>{logo(brand) if brand else ""}'
             f'<div><time>{esc(date_s)}</time><strong>{ui(t_zh, t_en)}</strong></div></li>'
         )
-    span_zh = f"{quiet_months[0]}–{quiet_months[-1]} 月" if len(quiet_months) > 1 else f"{quiet_months[0]} 月"
-    span_en = (f"{MONTH_NAMES_SHORT[quiet_months[0]-1].title()}–{MONTH_NAMES_SHORT[quiet_months[-1]-1].title()}"
-               if len(quiet_months) > 1 else MONTH_NAMES_SHORT[quiet_months[0]-1].title())
-    title = ui("在你开聊前，世界已加速", "Before your first chat")
-    sub = ui(f"{span_zh}暂无本地记录 · 一页速览同期 AI 大事", f"No local logs in {span_en} · Quick catch-up")
+    span_zh, span_en = _format_month_ranges(quiet_months)
+    all_before = bool(first_active and all(m < first_active for m in quiet_months))
+    if all_before:
+        title = ui("在你开聊前，世界已加速", "Before your first chat")
+        sub = ui(f"{span_zh}暂无本地记录 · 一页速览同期 AI 大事", f"No local logs in {span_en} · Quick catch-up")
+    elif first_active is None:
+        title = ui("这一年，AI 世界没有停", "AI kept moving all year")
+        sub = ui(f"{span_zh}暂无本地记录 · 一页速览同期 AI 大事", f"No local logs in {span_en} · Quick catch-up")
+    else:
+        title = ui("在你暂离的月份，世界仍在加速", "While you were offline")
+        sub = ui(f"{span_zh}暂无本地记录 · 一页补齐同期 AI 大事", f"No local logs in {span_en} · Quick catch-up")
     cta = f'<div class="bf-cta rise">{jump_active(first_active, "jump-bf")}</div>' if first_active else ""
     list_cls = "bf-timeline is-dense" if len(rows) > 6 else "bf-timeline"
     return headline(title, sub) + f'<ol class="{list_cls}">{"".join(rows)}</ol>' + cta
@@ -2201,7 +2259,7 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
                 hero["messages"] = ls["messages"]
             runners = [s for j, s in enumerate(top_list) if j != match_idx]
             ls_days = ls_days_raw
-        elif (ls.get("title") or "").strip():
+        elif (ls.get("title") or "").strip() or not top_list:
             hero = dict(ls)
             runners = list(top_list)
             ls_days = ls_days_raw
@@ -2215,7 +2273,8 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
     hero_turns = int(hero.get("turns") or 0)
     hero_msgs = int(hero.get("messages") or 0)
     hero_app = str(hero.get("app") or "")
-    hero_title = str(hero.get("title") or "").strip() or ui("未命名对话", "Untitled chat")
+    raw_hero_title = str(hero.get("title") or "").strip()
+    hero_title_html = excerpt_html(raw_hero_title, 42) if raw_hero_title else ui("未命名对话", "Untitled chat")
     dur_zh, dur_en, dur_short = _fmt_duration(hero.get("duration_min"))
     day_cnt = len(ls_days)
 
@@ -2337,7 +2396,7 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
         '<div class="mt-hero-top">'
         '<div class="mt-hero-info">'
         f'<div class="mt-eyebrow">{"".join(eyebrow_bits)}</div>'
-        f'<h3 class="mt-title">{esc(excerpt(hero_title, 42))}</h3>'
+        f'<h3 class="mt-title">{hero_title_html}</h3>'
         '</div>'
         '<div class="mt-hero-stat">'
         f'<strong>{count(hero_turns)} <small>{ui("轮", "turns")}</small></strong>'
@@ -2358,13 +2417,15 @@ def mixtape_card(metrics: Dict[str, Any]) -> str:
         d_short = _short_chat_date(str(s.get("date") or ""), single_year)
         app_s = str(s.get("app") or "")
         msgs_v = int(s.get("messages") or 0)
+        raw_runner_title = str(s.get("title") or "").strip()
+        runner_title_html = excerpt_html(raw_runner_title, 30) if raw_runner_title else ui("未命名对话", "Untitled chat")
         zh_bits = [b for b in (d_short, app_s, f"{msgs_v:,} 条消息" if msgs_v else "") if b]
         en_bits = [b for b in (d_short, app_s, f"{msgs_v:,} msgs" if msgs_v else "") if b]
         return (
             '<li class="rise">'
             f'<span class="mt-rank">{rank:02d}</span>'
             '<div class="mt-mid">'
-            f'<b>{esc(excerpt(str(s.get("title") or ""), 30))}</b>'
+            f'<b>{runner_title_html}</b>'
             f'<span class="mt-meter" aria-hidden="true"><i style="width:{rel_pct:.1f}%"></i></span>'
             f'<p>{edition_html(esc(" · ".join(zh_bits)), esc(" · ".join(en_bits)))}</p>'
             '</div>'
@@ -2517,7 +2578,7 @@ def _slot_font_var(ff: str) -> str:
 def _slot_style(x: float, y: float, max_w: float, align: str = "left",
                 fs: float = 18.0, fw: int = 500, ff: str = "sans",
                 color: str = "#ffffff", rot: float = 0.0) -> str:
-    lh = "0.90" if ff == "tall" else ("0.96" if ff in ("poster", "editorial") else "1.06")
+    lh = "0.90" if ff == "tall" else ("0.96" if ff in ("poster", "editorial") or fs >= 60 else "1.22")
     parts = [
         f"left:{x / 540 * 100:.4f}%",
         f"top:{y / 720 * 100:.4f}%",
@@ -2549,8 +2610,8 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
     """16-Edition Collectible Blind-Box Share Card (Scheme B: one drawn edition locked per report)."""
     card = edition or draw_collector_card(metrics)
     t = metrics["totals"]
-    year_str = str(metrics["year"])
-    user_raw = str(metrics["user_name"])
+    year_str = _strip_ctrl(metrics["year"])
+    user_raw = _strip_ctrl(metrics["user_name"])
     user_handle = f"@{user_raw}"
     active_stamp = f"{t['active_days']}D" if t["active_days"] else "SIDE A"
 
@@ -2571,7 +2632,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
 
     if metrics.get("top_catchphrases"):
         c0 = metrics["top_catchphrases"][0]
-        phrase_val = str(c0["phrase"])
+        phrase_val = _strip_ctrl(c0["phrase"])
         phrase_cnt = f'×{int(c0["count"]):,}'
     else:
         phrase_val = "待揭晓" if not t["total_messages"] else "—"
@@ -2579,7 +2640,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
 
     if metrics.get("top_keywords"):
         k0 = metrics["top_keywords"][0]
-        word_val = str(k0["word"])
+        word_val = _strip_ctrl(k0["word"])
         word_cnt = f'×{int(k0["count"]):,}'
     else:
         word_val = "待记录" if not t["total_messages"] else "—"
@@ -2587,15 +2648,15 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
 
     if metrics.get("top_apps"):
         a0 = metrics["top_apps"][0]
-        agent_id = str(a0["id"])
-        agent_val = str(a0["label"])
+        agent_id = _strip_ctrl(a0["id"])
+        agent_val = _strip_ctrl(a0["label"])
     else:
         agent_id, agent_val = "", "—"
 
     if metrics.get("top_models"):
         m0 = metrics["top_models"][0]
-        model_id = str(m0["model"])
-        model_val = public_model_name(model_id) or model_id
+        model_id = _strip_ctrl(m0["model"])
+        model_val = _strip_ctrl(public_model_name(model_id) or model_id)
     else:
         model_id, model_val = "", "—"
 
@@ -2700,16 +2761,18 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
             ff_b = "sans" if (b_st["ff"] == "display" and needs_sans_fallback(bz)) else b_st["ff"]
             box_st = _slot_style(sl["x"], sl["y"], sl["maxW"], sl.get("align", "left"),
                                  a_st["fs"], a_st["fw"], ff_a, a_st["color"], a_st.get("rot", 0.0))
-            gap_cqw = sl.get("gap", 8) / 540 * 100
-            a_css = f'--fs:{a_st["fs"]:.2f};font-weight:{int(a_st["fw"])};font-family:{_slot_font_var(ff_a)};color:{a_st["color"]}'
-            b_css = f'--fs:{b_st["fs"]:.2f};font-weight:{int(b_st["fw"])};font-family:{_slot_font_var(ff_b)};color:{b_st["color"]}'
+            gap_px = float(sl.get("gap", 8))
+            a_lh = "0.90" if ff_a == "tall" else ("0.96" if ff_a in ("poster", "editorial") else "1.14")
+            b_lh = "0.90" if ff_b == "tall" else ("0.96" if ff_b in ("poster", "editorial") else "1.14")
+            a_css = f'--fs:{a_st["fs"]:.2f};line-height:{a_lh};font-weight:{int(a_st["fw"])};font-family:{_slot_font_var(ff_a)};color:{a_st["color"]}'
+            b_css = f'--fs:{b_st["fs"]:.2f};line-height:{b_lh};font-weight:{int(b_st["fw"])};font-family:{_slot_font_var(ff_b)};color:{b_st["color"]}'
             a_html = ui(az, ae) if az != ae else esc(az)
             b_str_zh = f"{sep}{bz}" if (sep and bz) else bz
             b_str_en = f"{sep}{be}" if (sep and be) else be
             b_html = (f'<span class="cc-pair-b" style="{b_css}">{ui(b_str_zh, b_str_en) if b_str_zh != b_str_en else esc(b_str_zh)}</span>'
                       if (b_str_zh or b_str_en) else "")
             slot_nodes.append(
-                f'<span class="cc-slot cc-slot-pair" data-key="{esc(key)}" style="{box_st};gap:{gap_cqw:.3f}cqw">'
+                f'<span class="cc-slot cc-slot-pair" data-key="{esc(key)}" style="{box_st};--gap:{gap_px:.2f}">'
                 f'<span class="cc-pair-a{fb_a}" style="{a_css}">{a_html}</span>{b_html}</span>'
             )
             export_slots.append({
@@ -2991,11 +3054,15 @@ def embedded_font() -> str:
     if not rules:
         return ""
     try:
-        license_text = (fonts / "OFL.txt").read_text(encoding="utf-8")
+        fonts_notice = (fonts / "FONTS-NOTICE.txt").read_text(encoding="utf-8").replace("*/", "* /").strip()
+    except OSError:
+        fonts_notice = "AI Wrapped Curated Multi-Font Bundle (SIL OFL 1.1)"
+    try:
+        license_text = (fonts / "OFL.txt").read_text(encoding="utf-8").replace("*/", "* /")
     except OSError:
         license_text = "SIL Open Font License 1.1"
     return (
-        f'/* AI Wrapped Curated Multi-Font Bundle (SIL OFL 1.1; see assets/fonts/FONTS-NOTICE.txt).\n{license_text}*/\n'
+        f'/* {fonts_notice}\n\n{license_text}*/\n'
         + "\n".join(rules)
     )
 
@@ -3003,18 +3070,38 @@ def embedded_font() -> str:
 def embedded_credits(markup: str) -> str:
     """Keep attribution in the file without creating external links or requests."""
     parts: List[str] = []
+    fonts_notice_path = ASSETS / "fonts/FONTS-NOTICE.txt"
+    try:
+        if fonts_notice_path.is_file():
+            parts.append(fonts_notice_path.read_text(encoding="utf-8").strip())
+    except OSError:
+        pass
     if 'data-photo="' in markup:
-        parts.append((ASSETS / "news/NOTICE.txt").read_text(encoding="utf-8"))
+        try:
+            parts.append((ASSETS / "news/NOTICE.txt").read_text(encoding="utf-8").strip())
+        except OSError:
+            pass
     if 'data-card-id="10-blue-whale-girl"' in markup:
-        parts.append((ASSETS / "art/whale-NOTICE.txt").read_text(encoding="utf-8"))
+        try:
+            parts.append((ASSETS / "art/whale-NOTICE.txt").read_text(encoding="utf-8").strip())
+        except OSError:
+            pass
     if 'data-card-id="09-naiwa-wanderer"' in markup:
         parts.append(
             "09-naiwa-wanderer.webp: Nailong-Studio/NaiWa-Wallpaper (MIT License, Copyright (c) 2026 Morningstar202604), "
             "after Caspar David Friedrich (1818, Public Domain)."
         )
+    if 'data-card-id="12-starship-f16"' in markup:
+        parts.append(
+            "12-starship-f16.webp: Official SpaceX Starship Mechazilla tower catch press photograph "
+            "(https://www.spacex.com / content.spacex.com). Cropped, color-graded, and composited for "
+            "the Starship F16 collector card. All SpaceX trademarks and photography belong to "
+            "Space Exploration Technologies Corp. No endorsement is implied."
+        )
     if not parts:
         return ""
-    return f'<pre id="asset-credits" hidden>{html.escape("\n".join(parts), quote=False)}</pre>'
+    joined = "\n\n".join(parts)
+    return f'<pre id="asset-credits" hidden>{html.escape(joined, quote=False)}</pre>'
 
 
 def transition_for(key: str, include_mascot: bool = True) -> str:
@@ -3067,8 +3154,10 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         m["month"] for m in metrics["months"]
         if not m["active"] and bool(month_news(metrics, m["month"], editorial["months"][m["key"]]))
     ]
+    all_before_active = bool(first_active and quiet_news_months and all(m < first_active for m in quiet_news_months))
     if quiet_news_months:
-        page("before-active", "在你开聊前", before_active_card(metrics, editorial, quiet_news_months, first_active))
+        bf_label_zh = "在你开聊前" if all_before_active else ("年度 AI 速览" if first_active is None else "暂离月份速览")
+        page("before-active", bf_label_zh, before_active_card(metrics, editorial, quiet_news_months, first_active))
 
     for m in metrics["months"]:
         if not m["active"]:
@@ -3086,7 +3175,8 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
         "opening": "First meeting", "numbers": "Numbers & words", "apps": "Tools & models",
         "families": "Model shift", "spend": "Annual bill",
         "orchestration": "Parallel AI", "clock": "After dark", "heatmap": "Activity pulse",
-        "words": "Favorite phrase", "mixtape": "Longest chats", "before-active": "Before you started",
+        "words": "Favorite phrase", "mixtape": "Longest chats",
+        "before-active": "Before you started" if all_before_active else ("AI year in brief" if first_active is None else "While you were offline"),
         "share-card": "Collector card",
     }
     sections, editions = [], []
@@ -3207,7 +3297,7 @@ def render_html(metrics: Dict[str, Any], editorial: Dict[str, Any], include_vide
 
 def _md_esc(val: Any) -> str:
     """Escape raw HTML tags, pipes, and backticks in user-derived Markdown text."""
-    s = str(val if val is not None else "")
+    s = _strip_ctrl(val)
     s = s.replace("<", "&lt;").replace(">", "&gt;")
     s = s.replace("|", "\\|").replace("`", "\\`")
     return " ".join(s.splitlines()).strip()
@@ -3370,13 +3460,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.2 standalone HTML & Markdown")
+    parser = argparse.ArgumentParser(description="Render AI Wrapped v8.7.0 standalone HTML & Markdown")
     parser.add_argument("--metrics", required=True, help="Path to raw-metrics.json")
     parser.add_argument("--editorial", default=None, help="Optional path to editorial.json crafted by the Agent")
     parser.add_argument("--out", default=None, help="Output directory (defaults to metrics parent dir)")
     parser.add_argument("--no-video", action="store_true", help="Omit all movies and retain high-resolution stills")
-    parser.add_argument("--no-mascot", action="store_true", help="Use a plain August push without the fan-art sprite")
-    parser.add_argument("--no-game", action="store_true", help="Omit the closing bonus arcade mini-game slide")
+    parser.add_argument("--no-mascot", action="store_true", help="Exclude the fan-art Blue Whale Girl edition (10-blue-whale-girl) from automatic blind-box draws")
+    parser.add_argument("--no-game", action="store_true", help="Omit the on-demand closing bonus arcade mini-game modal")
     parser.add_argument("--lang", choices=("zh", "en"), default="zh", help="Initial webpage language")
     parser.add_argument("--brand", choices=("yushu", "off"), default="yushu", help="Studio attribution preset (default: yushu; use off for white-label)")
     parser.add_argument("--brand-qr", default=None, help="Optional local QR image (PNG/JPG/WebP/SVG) overriding the default studio QR")
@@ -3443,7 +3533,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     payload: Dict[str, Any] = {
         "status": "ok",
-        "version": "8.4.0",
+        "version": "8.7.0",
         "html_path": str(html_path.resolve()),
         "markdown_path": str(md_path.resolve()),
         "year": metrics["year"],

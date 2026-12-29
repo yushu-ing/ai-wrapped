@@ -72,6 +72,11 @@
     geometry = [z, length, story, root.dataset.language].join('/');
     flight?.resize();
     fitText([target || slides[index], ...active.keys(), ...nearby]);
+    fitCardSlots();
+    const hm = $('#heatmap');
+    if (hm && (hm.classList.contains('seen') || hm.classList.contains('onstage') || hm === target)) {
+      paintActivityPulse(hm, true);
+    }
   }
 
   // Batch reads before writes. No geometry reads in the animation callbacks.
@@ -145,6 +150,8 @@
   let resetFamiliesTransient = () => {};
   let refreshMixtapeUI = () => {};
   let resetMixtapeTransient = () => {};
+  let refreshCrewUI = () => {};
+  let refreshHeatmapUI = () => {};
   function setLanguage(requested) {
     const previous = root.dataset.language;
     const english = requested === 'en';
@@ -157,8 +164,11 @@
     showSide(flip.getAttribute('aria-pressed') === 'true');
     const cc = $('#share-card .collector-card');
     if (cc) setCollectorFlipped(cc.dataset.flipped === 'true');
+    fitCardSlots();
     refreshFamiliesUI();
     refreshMixtapeUI();
+    refreshCrewUI();
+    refreshHeatmapUI();
   }
   setLanguage(params.get('lang') || document.body.dataset.defaultLang);
 
@@ -199,12 +209,31 @@
       const base = parseFloat(el.dataset.baseFs || el.style.getPropertyValue('--fs'));
       if (!base) continue;
       if (!el.dataset.baseFs) el.dataset.baseFs = String(base);
-      el.style.setProperty('--fs', String(base));
-      const tEl = el.querySelector('.cc-btext') || el;
-      let cur = base;
-      for (let i = 0; i < 12 && tEl.clientWidth && tEl.scrollWidth > tEl.clientWidth + 1; i++) {
-        cur = Math.max(10, cur * (tEl.clientWidth / tEl.scrollWidth) * 0.96);
-        el.style.setProperty('--fs', cur.toFixed(2));
+      const isPair = el.classList.contains('cc-slot-pair');
+      el.style.setProperty('--fit', '1');
+      let fit = 1;
+      const minFit = Math.max(0.28, Math.min(0.45, 9 / base));
+      const measureRatio = () => {
+        if (isPair) {
+          const a = el.querySelector('.cc-pair-a');
+          const b = el.querySelector('.cc-pair-b');
+          const cs = getComputedStyle(el);
+          const gapPx = parseFloat(cs.columnGap || cs.gap) || 0;
+          const need = Math.max(el.scrollWidth, (a ? a.scrollWidth : 0) + (b ? (gapPx + b.scrollWidth) : 0));
+          const avail = el.clientWidth;
+          return avail && need > avail ? avail / need : 0;
+        }
+        const tEl = el.querySelector('.cc-btext') || el;
+        return tEl.clientWidth && tEl.scrollWidth > tEl.clientWidth ? tEl.clientWidth / tEl.scrollWidth : 0;
+      };
+      for (let i = 0; i < 14; i++) {
+        const ratio = measureRatio();
+        if (!ratio) break;
+        const next = Math.max(minFit, fit * ratio * 0.96);
+        if (Math.abs(next - fit) < 0.002) break;
+        fit = next;
+        el.style.setProperty('--fit', fit.toFixed(4));
+        if (fit <= minFit) break;
       }
     }
     const backDefaults = [['.cc-back-meta', 11.8], ['.cc-back-title', 18.2], ['.cc-back-sig', 11.2]];
@@ -330,17 +359,18 @@
       bars.push({ x, h, ratio, day: rec.day, prompts: rec.prompts, isPeak: rec.day === peak.day });
     }
     const barW = Math.max(2, Math.min(5.5, (usableW / Math.max(20, span)) * 0.72));
-    // Build month labels along the active span
+    // Build month labels along the active span (adaptive gap so Feb->Mar never skips 3月/MAR)
     const monthMarks = [];
     let lastM = '';
     const mShort = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const minMonthGap = Math.max(22, Math.min(32, usableW / 14.5));
     for (let i = 0; i < span; i++) {
       const dt = new Date((d0 + i) * 86400000);
       const mk = dt.getUTCFullYear() + '-' + dt.getUTCMonth();
       if (mk !== lastM) {
         lastM = mk;
         const x = padL + (span === 1 ? usableW / 2 : (i / (span - 1)) * usableW);
-        if (!monthMarks.length || x - monthMarks[monthMarks.length - 1].x > 34) {
+        if (!monthMarks.length || x - monthMarks[monthMarks.length - 1].x >= minMonthGap) {
           monthMarks.push({ x, m: dt.getUTCMonth() });
         }
       }
@@ -412,7 +442,7 @@
       ctx.textAlign = 'left';
       for (const mk of monthMarks) {
         const txt = en ? mShort[mk.m] : `${mk.m + 1}月`;
-        const lx = Math.min(W - 28, mk.x);
+        const lx = Math.min(W - 26, mk.x);
         ctx.fillText(txt, lx, H - 4);
       }
     };
@@ -424,28 +454,46 @@
       }
       return best;
     };
+    const defaultTip = () => root.dataset.language === 'en' ? 'Scrub spectrum for any day' : '滑动声波查看任意一天';
+    const syncPulseTip = b => {
+      if (!tipEl) return;
+      const en = root.dataset.language === 'en';
+      tipEl.textContent = b
+        ? (en ? `${b.day.slice(5)} · ${b.prompts.toLocaleString()} msgs` : `${b.day.slice(5)} · ${b.prompts.toLocaleString()} 条`)
+        : defaultTip();
+    };
+    const prevPointedDay = canvas._pulse?.pointed?.day || null;
+    const restoredPointed = prevPointedDay ? (bars.find(b => b.day === prevPointedDay) || null) : null;
+    canvas._pulse = { W, bars, draw, nearestBar, syncPulseTip, pointed: restoredPointed };
+    refreshHeatmapUI = () => {
+      const st = canvas._pulse;
+      if (!st) return;
+      st.draw(1, st.pointed);
+      st.syncPulseTip(st.pointed);
+    };
     if (!canvas.dataset.bound) {
       canvas.dataset.bound = '1';
-      const defaultTip = () => root.dataset.language === 'en' ? 'Scrub spectrum for any day' : '滑动声波查看任意一天';
       const onMove = ev => {
+        const st = canvas._pulse;
+        if (!st) return;
         const r = canvas.getBoundingClientRect();
-        const b = nearestBar(ev.clientX - r.left);
-        draw(1, b);
-        if (tipEl) {
-          const en = root.dataset.language === 'en';
-          tipEl.textContent = b
-            ? (en ? `${b.day.slice(5)} · ${b.prompts.toLocaleString()} msgs` : `${b.day.slice(5)} · ${b.prompts.toLocaleString()} 条`)
-            : defaultTip();
-        }
+        const mx = (ev.clientX - r.left) * (st.W / (r.width || st.W));
+        const b = st.nearestBar(mx);
+        st.pointed = b;
+        st.draw(1, b);
+        st.syncPulseTip(b);
       };
       canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') onMove(e); });
       canvas.addEventListener('click', onMove);
       canvas.addEventListener('pointerleave', () => {
-        draw(1, null);
-        if (tipEl) tipEl.textContent = defaultTip();
+        const st = canvas._pulse;
+        if (!st) return;
+        st.pointed = null;
+        st.draw(1, null);
+        st.syncPulseTip(null);
       });
     }
-    if (staticEnd || reduced.matches) return draw(1, null);
+    if (staticEnd || reduced.matches) return draw(1, restoredPointed);
     const t0 = performance.now();
     const anim = now => {
       const p = Math.min(1, (now - t0) / 860);
@@ -528,22 +576,26 @@
   if (crewBoard) {
     const crewRows = Array.from(crewBoard.querySelectorAll('.crew-row'));
     const cLine = $('.crew-line');
-    const highlightCrew = target => {
-      crewRows.forEach(r => r.classList.toggle('is-active', r === target));
-      if (!cLine) return;
+    let lockedCrew = null, hoverCrew = null, crewTouched = false;
+    const syncCrew = () => {
+      const activeCrew = hoverCrew || lockedCrew;
+      crewRows.forEach(r => r.classList.toggle('is-active', r === activeCrew));
+      if (!cLine || (!activeCrew && !crewTouched)) return;
       const en = root.dataset.language === 'en';
-      if (target) {
-        const f = target.dataset.from, t = target.dataset.to, n = Number(target.dataset.tasks).toLocaleString();
+      if (activeCrew) {
+        crewTouched = true;
+        const f = activeCrew.dataset.from, t = activeCrew.dataset.to, n = Number(activeCrew.dataset.tasks).toLocaleString();
         cLine.textContent = en ? `Teamwork: ${f} called on ${t} ${n} times` : `跨模型协作：${f} 叫 ${t} 帮忙了 ${n} 次`;
       } else {
-        cLine.textContent = en ? cLine.dataset.defaultEn : cLine.dataset.defaultZh;
+        cLine.textContent = en ? (cLine.dataset.defaultEn || '') : (cLine.dataset.defaultZh || '');
       }
     };
+    refreshCrewUI = syncCrew;
     crewRows.forEach(r => {
-      r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') highlightCrew(r); });
-      r.addEventListener('click', () => highlightCrew(r.classList.contains('is-active') ? null : r));
+      r.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { hoverCrew = r; syncCrew(); } });
+      r.addEventListener('click', () => { lockedCrew = lockedCrew === r ? null : r; hoverCrew = null; syncCrew(); });
     });
-    crewBoard.addEventListener('pointerleave', () => highlightCrew(null));
+    crewBoard.addEventListener('pointerleave', () => { if (hoverCrew) { hoverCrew = null; syncCrew(); } });
   }
 
   // Interactive Model Family Shift: legend spotlight toggle & per-bar telemetry readout
@@ -1227,6 +1279,7 @@
     if (slide.classList.contains('onstage')) return;
     slide.classList.add('onstage','seen');
     syncVideos(slide,true);
+    if (slide.id === 'share-card') fitCardSlots();
     paintSlideCanvases(slide, reduced.matches);
     if (!reduced.matches) {
       slide.classList.add('entering');
@@ -1272,6 +1325,23 @@
           pause(slide);
         }
       }
+      // Preserve an in-flight smooth jump so clicking #story mid-scroll lands on the chosen slide.
+      if (pendingJump.target >= 0) {
+        if ((active.get(slides[pendingJump.target]) || 0) > 0.35) {
+          index = preferred = pendingJump.target;
+          pendingJump.target = -1;
+          highlightMonth();
+          syncStage();
+          return;
+        }
+        if (performance.now() < pendingJump.until) {
+          index = pendingJump.target;
+          highlightMonth();
+          syncStage();
+          return;
+        }
+        pendingJump.target = -1;
+      }
       // Preserve the chosen month when two pages share a row on a wide screen.
       let best = active.get(slides[index]) || 0;
       for (const [slide, score] of active) {
@@ -1283,7 +1353,6 @@
       const chosen = active.get(slides[preferred]);
       if (chosen > 0 && chosen >= best - .01) {
         index = preferred;
-        preferred = -1;
       }
       highlightMonth();
       syncStage();
@@ -1294,6 +1363,7 @@
     });
   }
   let drag = null, dragFrame = 0, snapMotion, wheelGesture;
+  let pendingJump = {target: -1, until: 0};
   const pager = $('.pager');
   let learned = false;
   function learnedSwipe() {
@@ -1496,6 +1566,11 @@
     if (n < 0 || n >= slides.length) return;
     if (story) return turn(n);
     preferred = index = n;
+    if (smooth && !reduced.matches) {
+      pendingJump = {target: n, until: performance.now() + 1400};
+    } else {
+      pendingJump.target = -1;
+    }
     slides[n].scrollIntoView({behavior: smooth && !reduced.matches ? 'smooth' : 'auto', block: 'start'});
     highlightMonth();
   }
@@ -1508,6 +1583,7 @@
     nearby.clear();
     resetMotion();
     wheelGesture = null;
+    pendingJump.target = -1;
     story = isStory;
     index = n;
     root.classList.toggle('story-mode', story);
@@ -1515,6 +1591,7 @@
     root.classList.remove('intro-pending');
     $('#story').setAttribute('aria-pressed',String(story));
     $('#scroll').setAttribute('aria-pressed',String(!story));
+    if (story && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     slides.forEach((slide,i) => {
       slide.classList.toggle('current',story && n === i);
       slide.inert = story && n !== i;
@@ -1686,19 +1763,8 @@
     drag = {pointer:e.pointerId,x:e.clientX,y:e.clientY,lastTime:e.timeStamp,
       slide:slides[index],distance:0,velocity:0,axis:'',offset:0,peek:null,
       fromInteractive:!!touchPassThrough,captured:false};
-    if (!touchPassThrough) {
-      try {
-        main.setPointerCapture(e.pointerId);
-        drag.captured = true;
-      } catch {
-        drag.captured = false;
-        bindWindowDrag(true);
-      }
-    }
+    bindWindowDrag(true);
   });
-  main.addEventListener('pointermove',moveDrag);
-  main.addEventListener('pointerup',e=>finishDrag(e));
-  main.addEventListener('pointercancel',e=>finishDrag(e,true));
   // Ignore bubbled lostpointercapture from child controls (.flip-card/.string) when main acquires capture.
   main.addEventListener('lostpointercapture',e=>{
     if (e.target === main && drag && drag.captured && e.pointerId === drag.pointer) finishDrag(e,true);
@@ -1709,6 +1775,7 @@
   // inertial tail. Ignore ctrl+wheel (pinch zoom). Panorama scrolls natively.
   addEventListener('wheel',e=>{
     preferred = -1;
+    pendingJump.target = -1;
     if (!story || modalOpen() || e.ctrlKey || e.metaKey || drag) return;
     if (e.cancelable) e.preventDefault();
     const scale = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? innerHeight : 1;
@@ -1807,7 +1874,13 @@
   $('#replay').onclick = playIntro;
   $('#previous').onclick = () => step(-1);
   $('#next').onclick = () => step(1);
-  $('#story').onclick = () => { if (!story) mode(true); };
+  $('#story').onclick = () => {
+    if (!story) {
+      const targetIdx = pendingJump.target >= 0 ? pendingJump.target : index;
+      pendingJump.target = -1;
+      mode(true, targetIdx);
+    }
+  };
   $('#scroll').onclick = () => { if (story) mode(false); };
   if (flip) flip.onclick = $('.flip-toggle').onclick = () => showSide(flip.getAttribute('aria-pressed') !== 'true');
   document.querySelectorAll('[data-to]').forEach(button => {
@@ -1858,6 +1931,7 @@
     if (st) st.style.setProperty('--tear', '0');
     fitted.delete(slide);
     fitText([slide]);
+    fitCardSlots();
     if (!immediate && !reduced.matches) {
       slide.classList.add('unsealing', 'entering');
       clearTimeout(unsealFadeTimer);
@@ -2087,6 +2161,20 @@
       ctx.arcTo(x, y, x + w, y, rr);
       ctx.closePath();
     };
+    function truncateCanvasText(ctx, text, maxW) {
+      if (ctx.measureText(text).width <= maxW) return text;
+      const chars = typeof Intl.Segmenter === 'function'
+        ? Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text), part => part.segment)
+        : Array.from(text);
+      let lo = 0, hi = chars.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        const candidate = chars.slice(0, mid).join('') + '…';
+        if (ctx.measureText(candidate).width <= maxW) lo = mid;
+        else hi = mid - 1;
+      }
+      return chars.slice(0, lo).join('') + '…';
+    }
     function drawClampedText(ctx, text, x, y, maxW, maxPx, minPx, family, weight = 400) {
       let size = maxPx;
       ctx.font = weight + ' ' + size + 'px ' + family;
@@ -2094,19 +2182,7 @@
         size = Math.max(minPx, size - 2);
         ctx.font = weight + ' ' + size + 'px ' + family;
       }
-      if (ctx.measureText(text).width > maxW) {
-        const chars = typeof Intl.Segmenter === 'function'
-          ? Array.from(new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(text), part => part.segment)
-          : Array.from(text);
-        let lo = 0, hi = chars.length;
-        while (lo < hi) {
-          const mid = Math.ceil((lo + hi) / 2);
-          const candidate = chars.slice(0, mid).join('') + '…';
-          if (ctx.measureText(candidate).width <= maxW) lo = mid;
-          else hi = mid - 1;
-        }
-        text = chars.slice(0, lo).join('') + '…';
-      }
+      text = truncateCanvasText(ctx, text, maxW);
       const m = ctx.measureText(text);
       const opticalDx = (ctx.textAlign === 'left' && typeof m.actualBoundingBoxLeft === 'number' && m.actualBoundingBoxLeft < 0)
         ? m.actualBoundingBoxLeft : 0;
@@ -2210,33 +2286,55 @@
           const famB = fontMap[sl.b.ff] || fontMap.sans;
           let fsA = sl.a.fs * S, fsB = sl.b.fs * S, gap = (sl.gap || 8) * S;
           const maxW = (sl.maxW || 320) * S;
-          const measurePair = () => {
+          const measurePair = (ta, tb) => {
             ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
-            const wA = ctx.measureText(aTxt).width;
+            const wA = ta ? ctx.measureText(ta).width : 0;
             ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB;
-            const wB = bTxt ? ctx.measureText(bTxt).width : 0;
-            return {wA, wB, total: wA + (bTxt ? gap + wB : 0)};
+            const wB = tb ? ctx.measureText(tb).width : 0;
+            return {wA, wB, total: wA + (ta && tb ? gap : 0) + wB};
           };
-          let m = measurePair();
+          let aDraw = aTxt, bDraw = bTxt;
+          let m = measurePair(aDraw, bDraw);
           if (m.total > maxW && m.total > 0) {
-            const sc = Math.max(0.45, maxW / m.total);
+            const sc = Math.max(0.40, maxW / m.total);
             fsA *= sc; fsB *= sc; gap *= sc;
-            m = measurePair();
+            m = measurePair(aDraw, bDraw);
           }
-          const startX = sl.align === 'center' ? (sl.x * S - m.total / 2)
-            : (sl.align === 'right' ? (sl.x * S - m.total) : sl.x * S);
+          if (m.total > maxW) {
+            let bCap = m.wB;
+            if (bDraw) {
+              ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB;
+              bCap = Math.min(m.wB, aDraw ? maxW * 0.48 : maxW);
+              if (m.wB > bCap) bDraw = truncateCanvasText(ctx, bDraw, bCap);
+            }
+            const curB = bDraw ? (ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB, ctx.measureText(bDraw).width) : 0;
+            if (aDraw) {
+              const availA = Math.max(24, maxW - (bDraw ? gap + curB : 0));
+              ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
+              aDraw = truncateCanvasText(ctx, aDraw, availA);
+            }
+            m = measurePair(aDraw, bDraw);
+          }
+          const drawnW = Math.min(maxW, m.total);
+          const startX = sl.align === 'center' ? (sl.x * S - drawnW / 2)
+            : (sl.align === 'right' ? (sl.x * S - drawnW) : sl.x * S);
           const baseY = sl.y * S;
           ctx.save();
           ctx.textAlign = 'left';
           ctx.textBaseline = 'alphabetic';
           const baselineY = baseY + fsA * (sl.a.ff === 'tall' ? 0.84 : (sl.a.ff === 'poster' ? 0.88 : 0.92));
-          ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
-          ctx.fillStyle = sl.a.color || '#ffffff';
-          ctx.fillText(aTxt, startX, baselineY);
-          if (bTxt) {
+          const maxA = bDraw ? Math.max(24, maxW - gap - Math.min(m.wB, maxW * 0.48)) : maxW;
+          if (aDraw) {
+            ctx.font = (sl.a.fw || 500) + ' ' + fsA + 'px ' + famA;
+            ctx.fillStyle = sl.a.color || '#ffffff';
+            ctx.fillText(aDraw, startX, baselineY, maxA);
+          }
+          if (bDraw) {
+            const bX = startX + (aDraw ? Math.min(m.wA, maxA) + gap : 0);
+            const maxB = Math.max(20, startX + maxW - bX);
             ctx.font = (sl.b.fw || 500) + ' ' + fsB + 'px ' + famB;
             ctx.fillStyle = sl.b.color || '#ffffff';
-            ctx.fillText(bTxt, startX + m.wA + gap, baselineY);
+            ctx.fillText(bDraw, bX, baselineY, maxB);
           }
           ctx.restore();
           continue;
@@ -2256,7 +2354,8 @@
             fs -= 2;
             ctx.font = (sl.fw || 500) + ' ' + fs + 'px ' + fam;
           }
-          const tw = Math.min(availW, ctx.measureText(txt).width);
+          const drawnTxt = truncateCanvasText(ctx, txt, availW);
+          const tw = Math.min(availW, ctx.measureText(drawnTxt).width);
           const total = iconSpace + tw;
           const startX = sl.align === 'center' ? (sl.x * S - total / 2)
             : (sl.align === 'right' ? (sl.x * S - total) : sl.x * S);
@@ -2268,7 +2367,7 @@
           ctx.textBaseline = 'middle';
           ctx.fillStyle = sl.color || '#ffffff';
           ctx.font = (sl.fw || 500) + ' ' + fs + 'px ' + fam;
-          ctx.fillText(txt, startX + iconSpace, ry + rowH / 2, availW);
+          ctx.fillText(drawnTxt, startX + iconSpace, ry + rowH / 2, availW);
           ctx.restore();
         }
       }
@@ -2367,8 +2466,9 @@
       const uname = rawUser.replace(/^@/, '').replace(/[^\w\u4e00-\u9fff-]+/g, '_') || 'wrapped';
       const cid = (cardEl?.dataset.cardId || '').replace(/[^\w-]+/g, '');
       const isBack = cardEl?.dataset.flipped === 'true';
+      const isEn = root.dataset.language === 'en';
       const yr = main.dataset.year || document.body.dataset.year || root.dataset.year || document.title.match(/^(20\d{2})\b/)?.[1] || 'ai';
-      return 'ai-wrapped-' + yr + '-' + uname + (cid ? '-' + cid : '') + (isBack ? '-back' : '') + '.png';
+      return 'ai-wrapped-' + yr + '-' + uname + (cid ? '-' + cid : '') + (isEn ? '-en' : '') + (isBack ? '-back' : '') + '.png';
     };
     const ua = navigator.userAgent;
     const inApp = /MicroMessenger|Weibo|QQ\/|QQBrowser|; wv\b|FBAN|FBAV|Instagram/i.test(ua);
@@ -2784,7 +2884,13 @@
       return dismiss(story, index);
     }
     if (event.key === 'Escape') {
-      const issue = (story ? slides[index] : event.target.closest('.slide'));
+      let issue = story ? slides[index] : event.target.closest?.('.slide');
+      if (!story && (!issue || !issue.matches('.reader-page[data-has-dispatch]'))) {
+        const openDispatches = slides.filter(s => s.matches('.reader-page[data-has-dispatch]'));
+        if (openDispatches.length) {
+          issue = openDispatches.find(s => active.has(s)) || openDispatches[0];
+        }
+      }
       if (issue?.matches('.reader-page[data-has-dispatch]')) return readEdition(issue);
     }
     if (isOpen(theater) || !story || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -2801,7 +2907,11 @@
     }
   });
   for (const event of ['pointerdown','touchstart','keydown']) {
-    addEventListener(event, () => { preferred = -1; }, {passive:true});
+    addEventListener(event, e => {
+      if (e.target && e.target.closest && e.target.closest('#story, .jumps')) return;
+      preferred = -1;
+      pendingJump.target = -1;
+    }, {passive:true});
   }
   slides.forEach(slide => {
     slide.querySelectorAll('.rise').forEach((el, i) => el.style.setProperty('--order', Math.min(i,9)));
