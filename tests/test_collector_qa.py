@@ -279,6 +279,10 @@ class TestCollectorP1PiiT3AndSources(unittest.TestCase):
                 out_dir = root / f"out-{seed}"
                 env = os.environ.copy()
                 env["HOME"] = str(root)
+                env["USERPROFILE"] = str(root)
+                env["APPDATA"] = str(root / "AppData" / "Roaming")
+                env["LOCALAPPDATA"] = str(root / "AppData" / "Local")
+                env.pop("CODEX_HOME", None)
                 env["PYTHONHASHSEED"] = seed
                 proc = subprocess.run(
                     [sys.executable, str(COLLECTOR_PATH), "--sources", "codex", "--year", "2026", "--tz", "UTC", "--out", str(out_dir)],

@@ -5,24 +5,30 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
 ## [8.7.0] - 2026-12-28
 
 ### 更新内容
+- **全渠道发版前压测与深度加固（macOS + Windows 11 4090 真机 + Playwright 实机）**：
+  - **Python 3.9–3.11 兼容修复**：消除 `collect_chats.py` 与 `render_wrapped.py` 两处 Python 3.12+ 专有 f-string 反斜杠语法（避免 Windows `py -3` 与 macOS 自带 Python 3.9 启动即 `SyntaxError`）；修复 `collect_t3_context()` 中 `SQLITE_DQS=0` 双引号字面量与单表 Schema 漂移静默清零问题。
+  - **隐私与高危密钥脱敏加固**：补齐 `AWS_SECRET_ACCESS_KEY`、AWS STS `ASIA*`、无用户名密码 URL（含 `rediss`/`amqps`/`sftp`）、PGP 私钥块、带空格/连字符中国手机号、国际 E.164 手机号及命名微信号脱敏；修复 `PATH_RE` 跨空格吞正文、跨主机家目录用户名泄漏项目名与脱敏占位符泄漏进高频词。
+  - **T3 计费与多渠道导入修复**：修复 T3 多 `provider_thread` 账单非确定性翻倍计费与 `phone_prompts` 未按 `--year`/`--as-of` 过滤；补齐 MiniMax Code 旧表 `local_runtime_messages` 回退、`--scan-downloads` 大小写不敏感匹配、中文平台导入 `source_id` 防碰撞、Meta Muse 解压目录/裸 JSON/`.txt` 导入、整目录放行 `.aider.chat.history.md`、Google Takeout 含前置删除记录与 HTML 实体、DeepSeek 单 dict `mapping`、ChatGPT 缺 `id` 分片碰撞与 `default_model_slug`、Cherry Studio `indexedDB.topics` / 大写 CSV 表头、非法 `--year` 前置校验及 OpenClaw 纯 `HEARTBEAT_OK` 过滤。
+  - **16 款珍藏卡、交互、动效与导出全面修复**：修复 DOM `fitCardSlots()` 对 `.cc-slot-pair` 失效导致的 `01` 黑猫卡 / `12` 星舰卡数字与英文单位硬裁切；重排 `13` 重返月球卡消除主字数压盖「最常说的词」；修复 `04` 终端卡英文右越界、`06/07/08/10/11/13` 同行槽位间距与 `09` 奶蛙卡底部断层；修复 `mixtape` 无标题空榜崩栈与双转义乱码、`orchestration` 中栏基线错位、桌面全景 `share-card` 前半屏黑洞、移动端 `360/390` 中文 `#swat-modal` 标题挤飞关闭按钮、`#heatmap` 星光声纹 zoom 坐标偏移（修复桌面 12 月死区与手机 11–12 月不可达）、漏标 `3月/MAR` 及切换语言底轴不刷新；`export_cards.py` 为 macOS 增加 `--disable-gpu` 重试与结构化 JSON 错误输出；全面更新 `tests/check_layout.cjs` 与 `tests/check_motion.cjs` 对齐 v8.7。
+  - **分发清单、双端安装脚本与文档统一至 `8.7.0`**：修复 `.claude-plugin/plugin.json` 非法 `../skills/ai-wrapped` 路径使 `claude plugin validate .` 零错误通过；加固 `install.sh` 与 `install.ps1` 自目录/NTFS Junction 物理路径拦截（拒绝前零 `.agents` 残留）与 `--target all` 幂等性；`install.ps1` 补齐 `[CmdletBinding()]`、`-Help`/`-h`/`-?` 与 `-Symlink` 别名；统一全仓清单、脚本、文档版本号与第三方素材/字体署名。
 - **彻底重构「聊到忘了时间（`mixtape`）」页，实现 1 秒直读视觉层次**：
   - 移除晦涩的双转盘彩色磁带 Canvas（`paintCassetteDeck` / `tape-canvas`）及无语义彩虹分段，改为 **「#01 年度最长单聊焦点 + 每日直读柱状图」** 开放细线区：顶部直接亮出累计深聊耗时（如 `18.7 小时`）、活跃天数（如 `6 天`）、总轮数（`111 轮`）与往返消息数（`405 条`），彻底呼应「聊到忘了时间」主题并消除 `12/10–12/25` 与 `横跨 6 天` 的语义歧义。
   - 每根每日柱状图直接标明当日轮数与日期（峰值日暖金高亮，其余采用统一天蓝明度梯次），无需悬停即可一眼看清多日分布，同时支持桌面悬停 / 触屏点击查看单日占比并随中英文切换实时刷新；>9 天自动切换紧凑模式并保留日期跨度轴，单日对话自动隐藏多日柱图并扩展下方榜单至 5 条。
   - 下方其余长聊榜从 **`02` 起排至 `05`**（消除 `#01` 重复出现），新增按 `#01` 轮数等比缩放的水平进度光条与右对齐等宽数字列，一眼直观对比各条长聊规模差距。
 
 ### 修改内容
-- `skills/ai-wrapped/scripts/render_wrapped.py`：重构 `mixtape_card()`，新增 `_fmt_duration()` 与 `_short_chat_date()`，输出 `#01` 焦点区、每日直读柱状图（含 `>9` 天紧凑降级与单日回退）及 `#02–#05` 比例条榜单。
-- `skills/ai-wrapped/assets/report.css`：移除 `.tape-deck` / `.tape-canvas` 样式，新增 `.mt-hero`、`.mt-days`、`.mt-bars`、`.mt-bar`、`.mt-meter` 排版与纯合成层 60fps `mtBarRise` / `openX` 入场动效及 `.compact` / `.export` / `prefers-reduced-motion` 适配。
-- `skills/ai-wrapped/assets/report.js`：移除 `paintCassetteDeck()`，新增 `#mixtape .mt-col` 悬停/点击联动聚焦与中英文实时刷新（`refreshMixtapeUI` / `resetMixtapeTransient`）。
-- `skills/ai-wrapped/SKILL.md`、`references/spotify-design-spec.md`、`README.md`、`tests/test_ai_wrapped.py`：同步文档说明并新增 `test_v87_mixtape_intuitive_hero_daily_bars_and_runners` 回归单测。
+- `skills/ai-wrapped/scripts/collect_chats.py`：修复 Py 3.9 f-string 反斜杠与 SQLite `DQS=0`、T3 表列容错与多 `provider_thread` 确定性账单去重、高危密钥/手机号/微信号/`PATH_RE` 脱敏、MiniMax 旧表回退、大小写不敏感 `--scan-downloads`、中文平台导入 slug、Meta Muse 解压目录/裸文件、`.aider.chat.history.md` 目录放行、Takeout/DeepSeek/ChatGPT/Cherry/CSV 健壮性、`--year` 校验、OpenClaw `HEARTBEAT_OK` 与控制字符清洗；版本统一至 `8.7.0`。
+- `skills/ai-wrapped/scripts/render_wrapped.py`、`scripts/export_cards.py`、`assets/report.css`、`assets/report.js`、`assets/cards/catalog.json`、`assets/art/whale-NOTICE.txt`、`assets/fonts/FONTS-NOTICE.txt`：重构 `mixtape_card()` 并修复无标题空榜崩栈与双转义、Py 3.9 语法、DOM `.cc-slot-pair` `--fit` 缩放与 Canvas 2D 省略截断、16 款珍藏卡几何边界（含 `13-return-to-moon` 叠字与 `04`/`06`/`09`/`10` 越界/碰撞）、`orchestration` 中栏基线、全景 `share-card` 前空洞、移动端 `#swat-modal` 标题溢出、`#heatmap` zoom 坐标/3 月标签/双语重绘/静态隐藏提示、macOS Chrome `--disable-gpu` 重试与结构化错误 JSON、SpaceX 与 8 字体署名；版本统一至 `8.7.0`。
+- `plugin.json`、`.claude-plugin/plugin.json`、`.claude-plugin/marketplace.json`、`install.sh`、`install.ps1`、`README.md`、`skills/ai-wrapped/SKILL.md`、`references/*.md`、`assets/logos/LICENSE`：修复 `.claude-plugin/plugin.json` 路径使 `claude plugin validate .` 通过、加固双端安装脚本自保护与幂等性并补齐 PowerShell `[CmdletBinding()]`/Help/`-Symlink`/NTFS Junction 解析，全仓文档同步至 `v8.7.0`。
+- `tests/test_ai_wrapped.py`、`tests/test_collector_qa.py`、`tests/test_frontend_qa.py`、`tests/render_fixture.py`、`tests/check_layout.cjs`、`tests/check_motion.cjs`：新增 27 项跨渠道 QA 回归单测，修复 Windows `cp936` UTF-8 输出与跨平台单测隔离，全面升级布局与动效验收脚本对齐 v8.7。
 
 ### 原因与踩坑
-- 旧版双转盘磁带 Canvas 用 6 种无语义彩虹色块展示多日分布，既未标每日轮数和日期、也未标明归属 `#01` 对话与累计时长，且下方重复列出 `#01` 又缺少比例条，导致静图和扫读场景下极不直观。
-- 改版目检时发现两处细节并当场修正：① 9:16 窄屏下眉标日期换行会留下孤立分隔点，将日期跨度并入「每日提问分布 · 12/10–12/25」标题行后三端均保持单行齐整；② 下方 `#02` 三位数轮数比 `#03–#05` 两位数宽导致进度条右端不齐，为 `.tracks strong` 设置等宽 `min-width` + 右对齐后四条轨道右端严格对齐。
+- 发版前 6 路全渠道压测（含真实 Windows 11 中文用户名 `cp936` 环境）集中暴露了多类跨平台与边界缺陷：Python 3.12+ f-string 反斜杠导致 Python 3.9/3.10/3.11 启动即崩、`.claude-plugin/plugin.json` 相对 `..` 阻断官方插件校验、AWS `AWS_SECRET_ACCESS_KEY`/`ASIA*`/无用户名 URL/PGP 密钥脱敏漏检、T3 无序 `set` 引发账单非确定性双倍计费、DOM 子元素内联 `--fs` 覆盖父级导致 `fitCardSlots()` 对 `.cc-slot-pair` 完全失效、`#heatmap` 未换算 `.paper { zoom: var(--z) }` 导致桌面右侧 12 月死区与手机年末不可达、以及 `install.ps1` 缺 `[CmdletBinding()]` 导致 `-Help`/`-Symlink` 静默执行安装。以上全部根治并沉淀为永久回归单测。
+- `mixtape` 改版目检阶段同步修正了 9:16 窄屏眉标孤立分隔点与 `.tracks strong` 轨道右端对齐细节。
 
 ### 验证方式
-- `python3 -m unittest discover -s tests`（75/75 全通过）、`node --check skills/ai-wrapped/assets/report.js`、`git diff --check` 无告警。
-- 重新渲染本机 2026 个人报告并导出 `1080×1440` 中/英文 3:4 卡片与 `1080×1920` 9:16 故事图逐张目检确认对齐与直读性；Playwright 实测点击/切换语言/二次点击解锁交互零报错。
+- **macOS（Python 3.12.13 & Python 3.9.6）**：`unittest discover -s tests` 均 **102/102 PASS**；`py_compile`、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错；`claude plugin validate .` 返回 `✔ Validation passed`（0 error）；Playwright `tests/check_layout.cjs`（default `50/50` + `--all-active` `72/72` + Scroll/Story 零问题）、`tests/check_motion.cjs`（WebGL2/WebGL1/no-GPU + 4 视频/5 `<video>` + 全交互 + 离线检查）及 `export_cards.py --preset card --cards core`（11/11，`failed: []`）全部通过，并肉眼目检修复后的代表性珍藏卡与页面 PNG。
+- **Windows 11 RTX 4090 真机（中文用户名、`cp936`、PowerShell 5.1）**：`py -3`（Python 3.9.13）与 `python`（Python 3.12.2）全仓 `py_compile` 与 `unittest discover -s tests` 均 **102 项全绿（101 PASS + 1 POSIX skip）**；`install.ps1` `-Help`/`-h`/`-?`/`-BogusFlag`/`-Symlink`/`-Project <NTFS Junction>`/两次 `-Target all` 幂等性与中文+空格路径安装 E2E 全通过；`render_fixture.py` 非 GBK 路径 UTF-8 与 Windows Chrome `export_cards.py`（`core` 11/11 + `story share-card --side B` 1/1）全部通过。
 
 ## [8.6.2] - 2026-12-28
 

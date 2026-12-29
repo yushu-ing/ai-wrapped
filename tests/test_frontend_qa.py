@@ -46,14 +46,17 @@ class TestFrontendQARegressions(unittest.TestCase):
         for script_path in (SCRIPTS / "render_wrapped.py", SCRIPTS / "export_cards.py"):
             source = script_path.read_text(encoding="utf-8")
             tree = ast.parse(source, filename=str(script_path))
-            for node in ast.walk(tree):
-                if isinstance(node, ast.FormattedValue):
-                    seg = ast.get_source_segment(source, node.value) or ""
-                    self.assertNotIn(
-                        "\\",
-                        seg,
-                        f"Backslash inside f-string expression in {script_path.name}:{node.lineno}: {seg}",
-                    )
+            # Python <3.12 enforces no backslashes inside f-strings natively in ast.parse()
+            # (and CPython 3.9 ast.get_source_segment has a UTF-8 col_offset bug inside f-strings).
+            if sys.version_info >= (3, 12):
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.FormattedValue):
+                        seg = ast.get_source_segment(source, node.value) or ""
+                        self.assertNotIn(
+                            "\\",
+                            seg,
+                            f"Backslash inside f-string expression in {script_path.name}:{node.lineno}: {seg}",
+                        )
 
     def test_catalog_slot_geometry_and_boundaries(self):
         cards = json.loads((ASSETS / "cards" / "catalog.json").read_text(encoding="utf-8"))
