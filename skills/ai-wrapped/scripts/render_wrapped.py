@@ -2526,6 +2526,58 @@ def pack_overlay(include_video: bool) -> str:
     )
 
 
+BIG_THREE_FAMILIES = ("openai", "claude", "gemini")
+
+
+def _primary_big_three_family(metrics: Dict[str, Any]) -> str:
+    """Detect whether the user's primary annual AI belongs to the Big Three (openai/claude/gemini)."""
+    app_map = {
+        "codex": "openai",
+        "chatgpt": "openai",
+        "openai": "openai",
+        "claude-code": "claude",
+        "claude": "claude",
+        "anthropic": "claude",
+        "antigravity": "gemini",
+        "gemini-cli": "gemini",
+        "gemini": "gemini",
+        "google": "gemini",
+    }
+    top_models = metrics.get("top_models") or []
+    if top_models:
+        bk = brand_key(str(top_models[0].get("model") or ""))
+        if bk in BIG_THREE_FAMILIES:
+            return bk
+    fam_leader = str((metrics.get("families") or {}).get("leader") or "").strip().lower()
+    if fam_leader in BIG_THREE_FAMILIES:
+        return fam_leader
+    top_apps = metrics.get("top_apps") or []
+    if top_apps:
+        aid = str(top_apps[0].get("id") or "").strip().lower()
+        if aid in app_map:
+            return app_map[aid]
+    return ""
+
+
+def _effective_card_weights(pool: Sequence[Dict[str, Any]], primary_family: str) -> List[float]:
+    """Boost the matching Big-Three exclusive card while preserving exact odds for all other cards."""
+    weights = [float(c.get("prob", 1.0)) for c in pool]
+    if primary_family not in BIG_THREE_FAMILIES:
+        return weights
+    big3_idx = [i for i, c in enumerate(pool) if c.get("family") in BIG_THREE_FAMILIES]
+    matched = [i for i in big3_idx if pool[i].get("family") == primary_family]
+    if not matched or len(big3_idx) < 2:
+        return weights
+    big3_sum = sum(weights[i] for i in big3_idx)
+    others = [i for i in big3_idx if i != matched[0]]
+    other_w = min(2.0, big3_sum / (len(big3_idx) * 3.0))
+    boosted_w = max(weights[matched[0]], big3_sum - other_w * len(others))
+    for i in others:
+        weights[i] = other_w
+    weights[matched[0]] = boosted_w
+    return weights
+
+
 def draw_collector_card(metrics: Dict[str, Any], card_choice: str = "auto",
                         seed: Optional[str] = None, include_mascot: bool = True) -> Dict[str, Any]:
     """Draw one locked collector card edition (Scheme B: one draw per generated report)."""
@@ -2546,12 +2598,14 @@ def draw_collector_card(metrics: Dict[str, Any], card_choice: str = "auto",
         pool = [c for c in pool if c["id"] != "10-blue-whale-girl"]
     if not pool:
         pool = CARD_CATALOG
-    total_w = sum(float(c.get("prob", 1.0)) for c in pool)
+    primary_family = _primary_big_three_family(metrics)
+    weights = _effective_card_weights(pool, primary_family)
+    total_w = sum(weights)
     rng = random.Random(seed) if seed is not None else random.SystemRandom()
     pick = rng.uniform(0.0, total_w)
     acc = 0.0
-    for card in pool:
-        acc += float(card.get("prob", 1.0))
+    for card, w in zip(pool, weights):
+        acc += w
         if pick <= acc:
             return card
     return pool[-1]

@@ -953,7 +953,7 @@ class TestV6Story(unittest.TestCase):
         whale_doc = rw.render_html(data, ed, include_video=False, card_choice="10-blue-whale-girl")
         for term in ("上善无形", "ZipZipPipe", "CC BY-NC-SA 4.0", "EDMOK/fishrunning", "蓝色大肥鱼档案馆"):
             self.assertIn(term, whale_doc)
-        plain = rw.render_html(data, ed, include_video=False, include_mascot=False, card_choice="01-cat-catchphrase")
+        plain = rw.render_html(data, ed, include_video=False, include_mascot=False, card_choice="01-gpt-openai")
         self.assertIn('data-transition="push-left"', self.sections(plain)["month-08"])
         self.assertNotIn("ZipZipPipe", plain)
 

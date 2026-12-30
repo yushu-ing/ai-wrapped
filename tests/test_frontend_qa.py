@@ -81,9 +81,10 @@ class TestFrontendQARegressions(unittest.TestCase):
             wd = get_slot(cid, "word")
             self.assertLessEqual(ph["x"] + ph["maxW"], wd["x"] - 14.0, f"{cid} phrase/word too close")
 
-        # 01/07/08/09/10/11: bottom-left user_year_pair vs right-aligned credit_title >= 12px gap
+        # 01-03/07/08/09/10/11: bottom-left user_year_pair vs right-aligned credit_title >= 12px gap
         for cid in (
-            "01-cat-catchphrase", "07-worldcup-2026", "08-shockwave-chair",
+            "01-gpt-openai", "02-claude-anthropic", "03-gemini-google",
+            "07-worldcup-2026", "08-shockwave-chair",
             "09-naiwa-wanderer", "10-blue-whale-girl", "11-miami-sunset",
         ):
             uyp = get_slot(cid, "user_year_pair")
@@ -226,7 +227,7 @@ class TestFrontendQARegressions(unittest.TestCase):
         ])
         metrics = cc.aggregate_year([session], "2026", cc.dt.timezone.utc, [], user_name=dirty)
         ed = rw.build_default_editorial(metrics)
-        html_doc = rw.render_html(metrics, ed, include_video=False, card_choice="01-cat-catchphrase")
+        html_doc = rw.render_html(metrics, ed, include_video=False, card_choice="01-gpt-openai")
         md_doc = rw.render_markdown(metrics, ed)
         for doc in (html_doc, md_doc):
             self.assertNotIn("\x00", doc)
@@ -269,6 +270,52 @@ class TestFrontendQARegressions(unittest.TestCase):
         self.assertIn("8.7.0", help_txt)
         self.assertNotIn("August push", help_txt)
         self.assertNotIn("mini-game slide", help_txt)
+
+    def test_big_three_cards_and_primary_family_weighting(self):
+        cards = json.loads((ASSETS / "cards" / "catalog.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(cards), 16)
+        self.assertAlmostEqual(sum(float(c["prob"]) for c in cards), 100.0, places=5)
+        self.assertEqual([c["id"] for c in cards[:3]], [
+            "01-gpt-openai", "02-claude-anthropic", "03-gemini-google",
+        ])
+        for c in cards[:3]:
+            self.assertTrue((ASSETS / c["plate"]).is_file(), f"Missing plate {c['plate']}")
+
+        # Alias lookup via --card gpt / claude / gemini
+        m_base = {"target_year_int": 2026}
+        self.assertEqual(rw.draw_collector_card(m_base, "gpt")["id"], "01-gpt-openai")
+        self.assertEqual(rw.draw_collector_card(m_base, "claude")["id"], "02-claude-anthropic")
+        self.assertEqual(rw.draw_collector_card(m_base, "gemini")["id"], "03-gemini-google")
+
+        # Weighted odds: primary Big-Three family gets 19%, other two get 2% each, total stays 100%
+        for model, expected_fam, expected_id in (
+            ("gpt-6.3-astra", "openai", "01-gpt-openai"),
+            ("claude-opus-4-6", "claude", "02-claude-anthropic"),
+            ("gemini-4-neon", "gemini", "03-gemini-google"),
+        ):
+            metrics = {"target_year_int": 2026, "top_models": [{"model": model, "count": 500}]}
+            self.assertEqual(rw._primary_big_three_family(metrics), expected_fam)
+            weights = rw._effective_card_weights(cards, expected_fam)
+            self.assertAlmostEqual(sum(weights), 100.0, places=5)
+            by_id = {c["id"]: w for c, w in zip(cards, weights)}
+            self.assertAlmostEqual(by_id[expected_id], 19.0, places=5)
+            for other_id in ("01-gpt-openai", "02-claude-anthropic", "03-gemini-google"):
+                if other_id != expected_id:
+                    self.assertAlmostEqual(by_id[other_id], 2.0, places=5)
+            # Non-Big-Three cards retain exact catalog odds (e.g., UR 0.5%)
+            self.assertAlmostEqual(by_id["15-blg-s16-worlds"], 0.5, places=5)
+
+            draws = [rw.draw_collector_card(metrics, "auto", seed=f"big3-{expected_fam}-{i}")["id"] for i in range(400)]
+            self.assertGreater(draws.count(expected_id), 45)
+            for other_id in ("01-gpt-openai", "02-claude-anthropic", "03-gemini-google"):
+                if other_id != expected_id:
+                    self.assertGreater(draws.count(expected_id), draws.count(other_id) * 3)
+
+        # Non-Big-Three primary (e.g. DeepSeek) preserves exact base 8 / 8 / 7 odds
+        m_ds = {"target_year_int": 2026, "top_models": [{"model": "deepseek-v4", "count": 500}]}
+        self.assertEqual(rw._primary_big_three_family(m_ds), "")
+        w_ds = rw._effective_card_weights(cards, "")
+        self.assertEqual(w_ds[:3], [8.0, 8.0, 7.0])
 
     def test_export_cards_macos_retry_stderr_json_and_linux_browsers(self):
         valid_png = _make_valid_png((1080, 1440))
