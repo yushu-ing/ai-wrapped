@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>宇数工作室 × AI Wrapped · 获取同款年度 AI 报告提示词</title>
+  <meta name="description" content="宇数工作室（Yushu Studio）出品 AI Wrapped：100% 本地只读离线生成网易云风格 2026 年度 AI 报告与 16 款 3D 盲盒珍藏卡，一键获取提示词并支持 GitHub 点 Star。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="宇数工作室 × AI Wrapped · 一键获取同款 2026 AI 年终总结提示词" />
+  <meta property="og:description" content="先认识宇数工作室，再一键复制一句话提示词交给你的 AI 助手，1 分钟生成离线年度 AI 报告与 3D 盲盒珍藏卡。" />
+  <meta property="og:url" content="https://yushu-ing.github.io/ai-wrapped/" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/yushu-ing/ai-wrapped/main/assets/preview-hero.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+  <link rel="apple-touch-icon" href="./assets/icon.png" />
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: rgba(255, 255, 255, 0.82);
+      --surface-strong: rgba(255, 255, 255, 0.96);
+      --surface-soft: rgba(15, 23, 42, 0.04);
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --primary: #111827;
+      --primary-text: #ffffff;
+      --accent: #e11d48;
+      --accent-soft: rgba(225, 29, 72, 0.10);
+      --blue: #0071e3;
+      --blue-soft: rgba(0, 113, 227, 0.10);
+      --gold: #b45309;
+      --gold-bg: rgba(245, 158, 11, 0.12);
+      --gold-border: rgba(217, 119, 6, 0.28);
+      --green: #15803d;
+      --green-bg: rgba(22, 163, 74, 0.12);
+      --shadow-sm: 0 4px 16px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 14px 36px rgba(15, 23, 42, 0.08);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #080c17;
+        --surface: rgba(20, 26, 44, 0.76);
+        --surface-strong: rgba(25, 33, 56, 0.94);
+        --surface-soft: rgba(255, 255, 255, 0.055);
+        --border: rgba(255, 255, 255, 0.11);
+        --border-strong: rgba(255, 255, 255, 0.20);
+        --text: #f8fafc;
+        --muted: #cbd5e1;
+        --subtle: #94a3b8;
+        --primary: #f8fafc;
+        --primary-text: #0b1020;
+        --accent: #fb7185;
+        --accent-soft: rgba(251, 113, 133, 0.16);
+        --blue: #58a6ff;
+        --blue-soft: rgba(88, 166, 255, 0.16);
+        --gold: #fbbf24;
+        --gold-bg: rgba(251, 191, 36, 0.13);
+        --gold-border: rgba(251, 191, 36, 0.34);
+        --green: #4ade80;
+        --green-bg: rgba(74, 222, 128, 0.16);
+        --shadow-sm: 0 6px 20px rgba(0, 0, 0, 0.28);
+        --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { scroll-behavior: smooth; overflow-x: clip; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    /* Ambient Apple-style soft orbs */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(88px);
+      opacity: 0.42;
+      pointer-events: none;
+      z-index: -1;
+    }
+    .orb-a {
+      width: 420px; height: 420px;
+      top: -140px; left: -120px;
+      background: radial-gradient(circle, rgba(225, 29, 72, 0.34), transparent 70%);
+    }
+    .orb-b {
+      width: 440px; height: 440px;
+      top: 180px; right: -150px;
+      background: radial-gradient(circle, rgba(0, 113, 227, 0.36), transparent 70%);
+    }
+
+    /* Top sticky glass nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      background: color-mix(in srgb, var(--bg) 76%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.02em;
+    }
+    .brand-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #ff3b6b, #ff7a45);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 3px 10px rgba(255, 59, 107, 0.32);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+    .pill-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .pill-btn.is-star {
+      background: var(--gold-bg);
+      border-color: var(--gold-border);
+      color: var(--gold);
+    }
+
+    /* Main container */
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      padding: 22px 20px;
+    }
+
+    /* 1. Studio Introduction Card */
+    .studio-card {
+      position: relative;
+      overflow: hidden;
+    }
+    .studio-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .studio-title {
+      margin: 0 0 8px;
+      font-size: clamp(22px, 5.4vw, 29px);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.22;
+    }
+    .studio-bio {
+      margin: 0 0 16px;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .works-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .work-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: var(--text);
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .work-item:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+    .work-item strong { font-size: 13.5px; font-weight: 700; }
+    .work-item span { font-size: 12px; color: var(--subtle); line-height: 1.38; }
+    .studio-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-strong);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .mini-chip:hover { color: var(--text); border-color: var(--border-strong); }
+
+    /* 2. Hero Product + Get Prompt + Star Action Card */
+    .product-card {
+      background: var(--surface-strong);
+      box-shadow: var(--shadow-md);
+      padding: 24px 20px;
+    }
+    .product-head {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 16px;
+    }
+    .app-icon {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+    }
+    .product-meta { min-width: 0; }
+    .product-meta h2 {
+      margin: 0 0 4px;
+      font-size: clamp(20px, 4.8vw, 25px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.22;
+    }
+    .product-meta p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .tag-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .tag-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    /* Primary & Star CTA buttons */
+    .cta-stack {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 50px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, background 0.16s ease;
+    }
+    .btn:active { transform: scale(0.985); }
+    .btn-primary {
+      background: linear-gradient(135deg, #111827, #1e293b);
+      color: #ffffff;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
+    }
+    @media (prefers-color-scheme: dark) {
+      .btn-primary {
+        background: linear-gradient(135deg, #ff3b6b, #f97316);
+        color: #ffffff;
+        box-shadow: 0 10px 26px rgba(255, 59, 107, 0.30);
+      }
+    }
+    .btn-primary:hover { transform: translateY(-1px); }
+    .btn-star {
+      background: var(--gold-bg);
+      border-color: var(--gold-border);
+      color: var(--gold);
+    }
+    .btn-star:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--gold-bg) 150%, transparent); }
+
+    /* Prompt Reveal Drawer */
+    .prompt-drawer {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--border-strong);
+      display: none;
+    }
+    .prompt-drawer.open {
+      display: block;
+      animation: fadeSlide 0.22s ease both;
+    }
+    .prompt-drawer.open.instant { animation: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .prompt-drawer.open { animation: none; }
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .drawer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .drawer-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .copy-status {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--green);
+      background: var(--green-bg);
+      padding: 3px 9px;
+      border-radius: 999px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .copy-status.show { opacity: 1; }
+
+    .prompt-box {
+      position: relative;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 14px 15px;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+      word-break: break-word;
+      user-select: all;
+      -webkit-user-select: all;
+      cursor: pointer;
+    }
+    .prompt-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .modifiers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mod-chip {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mod-chip.active {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue);
+    }
+    .btn-copy-again {
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-strong);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-copy-again:hover { border-color: var(--blue); color: var(--blue); }
+
+    .steps-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .steps-list li {
+      padding: 10px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .steps-list li b {
+      display: block;
+      color: var(--text);
+      margin-bottom: 2px;
+      font-size: 12.5px;
+    }
+
+    .star-nudge {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--gold-bg);
+      border: 1px solid var(--gold-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .star-nudge span {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+    }
+    .star-nudge a {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    @media (prefers-color-scheme: dark) {
+      .star-nudge a { color: #0b1020; }
+    }
+
+    .cli-note {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--subtle);
+    }
+    .cli-note summary { cursor: pointer; font-weight: 600; }
+    .cli-note code {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 12px;
+      word-break: break-all;
+    }
+
+    /* 3. Preview Gallery Card */
+    .preview-card h3 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .preview-card p {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .preview-frame {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.04), rgba(15, 23, 42, 0.08));
+      padding: 6px;
+    }
+    .preview-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+    }
+
+    /* Footer */
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--subtle);
+      padding-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+    }
+    .footer-links a, .footer-links button {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--muted);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .footer-links a:hover, .footer-links button:hover { color: var(--text); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      transform: translate(-50%, 24px);
+      background: #111827;
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      z-index: 60;
+      white-space: nowrap;
+      max-width: 92vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (prefers-color-scheme: dark) {
+      .toast { background: #f8fafc; color: #0b1020; }
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* QR Dialog for WeChat / QQ Channel */
+    dialog.qr-dialog {
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      padding: 20px;
+      max-width: 310px;
+      width: calc(100% - 32px);
+      background: var(--surface-strong);
+      color: var(--text);
+      box-shadow: var(--shadow-md);
+      text-align: center;
+    }
+    dialog.qr-dialog::backdrop {
+      background: rgba(5, 8, 20, 0.56);
+      backdrop-filter: blur(6px);
+    }
+    dialog.qr-dialog img {
+      width: 210px;
+      height: 210px;
+      object-fit: contain;
+      border-radius: 14px;
+      background: #ffffff;
+      padding: 6px;
+      margin: 10px auto 12px;
+      display: block;
+    }
+    dialog.qr-dialog h4 { margin: 0 0 4px; font-size: 16px; }
+    dialog.qr-dialog p { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+    dialog.qr-dialog button {
+      width: 100%;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-soft);
+      color: var(--text);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Mobile responsive polish */
+    @media (max-width: 600px) {
+      .works-row { grid-template-columns: 1fr; }
+      .cta-stack { grid-template-columns: 1fr; }
+      .steps-list { grid-template-columns: 1fr; }
+      .card, .product-card { padding: 18px 16px; border-radius: 20px; }
+      .app-icon { width: 58px; height: 58px; border-radius: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="orb orb-a" aria-hidden="true"></div>
+  <div class="orb orb-b" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-mark" href="https://yushu.ing" target="_blank" rel="noopener">
+        <span class="brand-dot" aria-hidden="true">宇</span>
+        <span data-i18n="brandName">宇数工作室</span>
+      </a>
+      <div class="top-actions">
+        <a class="pill-btn is-star" href="https://github.com/yushu-ing/ai-wrapped" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"/></svg>
+          <span data-i18n="topStar">点个 Star</span>
+        </a>
+        <button type="button" class="pill-btn" id="lang-toggle" aria-label="Switch language">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Studio Introduction First -->
+    <section class="card studio-card" aria-label="宇数工作室介绍">
+      <div class="studio-eyebrow" data-i18n="studioEyebrow">✦ 宇数工作室 · YUSHU STUDIO</div>
+      <h1 class="studio-title" data-i18n="studioTitle">你好，这里是宇数工作室</h1>
+      <p class="studio-bio" data-i18n="studioBio">
+        我们由创作者「小宇Boi」主理，专注打磨简洁好用、拒绝套壳敷衍的原生效率工具与开源 AI 工作流。坚持本地优先、隐私透明，把好玩的想法做给每一个认真用 AI 的人。
+      </p>
+
+      <div class="works-row">
+        <a class="work-item" href="https://github.com/yushu-ing/ai-wrapped" target="_blank" rel="noopener">
+          <strong data-i18n="work1Title">AI Wrapped</strong>
+          <span data-i18n="work1Desc">离线年度 AI 报告与 16 款 3D 盲盒珍藏卡</span>
+        </a>
+        <a class="work-item" href="https://github.com/yushu-ing/MacOverseas" target="_blank" rel="noopener">
+          <strong data-i18n="work2Title">Mac解锁助手</strong>
+          <span data-i18n="work2Desc">原生 macOS 外区生态体检与免 SIP 解锁</span>
+        </a>
+        <a class="work-item" href="https://shop.xiaoyu.ing/?utm_source=ai_wrapped&amp;utm_medium=qr_landing&amp;utm_campaign=ai_wrapped" target="_blank" rel="noopener">
+          <strong data-i18n="work3Title">宇数小店</strong>
+          <span data-i18n="work3Desc">自营 AI 实用订阅、周边与社群支持</span>
+        </a>
+      </div>
+
+      <div class="studio-links">
+        <button type="button" class="mini-chip" data-qr="wechat" data-i18n="chipWechat">公众号 · 小宇黑科技</button>
+        <button type="button" class="mini-chip" data-qr="qq" data-i18n="chipQQ">QQ 频道 · XiaoyuBoi001</button>
+        <a class="mini-chip" href="https://space.bilibili.com/82363089" target="_blank" rel="noopener" data-i18n="chipBili">B 站 · 小宇Boi</a>
+        <a class="mini-chip" href="https://x.com/xiaoyuboi" target="_blank" rel="noopener">X · @xiaoyuboi</a>
+      </div>
+    </section>
+
+    <!-- 2. Core Action: One-Tap Get Prompt + GitHub Star -->
+    <section class="card product-card" aria-label="获取同款提示词">
+      <div class="product-head">
+        <img class="app-icon" src="./assets/icon.png" width="68" height="68" alt="AI Wrapped Icon" />
+        <div class="product-meta">
+          <h2 data-i18n="prodTitle">AI Wrapped · 2026 年度 AI 报告</h2>
+          <p data-i18n="prodSub">1 分钟把你这一年的 AI 对话，做成网易云风格离线报告与 3D 盲盒珍藏卡</p>
+        </div>
+      </div>
+
+      <div class="tag-strip">
+        <span class="tag-pill" data-i18n="tag1">100% 本地只读离线</span>
+        <span class="tag-pill" data-i18n="tag2">支持 20+ AI 工具与网页导出</span>
+        <span class="tag-pill" data-i18n="tag3">密钥与隐私自动脱敏</span>
+        <span class="tag-pill" data-i18n="tag4">MIT 免费开源</span>
+      </div>
+
+      <div class="cta-stack">
+        <button type="button" class="btn btn-primary" id="btn-get-prompt">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.5l-6.1 1.7L12 18l-1.9-5.8L4 10.5l6.1-1.7L12 3z"/></svg>
+          <span data-i18n="btnGetPrompt">点击获取同款提示词</span>
+        </button>
+        <a class="btn btn-star" href="https://github.com/yushu-ing/ai-wrapped" target="_blank" rel="noopener">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.4l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.5z"/></svg>
+          <span data-i18n="btnStar">给项目点个 Star</span>
+        </a>
+      </div>
+
+      <!-- Revealed on tap -->
+      <div class="prompt-drawer" id="prompt-drawer">
+        <div class="drawer-top">
+          <span class="drawer-label" data-i18n="drawerLabel">发给你的 AI 助手（一句话全自动安装并生成）</span>
+          <span class="copy-status" id="copy-status" data-i18n="copiedBadge">✓ 已自动复制</span>
+        </div>
+
+        <div class="prompt-box" id="prompt-text" role="button" tabindex="0" title="点击复制提示词"></div>
+
+        <div class="prompt-actions">
+          <div class="modifiers" aria-label="可选附加选项">
+            <button type="button" class="mod-chip" data-mod="name" data-i18n="modName">+ 自定义署名</button>
+            <button type="button" class="mod-chip" data-mod="web" data-i18n="modWeb">+ 合并网页导出包</button>
+            <button type="button" class="mod-chip" data-mod="local" data-i18n="modLocal">+ 纯本地零上传</button>
+          </div>
+          <button type="button" class="btn-copy-again" id="btn-copy-again" data-i18n="btnCopyAgain">再次复制</button>
+        </div>
+
+        <ol class="steps-list">
+          <li>
+            <b data-i18n="step1Title">① 复制上方一句话</b>
+            <span data-i18n="step1Desc">已自动写入剪贴板，微信内也可长按文本框全选复制</span>
+          </li>
+          <li>
+            <b data-i18n="step2Title">② 贴给任意 AI 助手</b>
+            <span data-i18n="step2Desc">支持 Claude Code、Codex、Cursor、Antigravity、OpenClaw 等</span>
+          </li>
+          <li>
+            <b data-i18n="step3Title">③ 坐等自动弹出报告</b>
+            <span data-i18n="step3Desc">自动装 Skill、本地扫描渲染，浏览器打开即领 3D 盲盒卡</span>
+          </li>
+        </ol>
+
+        <div class="star-nudge">
+          <span data-i18n="starNudgeText">开源不易，如果生成完觉得惊艳，欢迎顺手去 GitHub 点颗免费 ⭐ Star 支持我们！</span>
+          <a href="https://github.com/yushu-ing/ai-wrapped" target="_blank" rel="noopener" data-i18n="starNudgeBtn">⭐ 前往点 Star</a>
+        </div>
+
+        <details class="cli-note">
+          <summary data-i18n="cliSummary">偏好手动安装 Skill？展开查看终端命令</summary>
+          <code>npx skills add yushu-ing/ai-wrapped</code>
+        </details>
+      </div>
+    </section>
+
+    <!-- 3. Visual Preview -->
+    <section class="card preview-card" aria-label="报告效果一览">
+      <h3 data-i18n="prevTitle">你也会生成这样的 2026 年度 AI 报告</h3>
+      <p data-i18n="prevSub">包含全年字海、8 家族阵营迁徙、年度账单、24h 多 AI 并行协作、星光声纹与 16 款 3D 盲盒珍藏卡</p>
+      <div class="preview-frame">
+        <img id="hero-img" src="./assets/preview-hero.webp" alt="AI Wrapped v8.7.0 报告页面预览" loading="lazy" />
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-links">
+      <a href="https://github.com/yushu-ing/ai-wrapped" target="_blank" rel="noopener">GitHub · yushu-ing/ai-wrapped</a>
+      <a href="https://yushu.ing" target="_blank" rel="noopener" data-i18n="footOrg">宇数官网</a>
+      <a href="https://shop.xiaoyu.ing/?utm_source=ai_wrapped&amp;utm_medium=qr_footer&amp;utm_campaign=ai_wrapped" target="_blank" rel="noopener" data-i18n="footShop">宇数小店</a>
+      <button type="button" data-qr="wechat" data-i18n="footWechat">关注公众号</button>
+    </div>
+    <div data-i18n="footCopy">© 2026 宇数工作室 · Jinan Yushu Cultural Communication Co., Ltd.</div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog class="qr-dialog" id="qr-dialog">
+    <h4 id="qr-title">微信公众号 · 小宇黑科技</h4>
+    <p id="qr-desc">长按识别二维码，获取更多开源工具与 AI 玩法教程</p>
+    <img id="qr-img" src="./assets/qr-wechat.png" alt="二维码" />
+    <button type="button" id="qr-close" data-i18n="closeBtn">关闭</button>
+  </dialog>
+
+  <script>
+    (function () {
+      const I18N = {
+        zh: {
+          title: "宇数工作室 × AI Wrapped · 获取同款年度 AI 报告提示词",
+          brandName: "宇数工作室",
+          topStar: "点个 Star",
+          langBtn: "EN",
+          studioEyebrow: "✦ 宇数工作室 · YUSHU STUDIO",
+          studioTitle: "你好，这里是宇数工作室",
+          studioBio: "我们由创作者「小宇Boi」主理，专注打磨简洁好用、拒绝套壳敷衍的原生效率工具与开源 AI 工作流。坚持本地优先、隐私透明，把好玩的想法做给每一个认真用 AI 的人。",
+          work1Title: "AI Wrapped",
+          work1Desc: "离线年度 AI 报告与 16 款 3D 盲盒珍藏卡",
+          work2Title: "Mac解锁助手",
+          work2Desc: "原生 macOS 外区生态体检与免 SIP 解锁",
+          work3Title: "宇数小店",
+          work3Desc: "自营 AI 实用订阅、周边与社群支持",
+          chipWechat: "公众号 · 小宇黑科技",
+          chipQQ: "QQ 频道 · XiaoyuBoi001",
+          chipBili: "B 站 · 小宇Boi",
+          prodTitle: "AI Wrapped · 2026 年度 AI 报告",
+          prodSub: "1 分钟把你这一年的 AI 对话，做成网易云风格离线报告与 3D 盲盒珍藏卡",
+          tag1: "100% 本地只读离线",
+          tag2: "支持 20+ AI 工具与网页导出",
+          tag3: "密钥与隐私自动脱敏",
+          tag4: "MIT 免费开源",
+          btnGetPrompt: "点击获取同款提示词",
+          btnGetPromptOpen: "已展开 · 点击再次复制提示词",
+          btnStar: "给项目点个 Star",
+          drawerLabel: "发给你的 AI 助手（一句话全自动安装并生成）",
+          copiedBadge: "✓ 已复制到剪贴板",
+          modName: "+ 自定义署名",
+          modWeb: "+ 合并网页导出包",
+          modLocal: "+ 纯本地零上传",
+          btnCopyAgain: "一键复制",
+          step1Title: "① 复制上方一句话",
+          step1Desc: "已自动写入剪贴板，微信内也可长按文本框全选复制",
+          step2Title: "② 贴给任意 AI 助手",
+          step2Desc: "支持 Claude Code、Codex、Cursor、Antigravity、OpenClaw 等",
+          step3Title: "③ 坐等自动弹出报告",
+          step3Desc: "自动装 Skill、本地扫描渲染，浏览器打开即领 3D 盲盒卡",
+          starNudgeText: "开源不易，如果生成完觉得惊艳，欢迎顺手去 GitHub 点颗免费 ⭐ Star 支持我们！",
+          starNudgeBtn: "⭐ 前往点 Star",
+          cliSummary: "偏好手动安装 Skill？展开查看终端命令",
+          prevTitle: "你也会生成这样的 2026 年度 AI 报告",
+          prevSub: "包含全年字海、8 家族阵营迁徙、年度账单、24h 多 AI 并行协作、星光声纹与 16 款 3D 盲盒珍藏卡",
+          footOrg: "宇数官网",
+          footShop: "宇数小店",
+          footWechat: "关注公众号",
+          footCopy: "© 2026 宇数工作室 · Jinan Yushu Cultural Communication Co., Ltd.",
+          closeBtn: "关闭",
+          toastCopied: "✓ 提示词已复制！去贴给你的 AI 助手吧",
+          toastFallback: "请长按上方提示词框复制",
+          heroImg: "./assets/preview-hero.webp",
+          basePrompt: "按 https://github.com/yushu-ing/ai-wrapped 里的指引，帮我生成我的 2026 年 AI 年终总结。",
+          mods: {
+            name: "署名用「改成你的昵称」。",
+            web: "顺便把下载目录里的 ChatGPT / Claude / DeepSeek 网页导出包一起合并进去。",
+            local: "只要纯本地统计版，别把摘要读进云端对话。"
+          },
+          qr: {
+            wechat: { title: "微信公众号 · 小宇黑科技", desc: "长按识别二维码，获取更多开源工具与 AI 玩法教程", img: "./assets/qr-wechat.png" },
+            qq: { title: "QQ 频道 · 小宇黑科技", desc: "频道号 XiaoyuBoi001 · 问题排查与交流响应最快", img: "./assets/qr-qq-channel.png" }
+          }
+        },
+        en: {
+          title: "Yushu Studio × AI Wrapped · Get the One-Line Prompt",
+          brandName: "Yushu Studio",
+          topStar: "Star on GitHub",
+          langBtn: "中文",
+          studioEyebrow: "✦ YUSHU STUDIO · 宇数工作室",
+          studioTitle: "Hi, we're Yushu Studio",
+          studioBio: "Led by creator @xiaoyuboi, we craft native Apple utilities, local-first AI workflows, and open-source tools with zero bloat and transparent privacy.",
+          work1Title: "AI Wrapped",
+          work1Desc: "Offline AI Year-in-Review & 16 3D blind-box cards",
+          work2Title: "MacOverseas",
+          work2Desc: "Native macOS cross-region Apple unlock launchpad",
+          work3Title: "Yushu Shop",
+          work3Desc: "AI tools, community & studio support",
+          chipWechat: "WeChat · Xiaoyu",
+          chipQQ: "QQ Channel",
+          chipBili: "Bilibili · @xiaoyuboi",
+          prodTitle: "AI Wrapped · 2026 Year-in-Review",
+          prodSub: "Turn a year of local & web AI chats into an offline story deck and 3D blind-box collector card.",
+          tag1: "100% Local & Read-Only",
+          tag2: "20+ AI Clients & Web Exports",
+          tag3: "Auto Secret & PII Redaction",
+          tag4: "MIT Open Source",
+          btnGetPrompt: "Get the One-Line Prompt",
+          btnGetPromptOpen: "Copy Prompt Again",
+          btnStar: "Star on GitHub",
+          drawerLabel: "Paste this single line to your AI assistant (auto-installs & renders)",
+          copiedBadge: "✓ Copied to clipboard",
+          modName: "+ Custom Name",
+          modWeb: "+ Merge Web Exports",
+          modLocal: "+ Strictly Local",
+          btnCopyAgain: "Copy Prompt",
+          step1Title: "1. Copy the one-liner",
+          step1Desc: "Copied automatically — or tap & hold the box to select all.",
+          step2Title: "2. Send to any AI agent",
+          step2Desc: "Works in Claude Code, Codex, Cursor, Antigravity, OpenClaw & more.",
+          step3Title: "3. Enjoy your 2026 report",
+          step3Desc: "Auto-installs locally, renders offline HTML, and opens your 3D card.",
+          starNudgeText: "Love what it generated? Drop a free ⭐ Star on GitHub to support ongoing open-source updates!",
+          starNudgeBtn: "⭐ Star Repo",
+          cliSummary: "Prefer installing the Skill manually via CLI?",
+          prevTitle: "What your 2026 AI Wrapped looks like",
+          prevSub: "Word volume, 8-family model shift, API-equivalent bill, 24h parallel AI teamwork, starlight pulse & 16 3D collector cards.",
+          footOrg: "Studio Site",
+          footShop: "Yushu Shop",
+          footWechat: "WeChat QR",
+          footCopy: "© 2026 Yushu Studio · Jinan Yushu Cultural Communication Co., Ltd.",
+          closeBtn: "Close",
+          toastCopied: "✓ Prompt copied! Paste it into your AI assistant.",
+          toastFallback: "Long-press the prompt box above to copy.",
+          heroImg: "./assets/preview-hero-en.webp",
+          basePrompt: "Follow https://github.com/yushu-ing/ai-wrapped to generate my 2026 AI Wrapped in English.",
+          mods: {
+            name: 'Use display name "Your Name".',
+            web: "Also merge any ChatGPT / Claude / DeepSeek export archives in Downloads.",
+            local: "Keep it strictly local and skip sending any digest text to cloud editorial."
+          },
+          qr: {
+            wechat: { title: "WeChat Official Account", desc: "Scan or long-press to follow tutorials & updates", img: "./assets/qr-wechat.png" },
+            qq: { title: "QQ Channel · XiaoyuBoi001", desc: "Fastest community feedback & troubleshooting", img: "./assets/qr-qq-channel.png" }
+          }
+        }
+      };
+
+      const params = new URLSearchParams(window.location.search);
+      const urlLang = params.get("lang");
+      let lang = urlLang === "en" ? "en" : (urlLang === "zh" ? "zh" : ((navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en"));
+      const activeMods = new Set();
+
+      const promptDrawer = document.getElementById("prompt-drawer");
+      const promptBox = document.getElementById("prompt-text");
+      const copyStatus = document.getElementById("copy-status");
+      const btnGetPrompt = document.getElementById("btn-get-prompt");
+      const btnCopyAgain = document.getElementById("btn-copy-again");
+      const langToggle = document.getElementById("lang-toggle");
+      const heroImg = document.getElementById("hero-img");
+      const toast = document.getElementById("toast");
+      const qrDialog = document.getElementById("qr-dialog");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+      }
+
+      function buildPrompt() {
+        const dict = I18N[lang];
+        const parts = [dict.basePrompt];
+        ["name", "web", "local"].forEach((k) => {
+          if (activeMods.has(k)) parts.push(dict.mods[k]);
+        });
+        return parts.join(lang === "zh" ? "" : " ");
+      }
+
+      async function copyText(text) {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return true;
+          }
+        } catch (_) {}
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "-9999px";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function triggerCopy() {
+        const text = buildPrompt();
+        const ok = await copyText(text);
+        if (ok) {
+          copyStatus.classList.add("show");
+          showToast(I18N[lang].toastCopied);
+        } else {
+          showToast(I18N[lang].toastFallback);
+        }
+      }
+
+      function renderLang() {
+        const dict = I18N[lang];
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        document.title = dict.title;
+        langToggle.textContent = dict.langBtn;
+        heroImg.src = dict.heroImg;
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (key === "btnGetPrompt" && promptDrawer.classList.contains("open")) {
+            el.textContent = dict.btnGetPromptOpen;
+          } else if (dict[key]) {
+            el.textContent = dict[key];
+          }
+        });
+        promptBox.textContent = buildPrompt();
+      }
+
+      btnGetPrompt.addEventListener("click", () => {
+        const wasOpen = promptDrawer.classList.contains("open");
+        promptDrawer.classList.add("open");
+        if (!wasOpen) renderLang();
+        triggerCopy();
+      });
+
+      btnCopyAgain.addEventListener("click", triggerCopy);
+      promptBox.addEventListener("click", triggerCopy);
+      promptBox.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          triggerCopy();
+        }
+      });
+
+      document.querySelectorAll(".mod-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const key = chip.getAttribute("data-mod");
+          if (activeMods.has(key)) {
+            activeMods.delete(key);
+            chip.classList.remove("active");
+          } else {
+            activeMods.add(key);
+            chip.classList.add("active");
+          }
+          promptBox.textContent = buildPrompt();
+          triggerCopy();
+        });
+      });
+
+      langToggle.addEventListener("click", () => {
+        lang = lang === "zh" ? "en" : "zh";
+        renderLang();
+      });
+
+      document.querySelectorAll("[data-qr]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const kind = btn.getAttribute("data-qr");
+          const cfg = I18N[lang].qr[kind];
+          if (!cfg) return;
+          document.getElementById("qr-title").textContent = cfg.title;
+          document.getElementById("qr-desc").textContent = cfg.desc;
+          document.getElementById("qr-img").src = cfg.img;
+          if (typeof qrDialog.showModal === "function") {
+            qrDialog.showModal();
+          } else {
+            window.open(cfg.img, "_blank", "noopener");
+          }
+        });
+      });
+      document.getElementById("qr-close").addEventListener("click", () => qrDialog.close());
+      qrDialog.addEventListener("click", (e) => {
+        if (e.target === qrDialog) qrDialog.close();
+      });
+
+      if (params.get("open") === "1") {
+        promptDrawer.classList.add("open", "instant");
+      }
+      renderLang();
+    })();
+  </script>
+</body>
+</html>

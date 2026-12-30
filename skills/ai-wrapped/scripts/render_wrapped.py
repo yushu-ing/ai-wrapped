@@ -139,7 +139,7 @@ DEFAULT_BRAND = {
     "studio_en": "Yushu Studio",
     "account": "小宇Boi",
     "keyword": "AI年报",
-    "url": "https://github.com/yushu-ing/ai-wrapped",
+    "url": "https://yushu-ing.github.io/ai-wrapped/",
     "qr_asset": "brand/yushu_qr.png",
 }
 NEWS_PHOTOS = {
@@ -2471,11 +2471,11 @@ def studio_modal(brand: Optional[Dict[str, str]]) -> str:
     <p class="studio-desc">{ui("本地脚本采集与离线网页渲染，开源 Skill 支持 20+ 款 AI 工具。", "Local script & standalone offline HTML Skill supporting 20+ AI tools.")}</p>
     <div class="studio-qr-wrap">
       <div class="brand-qr large" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></div>
-      <p>{edition_html(f"扫码直达开源主页<br>或微信搜公众号「{account}」回复「{keyword}」", f'Scan for GitHub<br>or search WeChat "{account}"')}</p>
+      <p>{edition_html(f"扫码了解宇数工作室 · 一键获取同款提示词<br>或微信搜公众号「{account}」回复「{keyword}」", f'Scan for Yushu Studio &amp; one-tap prompt<br>or search WeChat "{account}"')}</p>
     </div>
     <div class="studio-actions">
       <button type="button" class="studio-copy is-primary" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account_raw}」", f'Copy "{account_raw}"')}</button>
-      <button type="button" class="studio-copy" data-copy="{url}" data-copied-zh="已复制开源地址 ✓" data-copied-en="Copied URL ✓">{ui("复制开源地址", "Copy GitHub URL")}</button>
+      <button type="button" class="studio-copy" data-copy="{url}" data-copied-zh="已复制获取页链接 ✓" data-copied-en="Copied Link ✓">{ui("复制获取页链接", "Copy Prompt Page")}</button>
     </div>
   </div>
 </dialog>"""

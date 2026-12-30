@@ -5,5 +5,6 @@ ai-wrapped-*/
 my-ai-wrapped/
 *.png
 !assets/*.png
+!docs/assets/*.png
 !skills/ai-wrapped/assets/logos/*.png
 !skills/ai-wrapped/assets/brand/*.png

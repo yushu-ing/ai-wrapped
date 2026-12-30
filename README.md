@@ -34,7 +34,7 @@
   <img src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" alt="License MIT" />
 </p>
 
-[⚡ 一句话发给 AI](#怎么用一句话交给你的-ai-助手) · [🖼 界面一览](#界面一览) · [✨ 核心亮点](#核心亮点) · [🔌 支持工具](#支持-20-本机与网页端-ai) · [🛡 隐私与署名](#隐私边界与素材署名) · [💬 问题反馈](#问题反馈与交流)
+[🌐 扫码同款获取页](https://yushu-ing.github.io/ai-wrapped/) · [⚡ 一句话发给 AI](#怎么用一句话交给你的-ai-助手) · [🖼 界面一览](#界面一览) · [✨ 核心亮点](#核心亮点) · [🔌 支持工具](#支持-20-本机与网页端-ai) · [🛡 隐私与署名](#隐私边界与素材署名) · [💬 问题反馈](#问题反馈与交流)
 
 <img src="assets/preview-hero.png" alt="AI Wrapped v8.7.0 效果一览：全年字海总览、8 家族阵营迁徙、24h 多 AI 并行协作与 16 款 3D 盲盒珍藏卡" width="840" />
 

@@ -34,7 +34,7 @@
   <img src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" alt="License MIT" />
 </p>
 
-[⚡ One-Line Prompt](#quick-start-one-sentence-to-your-ai) · [🖼 Preview](#preview) · [✨ Highlights](#highlights) · [🔌 Supported Tools](#20-local--web-ai-sources) · [🛡 Privacy &amp; Credits](#privacy--attributions) · [💬 Community](#feedback--community)
+[🌐 One-Tap Prompt Page](https://yushu-ing.github.io/ai-wrapped/?lang=en) · [⚡ Quick Start](#quick-start-one-sentence-to-your-ai) · [🖼 Preview](#preview) · [✨ Highlights](#highlights) · [🔌 Supported Tools](#20-local--web-ai-sources) · [🛡 Privacy &amp; Credits](#privacy--attributions) · [💬 Community](#feedback--community)
 
 <img src="assets/preview-hero-en.png" alt="AI Wrapped v8.7.0 Preview: Word Volume Overview, 8-Family Shift, 24h Parallel AI Orchestration, and 3D Blind-Box Collector Card" width="840" />
 

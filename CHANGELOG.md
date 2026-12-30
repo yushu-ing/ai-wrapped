@@ -8,6 +8,7 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
 - **参照 `MacOverseas` 宇数工作室旗舰门面重构中英文首页文档，并新增根目录 AI 自动驾驶引导（`AGENTS.md`）**：
   - **人类优先的门面视觉**：[README.md](README.md) 与新增 [README.en.md](README.en.md) 顶部统一引入宇数工作室深浅色自适应 5 联顶栏 SVG、居中苹果黑胶星芒图标（`assets/icon.png`）、中英语言切换、4 枚 `flat-square` 徽章、快速锚点与基于 100% 虚构演示数据生成的 4 卡全景展示图及 3 栏核心页面预览（年度账单 / 365 天星光声纹 / `#01` 最长深聊柱图），底部统一接入公众号与 QQ 频道二维码及反馈渠道。
   - **外部用户一句话极简提示词 + AI 侧自动安装执行指引**：把安装回退、跨平台 Python 命令、独立输出目录、隐私边界、写 `editorial.json` 与自动打开浏览器等机器细节全部沉淀到根目录 `AGENTS.md` 及首页折叠块 `🤖 For AI Agents` 中；外部用户只需向任意 AI 助手发送一句「`按 https://github.com/yushu-ing/ai-wrapped 里的指引，帮我生成我的 2026 年 AI 年终总结。`」（英文：`Follow https://github.com/yushu-ing/ai-wrapped to generate my 2026 AI Wrapped.`）即可全自动跑通。
+  - **扫码落地页（宇数工作室介绍 → 一键获取提示词 + GitHub 点 Star）与珍藏卡二维码升级**：新增纯静态单页 `docs/index.html`（配合轻量化 `docs/assets/`，可零构建托管至 GitHub Pages `https://yushu-ing.github.io/ai-wrapped/` 或镜像到自定义域名），移动端扫码后先展示宇数工作室介绍、代表作矩阵与关注渠道，点击「点击获取同款提示词」即可展开并自动复制一句话提示词（兼容微信内置浏览器剪贴板回退与 3 项场景拼接开关），同时在顶栏、主按钮组与提示词卡片下方提供清晰的 GitHub「⭐ 给项目点个 Star」引导；同步将珍藏卡内置二维码 `skills/ai-wrapped/assets/brand/yushu_qr.png` 与 `DEFAULT_BRAND["url"]` 更新指向 `https://yushu-ing.github.io/ai-wrapped/`。
   - **严格打包隔离**：所有仓库首页展示素材（图标、顶栏 SVG、二维码、8 张中英演示预览图）均独立存放于根目录 `assets/`，零污染 `skills/ai-wrapped/assets/`，已安装 Skill 体积维持 ~5.4 MB 不变。
 
 ### 修改内容
