@@ -2,6 +2,26 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [Unreleased] - 2026-12-30
+
+### 更新内容
+- **参照 `MacOverseas` 宇数工作室旗舰门面重构中英文首页文档，并新增根目录 AI 自动驾驶引导（`AGENTS.md`）**：
+  - **人类优先的门面视觉**：[README.md](README.md) 与新增 [README.en.md](README.en.md) 顶部统一引入宇数工作室深浅色自适应 5 联顶栏 SVG、居中苹果黑胶星芒图标（`assets/icon.png`）、中英语言切换、4 枚 `flat-square` 徽章、快速锚点与基于 100% 虚构演示数据生成的 4 卡全景展示图及 3 栏核心页面预览（年度账单 / 365 天星光声纹 / `#01` 最长深聊柱图），底部统一接入公众号与 QQ 频道二维码及反馈渠道。
+  - **外部用户一句话极简提示词 + AI 侧自动安装执行指引**：把安装回退、跨平台 Python 命令、独立输出目录、隐私边界、写 `editorial.json` 与自动打开浏览器等机器细节全部沉淀到根目录 `AGENTS.md` 及首页折叠块 `🤖 For AI Agents` 中；外部用户只需向任意 AI 助手发送一句「`按 https://github.com/yushu-ing/ai-wrapped 里的指引，帮我生成我的 2026 年 AI 年终总结。`」（英文：`Follow https://github.com/yushu-ing/ai-wrapped to generate my 2026 AI Wrapped.`）即可全自动跑通。
+  - **严格打包隔离**：所有仓库首页展示素材（图标、顶栏 SVG、二维码、8 张中英演示预览图）均独立存放于根目录 `assets/`，零污染 `skills/ai-wrapped/assets/`，已安装 Skill 体积维持 ~5.4 MB 不变。
+
+### 修改内容
+- 新增 `AGENTS.md`：包含面向外部用户的一键自动驾驶 4 步指令（End-User Autopilot）与仓库维护验证门禁（Maintainer Guardrails）。
+- 重构 `README.md`、新增 `README.en.md`：按 `MacOverseas` 结构编排门面、一句话提示词入口、3 栏预览与折叠式进阶命令行/导出/隐私与完整第三方版权署名。
+- 新增 `assets/icon.png`、`assets/studio/{shop,wechat,bilibili,x,qq}.svg`、`assets/qr-{wechat,qq-channel}.png` 及 8 张虚构数据演示预览图 `assets/preview-{hero,spend,heatmap,mixtape}{,-en}.png`。
+
+### 原因与踩坑
+- 原 README 开头缺乏视觉层次且把大量 CLI 细节堆在首页，外部用户复制长提示词门槛高；通过将 AI 引导细节收进仓库 `AGENTS.md` 与首页首屏折叠块，兼顾了 GitHub 门面的视觉观感、外部用户的一句话极简传播，以及 Web Fetch 截断场景下 AI 也能立即读到完整安装与执行路径。
+- 首次生成演示预览图时发现英文珍藏卡口头禅留空、长聊榜 `#02–#05` 均为 10 轮且 Markdown 双空格换行触发 `git diff --check` 尾随空白告警；已补全虚构多梯队深聊与英文口头禅数据并改用 `<br />` 消除全部尾随空白。
+
+### 验证方式
+- 逐张肉眼检查中英 Hero 4 卡全景图与 3 栏单卡预览图确认零隐私数据、零裁切且视觉层次完整；`python3 -m unittest discover -s tests`（102/102 PASS）、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错。
+
 ## [8.7.0] - 2026-12-28
 
 ### 更新内容
