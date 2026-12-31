@@ -24,10 +24,8 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
-**Turn your local &amp; web AI chat histories into an offline, NetEase-inspired Year-in-Review.**
-
-**Annual Compute Bill** · **24h Parallel AI Orchestration** · **8-Family Shift** · **365-Day Starlight Pulse** · **#01 Longest Chat** · **Dual-Track Monthly Chronicle** · **16 Sculpted 3D Blind-Box Cards**<br />
-<sub>100% local read-only collection · Python stdlib only · Automatic secret &amp; PII redaction · One-click EN / ZH switch</sub>
+**Turn your local &amp; web AI chat histories into an offline, NetEase-inspired Year-in-Review.**<br />
+<sub>100% local &amp; read-only · Auto secret/PII redaction · 16 3D blind-box cards · EN / ZH toggle</sub>
 
 <p>
   <a href="https://github.com/yushu-ing/ai-wrapped/stargazers"><img src="https://img.shields.io/github/stars/yushu-ing/ai-wrapped?style=flat-square&amp;logo=github&amp;label=Stars&amp;color=F59E0B" alt="GitHub Stars" /></a>
@@ -37,41 +35,30 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-16A34A?style=flat-square" alt="License AGPL-3.0" /></a>
 </p>
 
-[🌐 One-Tap Prompt Page](https://yushu-ing.github.io/ai-wrapped/?lang=en) · [⚡ Quick Start](#quick-start-one-sentence-to-your-ai) · [🖼 Preview](#preview) · [✨ Highlights](#highlights) · [🔌 Supported Tools](#20-local--web-ai-sources) · [🛡 Privacy &amp; Credits](#privacy--attributions) · [💬 Community](#feedback--community)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-newyear-2027-en.svg#dark" />
+    <img src="assets/holiday-newyear-2027-en.svg" alt="Happy New Year 2027 · Unwrap Your 2026 AI Year-in-Review" width="520" />
+  </picture>
+</p>
 
-<img src="assets/preview-hero-en.png" alt="AI Wrapped v8.7.0 Preview: Word Volume Overview, 8-Family Shift, 24h Parallel AI Orchestration, and 3D Blind-Box Collector Card" width="840" />
+**🎆 Generate Your 2026 AI Wrapped** — Click Copy on the right and paste into any AI assistant:
 
 </div>
-
----
-
-## Quick Start (One Sentence to Your AI)
-
-### Option 1 — Zero Terminal: Paste One Sentence into Any AI Coding Assistant
-
-Send this single line to **Claude Code, Codex, Cursor, Antigravity, OpenClaw, Kimi Code, or T3 Code** — it handles installation, local history collection, editorial notes, rendering, and opening the report in your browser automatically:
 
 ```text
 Follow https://github.com/yushu-ing/ai-wrapped to generate my 2026 AI Wrapped.
 ```
 
-<sub>Optional add-ons: `use display name "Alex"` · `also merge my ChatGPT / Claude / DeepSeek exports from Downloads` · `keep it strictly local with no cloud editorial step`.</sub>
+<div align="center">
 
-> ⭐ **Enjoyed your report or planning a year-end rerun?** Click **Star** in the top right to bookmark this repo — new AI client parsers &amp; collector cards ship continuously.
+<sub>Claude Code · Codex · Cursor · Antigravity · OpenClaw · T3 Code — optional: <code>use name "Alex"</code> · <code>merge web exports</code> · <code>strictly local</code></sub>
 
-### Option 2 — Install the Skill Manually
+[🌐 Prompt Page](https://yushu-ing.github.io/ai-wrapped/?lang=en) · [🖼 Preview](#preview) · [✨ Highlights](#highlights) · [🔌 Sources](#20-local--web-ai-sources) · [📦 Install](#manual-skill-install) · [🛡 Privacy](#privacy--attributions) · [💬 Community](#feedback--community)
 
-```bash
-# Universal Skills CLI (auto-detects 30+ AI clients)
-npx skills add yushu-ing/ai-wrapped
-```
+<img src="assets/preview-hero-en.png" alt="AI Wrapped v8.7.0 Preview: Word Volume Overview, 8-Family Shift, 24h Parallel AI Orchestration, and 3D Blind-Box Collector Card" width="840" />
 
-```text
-# Claude Code official plugin marketplace (2.1.275+)
-/plugin install ai-wrapped --marketplace yushu-ing/ai-wrapped
-```
-
-<sub>Or clone this repo and run `./install.sh --target all --symlink` (macOS / Linux) or `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all` (Windows). Use `--project` / `-Project` for a single workspace.</sub>
+</div>
 
 <details>
 <summary>🤖 For AI Agents: Automated Install &amp; Execution Instructions (Humans Can Skip)</summary>
@@ -125,6 +112,26 @@ When a user sends you this repository URL asking for their AI Wrapped / AI Year-
 | **Web Export Archives** | ChatGPT (including sharded exports), Claude.ai, DeepSeek (including `fragments`), Google Takeout (multilingual), Meta Muse (`--import` or `--scan-downloads`) |
 
 See **[Supported Sources](skills/ai-wrapped/references/supported-sources.md)** for full details.
+
+---
+
+## Manual Skill Install
+
+Prefer installing the Skill locally first so you can invoke it anytime?
+
+```bash
+# Universal Skills CLI (auto-detects 30+ AI clients)
+npx skills add yushu-ing/ai-wrapped
+```
+
+```text
+# Claude Code official plugin marketplace (2.1.275+)
+/plugin install ai-wrapped --marketplace yushu-ing/ai-wrapped
+```
+
+<sub>Or clone this repo and run `./install.sh --target all --symlink` (macOS / Linux) or `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all` (Windows). Use `--project` / `-Project` for a single workspace.</sub>
+
+> ⭐ **Enjoyed your report or planning a year-end rerun?** Click **Star** in the top right to bookmark this repo — new AI client parsers &amp; collector cards ship continuously.
 
 ---
 

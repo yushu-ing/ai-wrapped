@@ -2,6 +2,25 @@
 
 All notable changes to `ai-wrapped-skill` will be documented in this file.
 
+## [Unreleased] - 2026-12-31
+
+### 更新内容
+- **中英文 README 首屏升级：2027 新年深浅色装饰 + 一句话提示词直接前置**：
+  - 参照 `MacOverseas` 首屏主操作位置，将可直接点击 GitHub 原生复制按钮的「一句话发给 AI」提示词代码块直接提至 `README.md` 与 `README.en.md` 最前（徽章正下方、`preview-hero*.png` 之上），不加多余的模拟下载按钮；并在代码框正上方配一行极简引导语与下方单行可选补充项。
+  - 精简标题下方的开头简介文案至 2 行，移除原首屏图下方重复的「方式一」段落；将 `🤖 For AI Agents` 自动执行指引保持折叠紧随首屏之后（保障 AI Web Fetch 不被截断），将手动安装 Skill 命令（`npx skills add` / `/plugin install` / `install.sh` / `install.ps1`）整理为独立的 `## 手动安装 Skill` / `## Manual Skill Install` 章节并同步修正顶部 7 项单行锚点导航。
+  - 新增深浅色自适应（`<svg id="dark">` + `:target`）2027 新年节日丝带胶囊 `assets/holiday-newyear-2027.svg` 与 `assets/holiday-newyear-2027-en.svg`（仅存放于仓库根目录 `assets/`，零污染 `skills/ai-wrapped/assets/`）。
+
+### 修改内容
+- 新增 `assets/holiday-newyear-2027.svg` 与 `assets/holiday-newyear-2027-en.svg`。
+- 修改 `README.md` 与 `README.en.md` 首屏结构、引导文案、锚点链接及手动安装章节布局。
+
+### 原因与踩坑
+- 原版 README 将最核心的一句话复制提示词放在 840px 大预览图之后且开头介绍偏长，访问者打开仓库需先滚动才能复制；同时对纯提示词 Skill 放「下载按钮」并不合理，直接展示原生可复制代码块并辅以 2027 新年装饰与一行引导语更直觉。
+- 视觉验收时发现 `README.en.md` 顶部 7 项锚点在 GitHub 896px 内容宽下会把最后一个 `💬 Community` 拆成两行，且中文 SVG `alt` 多了「年度」二字；已收紧英文锚点标签使中英文均单行对齐并同步 `alt` 文案。
+
+### 验证方式
+- 无头 Chrome 渲染 `README.md` 与 `README.en.md` 首屏在 GitHub Light（`#ffffff`）与 Dark（`#0d1117`）下 4 组实景图并逐张肉眼验收；`python3 -m unittest discover -s tests`（105/105 PASS）、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错，确认 `skills/ai-wrapped/` 零改动。
+
 ## [Unreleased] - 2026-12-30
 
 ### 更新内容

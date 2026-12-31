@@ -24,10 +24,8 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
-**把你的本机与网页 AI 聊天记录，一键做成网易云风格离线年度报告**
-
-同屏呈现 **年度账单** · **24h 多 AI 并行协作** · **8 家族阵营迁徙** · **全年星光声纹** · **#01 最长深聊** · **双轨科技月报** · **16 款 3D 盲盒珍藏卡**<br />
-<sub>100% 本地只读离线采集 · 零第三方 Python 依赖 · 默认密钥与隐私自动脱敏 · 中英双语一键切换</sub>
+**把你的本机与网页 AI 聊天记录，一键做成网易云风格离线年度报告**<br />
+<sub>100% 本地只读离线 · 默认隐私脱敏 · 16 款 3D 盲盒珍藏卡 · 中英一键切换</sub>
 
 <p>
   <a href="https://github.com/yushu-ing/ai-wrapped/stargazers"><img src="https://img.shields.io/github/stars/yushu-ing/ai-wrapped?style=flat-square&amp;logo=github&amp;label=Stars&amp;color=F59E0B" alt="GitHub Stars" /></a>
@@ -37,41 +35,30 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-16A34A?style=flat-square" alt="License AGPL-3.0" /></a>
 </p>
 
-[🌐 扫码同款获取页](https://yushu-ing.github.io/ai-wrapped/) · [⚡ 一句话发给 AI](#怎么用一句话交给你的-ai-助手) · [🖼 界面一览](#界面一览) · [✨ 核心亮点](#核心亮点) · [🔌 支持工具](#支持-20-本机与网页端-ai) · [🛡 隐私与署名](#隐私边界与素材署名) · [💬 问题反馈](#问题反馈与交流)
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-newyear-2027.svg#dark" />
+    <img src="assets/holiday-newyear-2027.svg" alt="2027 新年快乐 · Happy New Year · 封存你的 2026 AI 记忆" width="520" />
+  </picture>
+</p>
 
-<img src="assets/preview-hero.png" alt="AI Wrapped v8.7.0 效果一览：全年字海总览、8 家族阵营迁徙、24h 多 AI 并行协作与 16 款 3D 盲盒珍藏卡" width="840" />
+**🎆 一句话生成 2026 AI 年度总结** — 点击右侧复制，直接发给任意 AI 助手即可：
 
 </div>
-
----
-
-## 怎么用？（一句话交给你的 AI 助手）
-
-### 方式一：零终端，复制这一句话发给你的 AI 助手（推荐）
-
-把下面这句发给 **Claude Code、Codex、Cursor、Antigravity、OpenClaw、Kimi Code、T3 Code** 等任意能跑命令的 AI 助手，它会自动完成安装、扫描本机记录、撰写月度手记并打开浏览器展示报告：
 
 ```text
 按 https://github.com/yushu-ing/ai-wrapped 里的指引，帮我生成我的 2026 年 AI 年终总结。
 ```
 
-<sub>按需在末尾加一句即可：`署名用「小宇」` · `把下载目录里的 ChatGPT / DeepSeek 导出包一起合并` · `只要纯本地统计版，别把摘要读进云端对话`。</sub>
+<div align="center">
 
-> ⭐ **觉得好用或准备年底再跑完整版？** 欢迎顺手点右上角 **Star** 收藏不迷路，新 AI 客户端适配与新盲盒卡面会持续更新。
+<sub>适配 Claude Code / Codex / Cursor / Antigravity / OpenClaw / T3 Code 等 · 末尾可附带：<code>署名用「小宇」</code> · <code>合并下载目录导出包</code> · <code>只要纯本地版</code></sub>
 
-### 方式二：先装好 Skill，再随时呼出
+[🌐 扫码同款获取页](https://yushu-ing.github.io/ai-wrapped/) · [🖼 界面一览](#界面一览) · [✨ 核心亮点](#核心亮点) · [🔌 支持工具](#支持-20-本机与网页端-ai) · [📦 手动安装](#手动安装-skill) · [🛡 隐私与署名](#隐私边界与素材署名) · [💬 问题反馈](#问题反馈与交流)
 
-```bash
-# 通用 Skills CLI（自动识别 30+ AI 客户端）
-npx skills add yushu-ing/ai-wrapped
-```
+<img src="assets/preview-hero.png" alt="AI Wrapped v8.7.0 效果一览：全年字海总览、8 家族阵营迁徙、24h 多 AI 并行协作与 16 款 3D 盲盒珍藏卡" width="840" />
 
-```text
-# Claude Code 官方插件市场（2.1.275+ 一步安装）
-/plugin install ai-wrapped --marketplace yushu-ing/ai-wrapped
-```
-
-<sub>也支持克隆本仓库后运行 `./install.sh --target all --symlink`（macOS / Linux）或 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all`（Windows）；只想装到单个项目可加 `--project` / `-Project`。</sub>
+</div>
 
 <details>
 <summary>🤖 For AI Agents：自动安装与执行指引（人类读者可忽略）</summary>
@@ -125,6 +112,26 @@ npx skills add yushu-ing/ai-wrapped
 | **网页导出包补录** | ChatGPT（含分片导出）、Claude.ai、DeepSeek（含 `fragments` 格式）、Google Takeout（多语种）、Meta Muse（传 `--import` 或 `--scan-downloads` 自动识别） |
 
 详细路径、去重口径与兼容性说明见 **[数据源说明](skills/ai-wrapped/references/supported-sources.md)**。
+
+---
+
+## 手动安装 Skill
+
+若希望先将 Skill 装进本机环境，再随时呼出：
+
+```bash
+# 通用 Skills CLI（自动识别 30+ AI 客户端）
+npx skills add yushu-ing/ai-wrapped
+```
+
+```text
+# Claude Code 官方插件市场（2.1.275+ 一步安装）
+/plugin install ai-wrapped --marketplace yushu-ing/ai-wrapped
+```
+
+<sub>也支持克隆本仓库后运行 `./install.sh --target all --symlink`（macOS / Linux）或 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target all`（Windows）；只想装到单个项目可加 `--project` / `-Project`。</sub>
+
+> ⭐ **觉得好用或准备年底再跑完整版？** 欢迎顺手点右上角 **Star** 收藏不迷路，新 AI 客户端适配与新盲盒卡面会持续更新。
 
 ---
 

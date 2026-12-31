@@ -1,0 +1,207 @@
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" width="540" height="44" viewBox="0 0 540 44" role="img" aria-label="Happy New Year 2027 · Unwrap Your 2026 AI Year-in-Review">
+  <defs>
+    <clipPath id="pill-clip">
+      <rect x="1.5" y="2.5" width="537" height="39" rx="19.5"/>
+    </clipPath>
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fff3f5"/>
+      <stop offset="50%" stop-color="#fffcf3"/>
+      <stop offset="100%" stop-color="#fff4eb"/>
+    </linearGradient>
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#29141d"/>
+      <stop offset="50%" stop-color="#1c171b"/>
+      <stop offset="100%" stop-color="#271815"/>
+    </linearGradient>
+    <linearGradient id="border-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f3a8b8"/>
+      <stop offset="50%" stop-color="#ebc270"/>
+      <stop offset="100%" stop-color="#f2b296"/>
+    </linearGradient>
+    <linearGradient id="border-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a63a52"/>
+      <stop offset="50%" stop-color="#b58934"/>
+      <stop offset="100%" stop-color="#a64a3a"/>
+    </linearGradient>
+    <linearGradient id="sheen-light" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.88"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sheen-dark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.22"/>
+      <stop offset="48%" stop-color="#fde68a" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="glow-lantern-light" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fb7185" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#fbbf24" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-lantern-dark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fb7185" stop-opacity="0.26"/>
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-burst-light" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#fb7185" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-burst-dark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.24"/>
+      <stop offset="55%" stop-color="#f43f5e" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lantern-light" cx="38%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#ff9468"/>
+      <stop offset="44%" stop-color="#f43658"/>
+      <stop offset="100%" stop-color="#bd1236"/>
+    </radialGradient>
+    <radialGradient id="lantern-dark" cx="38%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#ffbd6b"/>
+      <stop offset="44%" stop-color="#fb4969"/>
+      <stop offset="100%" stop-color="#c8153d"/>
+    </radialGradient>
+    <linearGradient id="gold-cap-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#c7800c"/>
+      <stop offset="50%" stop-color="#f2b82e"/>
+      <stop offset="100%" stop-color="#c7800c"/>
+    </linearGradient>
+    <linearGradient id="gold-cap-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d9971a"/>
+      <stop offset="50%" stop-color="#fde068"/>
+      <stop offset="100%" stop-color="#d9971a"/>
+    </linearGradient>
+    <linearGradient id="spark-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="spark-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .pill { fill: url(#bg-light); stroke: url(#border-light); stroke-width: 1.15; }
+    .pill-sheen { stroke: url(#sheen-light); }
+    .glow-left { fill: url(#glow-lantern-light); }
+    .glow-right { fill: url(#glow-burst-light); }
+    .title { fill: #be123c; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.1px; }
+    .accent { fill: #ad5308; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.15px; }
+    .sub { fill: #2b3445; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 12.5px; font-weight: 500; }
+    .dot { fill: #9c8c84; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; font-size: 12.5px; font-weight: 600; }
+    .gold-cap { fill: url(#gold-cap-light); }
+    .gold-hi { stroke: #fef3c7; opacity: 0.75; }
+    .gold { fill: #d9820b; }
+    .gold-stroke { stroke: #d97706; }
+    .coral { fill: #e11d48; }
+    .coral-stroke { stroke: #e11d48; }
+    .lantern-body { fill: url(#lantern-light); stroke: #b91c3c; stroke-width: 0.45; }
+    .lantern-rib { stroke: #fde68a; opacity: 0.56; }
+    .lantern-rib-soft { stroke: #fed7aa; opacity: 0.34; }
+    .spark { fill: url(#spark-light); opacity: 0.92; }
+    .spark-sm { fill: #eab308; opacity: 0.78; }
+    .spark-core { fill: #fffbeb; opacity: 0.92; }
+    .confetti { fill: #f43f5e; opacity: 0.68; }
+    .micro-dot { fill: #f59e0b; opacity: 0.58; }
+
+    :target .pill { fill: url(#bg-dark); stroke: url(#border-dark); }
+    :target .pill-sheen { stroke: url(#sheen-dark); }
+    :target .glow-left { fill: url(#glow-lantern-dark); }
+    :target .glow-right { fill: url(#glow-burst-dark); }
+    :target .title { fill: #fda4af; }
+    :target .accent { fill: #fcd34d; }
+    :target .sub { fill: #e6edf3; }
+    :target .dot { fill: #8f8089; }
+    :target .gold-cap { fill: url(#gold-cap-dark); }
+    :target .gold-hi { stroke: #fffbeb; opacity: 0.85; }
+    :target .gold { fill: #fbbf24; }
+    :target .gold-stroke { stroke: #fcd34d; }
+    :target .coral { fill: #fb7185; }
+    :target .coral-stroke { stroke: #fb7185; }
+    :target .lantern-body { fill: url(#lantern-dark); stroke: #fb7185; stroke-opacity: 0.4; }
+    :target .lantern-rib { stroke: #fef08a; opacity: 0.66; }
+    :target .lantern-rib-soft { stroke: #fde68a; opacity: 0.38; }
+    :target .spark { fill: url(#spark-dark); opacity: 0.96; }
+    :target .spark-sm { fill: #fde047; opacity: 0.86; }
+    :target .spark-core { fill: #ffffff; opacity: 0.95; }
+    :target .confetti { fill: #fda4af; opacity: 0.78; }
+    :target .micro-dot { fill: #fde047; opacity: 0.72; }
+  </style>
+
+  <!-- Pill base + ambient clipped halos + specular glass rim -->
+  <rect class="pill" x="1" y="2" width="538" height="40" rx="20"/>
+  <g clip-path="url(#pill-clip)">
+    <circle class="glow-left" cx="27" cy="22" r="28"/>
+    <circle class="glow-right" cx="513" cy="22" r="30"/>
+  </g>
+  <rect class="pill-sheen" x="2.1" y="3.1" width="535.8" height="37.8" rx="18.9" fill="none" stroke-width="0.9"/>
+
+  <!-- Left miniature New Year red-gold lantern -->
+  <g transform="translate(27, 21.8)">
+    <circle class="gold-stroke" cx="0" cy="-11.4" r="1.15" fill="none" stroke-width="0.95"/>
+    <line class="gold-stroke" x1="0" y1="-10.3" x2="0" y2="-8.4" stroke-width="1.25" stroke-linecap="round"/>
+    <rect class="gold-cap" x="-3.6" y="-8.6" width="7.2" height="2.2" rx="1.0"/>
+    <line class="gold-hi" x1="-2.2" y1="-7.8" x2="2.2" y2="-7.8" stroke-width="0.6" stroke-linecap="round"/>
+    <ellipse class="lantern-body" cx="0" cy="-0.6" rx="7.6" ry="6.8"/>
+    <ellipse class="lantern-rib" cx="0" cy="-0.6" rx="3.0" ry="6.55" fill="none" stroke-width="0.8"/>
+    <ellipse class="lantern-rib-soft" cx="0" cy="-0.6" rx="5.5" ry="6.25" fill="none" stroke-width="0.65"/>
+    <ellipse cx="-2.6" cy="-2.8" rx="1.6" ry="2.35" transform="rotate(-14 -2.6 -2.8)" fill="#fff7ed" opacity="0.28"/>
+    <rect class="gold-cap" x="-3.2" y="5.5" width="6.4" height="2.0" rx="0.9"/>
+    <circle class="coral" cx="0" cy="8.45" r="1.2"/>
+    <circle cx="-0.32" cy="8.15" r="0.34" fill="#ffe4e6" opacity="0.65"/>
+    <line class="gold-stroke" x1="0" y1="9.5" x2="0" y2="12.8" stroke-width="1.2" stroke-linecap="round"/>
+    <line class="gold-stroke" x1="-1.1" y1="9.3" x2="-2.1" y2="12.1" stroke-width="0.85" stroke-linecap="round" opacity="0.82"/>
+    <line class="gold-stroke" x1="1.1" y1="9.3" x2="2.1" y2="12.1" stroke-width="0.85" stroke-linecap="round" opacity="0.82"/>
+  </g>
+
+  <!-- Left champagne 4-point sparkle cluster -->
+  <g transform="translate(52, 22)">
+    <path class="spark" d="M0,-5.8 Q0.85,-0.85 5.8,0 Q0.85,0.85 0,5.8 Q-0.85,0.85 -5.8,0 Q-0.85,-0.85 0,-5.8 Z"/>
+    <circle class="spark-core" cx="0" cy="0" r="0.78"/>
+    <path class="spark-sm" transform="translate(7.4, -5.6)" d="M0,-2.3 Q0.35,-0.35 2.3,0 Q0.35,0.35 0,2.3 Q-0.35,0.35 -2.3,0 Q-0.35,-0.35 0,-2.3 Z"/>
+    <circle class="confetti" cx="-5.5" cy="5.8" r="1.05"/>
+  </g>
+
+  <!-- Center 2027 New Year greeting -->
+  <text x="270" y="26.4" text-anchor="middle">
+    <tspan class="title">Happy New Year </tspan><tspan class="accent">2027</tspan><tspan class="dot"> · </tspan><tspan class="sub">Unwrap Your 2026 AI Year-in-Review</tspan>
+  </text>
+
+  <!-- Right champagne 4-point sparkle cluster -->
+  <g transform="translate(488, 22)">
+    <path class="spark" d="M0,-5.8 Q0.85,-0.85 5.8,0 Q0.85,0.85 0,5.8 Q-0.85,0.85 -5.8,0 Q-0.85,-0.85 0,-5.8 Z"/>
+    <circle class="spark-core" cx="0" cy="0" r="0.78"/>
+    <path class="spark-sm" transform="translate(-7.4, -5.6)" d="M0,-2.3 Q0.35,-0.35 2.3,0 Q0.35,0.35 0,2.3 Q-0.35,0.35 -2.3,0 Q-0.35,-0.35 0,-2.3 Z"/>
+    <circle class="confetti" cx="5.5" cy="5.8" r="1.05"/>
+  </g>
+
+  <!-- Right miniature 2027 starburst firework -->
+  <g transform="translate(513, 22) rotate(14)" stroke-linecap="round">
+    <g class="gold-stroke" stroke-width="1.35">
+      <line x1="0" y1="-3.3" x2="0" y2="-8.4"/>
+      <line x1="0" y1="3.3" x2="0" y2="8.4"/>
+      <line x1="-3.3" y1="0" x2="-8.4" y2="0"/>
+      <line x1="3.3" y1="0" x2="8.4" y2="0"/>
+    </g>
+    <g class="coral-stroke" stroke-width="1.2" opacity="0.92">
+      <line x1="-2.4" y1="-2.4" x2="-5.9" y2="-5.9"/>
+      <line x1="2.4" y1="-2.4" x2="5.9" y2="-5.9"/>
+      <line x1="-2.4" y1="2.4" x2="-5.9" y2="5.9"/>
+      <line x1="2.4" y1="2.4" x2="5.9" y2="5.9"/>
+    </g>
+    <circle class="gold" cx="0" cy="-11.05" r="1.1"/>
+    <circle class="gold" cx="11.05" cy="0" r="1.1"/>
+    <circle class="gold" cx="0" cy="11.05" r="1.1"/>
+    <circle class="gold" cx="-11.05" cy="0" r="1.1"/>
+    <circle class="coral" cx="7.75" cy="-7.75" r="1.05"/>
+    <circle class="coral" cx="-7.75" cy="-7.75" r="1.05"/>
+    <circle class="coral" cx="7.75" cy="7.75" r="1.05"/>
+    <circle class="coral" cx="-7.75" cy="7.75" r="1.05"/>
+    <circle class="micro-dot" cx="2.55" cy="-6.15" r="0.62"/>
+    <circle class="micro-dot" cx="6.15" cy="2.55" r="0.62"/>
+    <circle class="micro-dot" cx="-2.55" cy="6.15" r="0.62"/>
+    <circle class="micro-dot" cx="-6.15" cy="-2.55" r="0.62"/>
+    <circle class="gold" cx="0" cy="0" r="2.05"/>
+    <circle class="spark-core" cx="0" cy="0" r="0.82"/>
+  </g>
+</svg>
