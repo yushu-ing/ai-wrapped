@@ -514,22 +514,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             failed.append(cid)
             errors[cid] = str(exc)
 
-    print(
-        json.dumps(
-            {
-                "status": "ok" if exported and not failed else "error",
-                "preset": args.preset,
-                "resolution": f"{size[0]}x{size[1]}",
-                "out_dir": str(out_dir.resolve()),
-                "exported_count": len(exported),
-                "exported": exported,
-                "failed": failed,
-                "errors": errors,
-            },
-            ensure_ascii=False,
-            indent=2,
+    out_payload = {
+        "status": "ok" if exported and not failed else "error",
+        "preset": args.preset,
+        "resolution": f"{size[0]}x{size[1]}",
+        "out_dir": str(out_dir.resolve()),
+        "exported_count": len(exported),
+        "exported": exported,
+        "failed": failed,
+        "errors": errors,
+    }
+    if exported and not failed:
+        out_payload["agent_delivery_rule"] = (
+            "Share only the output directory path with the user; do NOT embed exported card "
+            "images inline in chat or spoil the blind-box card unless the user explicitly asked "
+            "to preview images in chat."
         )
-    )
+    print(json.dumps(out_payload, ensure_ascii=False, indent=2))
     return 0 if exported and not failed else 1
 
 

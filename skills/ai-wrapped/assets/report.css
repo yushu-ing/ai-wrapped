@@ -771,10 +771,18 @@ html:not(.interactive,.export) .duel-side strong .counter { max-width: 100%; whi
 .month.compact .month-dispatch { padding: 5px 8px }
 
 /* Share-Card Climax Extras + Swat Mini-Game Modal */
-.share-extras { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1 }
+.share-extras { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; position: relative; z-index: 1 }
 .share-extra {
-  padding: 5px 12px; min-height: 30px; border-radius: 999px; font-size: .74em; font-weight: 560;
+  padding: 5px 10px; min-height: 30px; border-radius: 999px; font-size: .73em; font-weight: 560;
   color: #dbe8ff; background: rgba(12, 26, 66, .58); border: 1px solid rgba(246,216,137,.28);
+}
+.share-extra.is-star {
+  border-color: rgba(246,216,137,.58); color: #ffe7a3;
+  background: linear-gradient(135deg, rgba(246,216,137,.22), rgba(224,172,68,.12));
+}
+.share-extra.is-star:hover {
+  border-color: rgba(255,235,168,.88); color: #fff;
+  background: linear-gradient(135deg, rgba(246,216,137,.32), rgba(224,172,68,.2));
 }
 .share-extra.is-game { border-color: rgba(142,242,216,.38); color: #b8fff0 }
 .share-extra:hover { border-color: rgba(255,255,255,.6); color: #fff }
@@ -1374,7 +1382,8 @@ dialog[open].dialog-fallback { position: fixed; inset: 0; z-index: 20; box-shado
 .studio-qr-wrap p { font-size: 12px; color: #dbe9ff; line-height: 1.5; margin-top: 10px }
 .studio-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px }
 .studio-copy { min-height: 42px; padding: 0 12px; border-radius: 12px; font-size: 13px; color: #eef4ff; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18) }
-.studio-copy.is-primary { background: linear-gradient(135deg, #f8df96, #e0ac44); color: #091436; border-color: transparent; font-weight: 620 }
+.studio-copy.is-full { grid-column: 1 / -1 }
+.studio-copy.is-primary, .studio-copy.is-star { background: linear-gradient(135deg, #f8df96, #e0ac44); color: #091436; border-color: transparent; font-weight: 620 }
 
 #card-preview-modal { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto; border-radius: 22px }
 #card-preview-modal .studio-sheet { padding: 14px }
@@ -1385,6 +1394,7 @@ dialog[open].dialog-fallback { position: fixed; inset: 0; z-index: 20; box-shado
 #card-preview-modal p { color: #ffebb0; font: 600 15px/1.45 var(--sans); margin-top: 12px }
 #card-preview-modal .studio-actions { margin-top: 12px }
 #studio-modal textarea { width: 100%; margin-top: 10px; padding: 8px; font: 16px/1.4 var(--sans); user-select: text }
+.sr-copy-buf { position: fixed; inset: -9999px auto auto 0; opacity: 0; pointer-events: none }
 
 .pack-overlay {
   position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; overflow: hidden;

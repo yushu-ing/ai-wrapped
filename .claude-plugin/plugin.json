@@ -7,7 +7,7 @@
     "url": "https://github.com/yushu-ing/ai-wrapped"
   },
   "repository": "https://github.com/yushu-ing/ai-wrapped",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "skills": [
     "./skills/ai-wrapped"
   ]

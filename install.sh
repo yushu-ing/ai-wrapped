@@ -278,4 +278,5 @@ else
   echo ""
   echo "Installed '${SKILL_NAME}'! Restart or start a new chat and say:"
   echo "  「帮我生成今年的 AI 年终总结，按月写，附一张分享海报」"
+  echo "If AI Wrapped makes your day, a Star on GitHub keeps it easy to find: https://github.com/yushu-ing/ai-wrapped"
 fi

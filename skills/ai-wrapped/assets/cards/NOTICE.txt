@@ -3,7 +3,11 @@ Collector Card Series Artwork Notices
 
 All 16 collector card backdrop plates and the 3D Blender-rendered collector
 card back (`card_back.webp`) in this directory are original compositions
-created for ai-wrapped-skill except for the attributed works below:
+created by Yushu Studio for ai-wrapped and licensed under CC BY-NC-SA 4.0
+(https://creativecommons.org/licenses/by-nc-sa/4.0/; free for personal
+report generation and non-commercial sharing with attribution; commercial
+extraction/resale requires written permission), except for the attributed
+works below:
 
 1. 09-naiwa-wanderer.webp
    Source illustration: Nailong-Studio/NaiWa-Wallpaper (classic/奶蛙-雾海上的旅人.jpg)

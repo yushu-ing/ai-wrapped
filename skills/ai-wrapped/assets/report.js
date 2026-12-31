@@ -122,17 +122,21 @@
   // an edition on the reader's behalf. Only renderer-owned strings change.
   const languageButton = $('#language');
   const sourceText = new WeakMap();
+  const activeFlash = new WeakMap();
   function localize(container) {
     const english = root.dataset.language === 'en';
     for (const el of container.querySelectorAll('[data-en], [data-en-label], [data-en-title]')) {
       // Chinese already ships in the DOM, including every calendar tooltip.
-      if (!english && !sourceText.has(el)) continue;
+      if (!english && !sourceText.has(el) && !activeFlash.has(el)) continue;
       if (!sourceText.has(el)) sourceText.set(el, {
         text: el.hasAttribute('data-en') ? el.textContent : '',
         label: el.getAttribute('aria-label'), title: el.getAttribute('title')
       });
       const zh = sourceText.get(el);
-      if (el.hasAttribute('data-en')) el.textContent = english ? el.dataset.en : zh.text;
+      if (el.hasAttribute('data-en')) {
+        const flash = activeFlash.get(el);
+        el.textContent = flash ? (english ? flash.en : flash.zh) : (english ? el.dataset.en : zh.text);
+      }
       if (el.dataset.enLabel) {
         const lbl = english ? el.dataset.enLabel : zh.label;
         if (lbl != null) el.setAttribute('aria-label', lbl);
@@ -2516,9 +2520,13 @@
       const rarity = cardEl?.dataset.rarity || '';
       const prob = cardEl?.dataset.prob || '';
       const edName = root.dataset.language === 'en' ? (cardEl?.dataset.editionEn || '') : (cardEl?.dataset.editionZh || '');
-      const shareText = root.dataset.language === 'en'
+      const shareUrl = cardEl?.dataset.shareUrl || '';
+      const shareSuffix = shareUrl
+        ? (root.dataset.language === 'en' ? ' · Open-source: ' + shareUrl : '｜开源免费生成：' + shareUrl)
+        : '';
+      const shareText = (root.dataset.language === 'en'
         ? ('My AI Wrapped collector card (' + uname + ' · ' + rarity + ' ' + prob + ' ' + edName + ')')
-        : ('我的年度 AI 珍藏卡（' + uname + ' · ' + rarity + ' ' + prob + ' ' + edName + '）');
+        : ('我的年度 AI 珍藏卡（' + uname + ' · ' + rarity + ' ' + prob + ' ' + edName + '）')) + shareSuffix;
       try {
         const file = new File([blob], fname, {type: 'image/png'});
         if (navigator.share && (!navigator.canShare || navigator.canShare({files: [file]}))) {
@@ -2805,7 +2813,85 @@
     });
   }
 
-  // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy).
+  // Offline studio modal (Scheme 1 epilogue Skill pickup + one-click copy + user-initiated Star link).
+  async function copyOfflineText(text, fallbackContainer) {
+    let ok = false;
+    fallbackContainer?.querySelector('textarea')?.remove();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {}
+    if (!ok) {
+      const host = fallbackContainer || document.body;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.readOnly = true;
+      if (!fallbackContainer) {
+        ta.className = 'sr-copy-buf';
+      } else {
+        ta.setAttribute('aria-label', root.dataset.language === 'en' ? 'Select and copy' : '请选择并复制');
+      }
+      host.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch {}
+      if (!ok && fallbackContainer) return false; // Keep the selected text available for manual copying.
+      ta.remove();
+    }
+    return ok;
+  }
+
+  function flashButtonLabel(btn, zhMsg, enMsg) {
+    const label = btn.querySelector('[data-en]') || btn;
+    if (label.hasAttribute('data-en')) {
+      if (!sourceText.has(label)) {
+        sourceText.set(label, {
+          text: label.textContent,
+          label: label.getAttribute('aria-label'),
+          title: label.getAttribute('title'),
+        });
+      }
+    } else if (!btn.dataset.origText) {
+      btn.dataset.origText = label.textContent;
+    }
+    activeFlash.set(label, { zh: zhMsg, en: enMsg });
+    label.textContent = root.dataset.language === 'en' ? enMsg : zhMsg;
+    clearTimeout(btn._flashTimer);
+    btn._flashTimer = setTimeout(() => {
+      activeFlash.delete(label);
+      if (label.hasAttribute('data-en')) localize(btn);
+      else if (btn.dataset.origText) label.textContent = btn.dataset.origText;
+    }, 1800);
+  }
+
+  document.querySelectorAll('[data-open-url]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const url = btn.dataset.openUrl || btn.dataset.copy || '';
+      if (!url) return;
+      const inWeChat = /\bMicroMessenger\b/i.test(navigator.userAgent || '');
+      let opened = false;
+      if (!inWeChat) {
+        try {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          opened = true;
+        } catch {}
+      }
+      if (opened) {
+        flashButtonLabel(btn, btn.dataset.openedZh || '已打开链接 ✓', btn.dataset.openedEn || 'Opened ✓');
+        return;
+      }
+      const fallbackHost = btn.closest('#studio-modal') ? studioModal?.querySelector('.studio-sheet') : null;
+      const copied = await copyOfflineText(btn.dataset.copy || url, fallbackHost);
+      if (copied) {
+        flashButtonLabel(btn, btn.dataset.copiedZh || '已复制链接 ✓', btn.dataset.copiedEn || 'Copied ✓');
+      } else if (studioModal && !isOpen(studioModal)) {
+        openDialog(studioModal);
+      }
+    });
+  });
+
   if (studioModal) {
     document.querySelectorAll('[data-open-studio]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2816,42 +2902,13 @@
     studioModal.addEventListener('click', e => {
       if (e.target === studioModal) closeDialog(studioModal);
     });
-    studioModal.querySelectorAll('.studio-copy').forEach(btn => {
-      let timer = 0;
+    studioModal.querySelectorAll('.studio-copy:not([data-open-url])').forEach(btn => {
       btn.addEventListener('click', async () => {
         const text = btn.dataset.copy || '';
-        let ok = false;
-        studioModal.querySelector('textarea')?.remove();
-        try {
-          if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text);
-            ok = true;
-          }
-        } catch {}
-        if (!ok) {
-          const ta = document.createElement('textarea');
-          ta.value = text;
-          ta.readOnly = true;
-          ta.setAttribute('aria-label', root.dataset.language === 'en' ? 'Select and copy' : '请选择并复制');
-          studioModal.querySelector('.studio-sheet').appendChild(ta);
-          ta.focus();
-          ta.select();
-          try { ok = document.execCommand('copy'); } catch {}
-          if (!ok) return; // Keep the selected text available for manual copying.
-          ta.remove();
-          btn.focus();
-        }
-        const label = btn.querySelector('[data-en]') || btn;
-        const langKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
-        if (!btn.dataset[langKey]) btn.dataset[langKey] = label.textContent;
-        label.textContent = root.dataset.language === 'en'
-          ? (btn.dataset.copiedEn || 'Copied') : (btn.dataset.copiedZh || '已复制');
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          const restoreKey = root.dataset.language === 'en' ? 'origEn' : 'origZh';
-          if (btn.dataset[restoreKey]) label.textContent = btn.dataset[restoreKey];
-          else localize(studioModal);
-        }, 1800);
+        const ok = await copyOfflineText(text, studioModal.querySelector('.studio-sheet'));
+        if (!ok) return;
+        btn.focus();
+        flashButtonLabel(btn, btn.dataset.copiedZh || '已复制', btn.dataset.copiedEn || 'Copied');
       });
     });
   }

@@ -2532,6 +2532,108 @@ class TestV80T3InspiredAndCompression(unittest.TestCase):
         self.assertNotIn("#starship", chronicle_doc)
         self.assertNotIn("starship-log", chronicle_doc)
 
+    def test_github_star_guidance_offline_and_whitelabel(self):
+        repo_url = rw.DEFAULT_BRAND["repo_url"]
+        msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "帮我复盘今年的项目")]
+        metrics = TestV3Data.series(msgs, "2026", name="小宇")
+        ed = rw.build_default_editorial(metrics)
+
+        # Default brand includes Star CTA on share-card, studio-modal, share caption URL, and Markdown footer
+        doc_on = rw.render_html(metrics, ed, include_video=False)
+        share_sec_on = TestV6Story.sections(doc_on)["share-card"]
+        self.assertIn(f'data-open-url="{repo_url}"', share_sec_on)
+        self.assertIn(f'data-share-url="{repo_url}"', share_sec_on)
+        self.assertIn("去 GitHub 点颗 Star 收藏", doc_on)
+        self.assertNotRegex(doc_on, r'(?:src|href)="(?:https?:)?//|@import\s|url\(["\']?https?:')
+        md_on = rw.render_markdown(metrics, ed)
+        self.assertIn(repo_url, md_on)
+        self.assertIn("Star", md_on)
+
+        # White-label brand_mode="off" strips every Star CTA, share URL, studio modal, and Markdown footer
+        doc_off = rw.render_html(metrics, ed, include_video=False, brand_mode="off")
+        share_sec_off = TestV6Story.sections(doc_off)["share-card"]
+        self.assertNotIn("data-open-url", share_sec_off)
+        self.assertNotIn("data-share-url", share_sec_off)
+        self.assertNotIn(repo_url, doc_off)
+        md_off = rw.render_markdown(metrics, ed, brand_mode="off")
+        self.assertNotIn(repo_url, md_off)
+
+        # Repo-level guidance touchpoints remain wired and strictly forbid auto-starring
+        repo_root = pathlib.Path(__file__).resolve().parents[1]
+        agents_doc = (repo_root / "AGENTS.md").read_text(encoding="utf-8")
+        skill_doc = (repo_root / "skills" / "ai-wrapped" / "SKILL.md").read_text(encoding="utf-8")
+        readme_zh = (repo_root / "README.md").read_text(encoding="utf-8")
+        readme_en = (repo_root / "README.en.md").read_text(encoding="utf-8")
+        landing = (repo_root / "docs" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Never** auto-star", agents_doc)
+        self.assertIn("严禁**私自调用 `gh`", skill_doc)
+        self.assertIn("img.shields.io/github/stars/yushu-ing/ai-wrapped", readme_zh)
+        self.assertIn("img.shields.io/github/stars/yushu-ing/ai-wrapped", readme_en)
+        self.assertIn("toast-star", landing)
+        self.assertIn("data-star-count", landing)
+        self.assertIn("renderToast()", landing)
+        report_js = (rw.ASSETS / "report.js").read_text(encoding="utf-8")
+        self.assertIn("window.open(url, '_blank', 'noopener,noreferrer')", report_js)
+        self.assertIn("activeFlash", report_js)
+
+    def test_spoiler_free_delivery_guardrails(self):
+        msgs = [TestV3Data.msg("2026-08-15T14:00", "user", "帮我复盘今年的项目")]
+        metrics = TestV3Data.series(msgs, "2026", name="小宇")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            mpath = root / "raw-metrics.json"
+            mpath.write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+
+            # Default blind-box render seals drawn_card from stdout and emits recency delivery guardrail
+            buf_auto = io.StringIO()
+            with contextlib.redirect_stdout(buf_auto):
+                self.assertEqual(rw.main(["--metrics", str(mpath), "--no-video"]), 0)
+            res_auto = json.loads(buf_auto.getvalue())
+            self.assertEqual(res_auto.get("blind_box"), "sealed")
+            self.assertNotIn("drawn_card", res_auto)
+            rule = res_auto.get("agent_delivery_rule", "")
+            self.assertIn("Do NOT run export_cards.py", rule)
+            self.assertIn("do NOT embed card images", rule)
+            self.assertIn("editorial.json", rule)
+
+            # Explicit --card still returns drawn_card for developer/preview usage
+            buf_explicit = io.StringIO()
+            with contextlib.redirect_stdout(buf_explicit):
+                self.assertEqual(rw.main(["--metrics", str(mpath), "--no-video", "--card", "gpt"]), 0)
+            res_explicit = json.loads(buf_explicit.getvalue())
+            self.assertNotIn("blind_box", res_explicit)
+            self.assertEqual(res_explicit.get("drawn_card", {}).get("id"), "01-gpt-openai")
+
+            # Successful PNG export reminds agents not to embed card images inline in chat
+            html_path = root / "index.html"
+            buf_export = io.StringIO()
+            with mock.patch.object(ec, "find_browsers", return_value=["/fake/chrome"]), \
+                    mock.patch.object(ec, "export_card", return_value=True), \
+                    contextlib.redirect_stdout(buf_export):
+                self.assertEqual(ec.main(["--html", str(html_path), "--cards", "opening"]), 0)
+            res_export = json.loads(buf_export.getvalue())
+            self.assertIn("do NOT embed exported card images inline in chat", res_export.get("agent_delivery_rule", ""))
+
+        # Docs strictly separate export_cards.py from Step 4 and ban spoilers/thumbnails/internal files
+        repo_root = pathlib.Path(__file__).resolve().parents[1]
+        skill_doc = (repo_root / "skills" / "ai-wrapped" / "SKILL.md").read_text(encoding="utf-8")
+        agents_doc = (repo_root / "AGENTS.md").read_text(encoding="utf-8")
+        readme_zh = (repo_root / "README.md").read_text(encoding="utf-8")
+        readme_en = (repo_root / "README.en.md").read_text(encoding="utf-8")
+
+        step4_block = skill_doc.split("## 4. 生成报告与零剧透交付", 1)[1].split("## 5. 按需批量导出 PNG", 1)[0]
+        step4_code = re.search(r"```bash\n(.*?)```", step4_block, re.S)
+        self.assertIsNotNone(step4_code)
+        self.assertNotIn("export_cards.py", step4_code.group(1))
+        self.assertIn("零剧透交付规范", step4_block)
+        self.assertIn("严禁剧透报告内容", step4_block)
+        self.assertIn("严禁自动导图与贴图", step4_block)
+        self.assertIn("默认跳过本节", skill_doc)
+        self.assertIn("NEVER spoil", agents_doc)
+        self.assertIn("Do NOT run `<SKILL_DIR>/scripts/export_cards.py` by default", agents_doc)
+        self.assertIn("零剧透交付", readme_zh)
+        self.assertIn("Spoiler-Free", readme_en)
+
 
 if __name__ == "__main__":
     unittest.main()

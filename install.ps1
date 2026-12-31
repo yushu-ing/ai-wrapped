@@ -407,4 +407,5 @@ if ($Uninstall) {
   Write-Host "Uninstall complete."
 } else {
   Write-Host "Done! Open your AI assistant and say: 'Generate my monthly AI Wrapped year-in-review'."
+  Write-Host "If AI Wrapped makes your day, a Star on GitHub keeps it easy to find: https://github.com/yushu-ing/ai-wrapped"
 }

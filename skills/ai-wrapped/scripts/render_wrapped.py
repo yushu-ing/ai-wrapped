@@ -140,6 +140,7 @@ DEFAULT_BRAND = {
     "account": "小宇Boi",
     "keyword": "AI年报",
     "url": "https://yushu-ing.github.io/ai-wrapped/",
+    "repo_url": "https://github.com/yushu-ing/ai-wrapped",
     "qr_asset": "brand/yushu_qr.png",
 }
 NEWS_PHOTOS = {
@@ -2460,6 +2461,15 @@ def studio_modal(brand: Optional[Dict[str, str]]) -> str:
     account = esc(account_raw)
     keyword = esc(keyword_raw)
     url = esc(brand["url"])
+    repo_url_raw = str(brand.get("repo_url") or "").strip()
+    repo_url = esc(repo_url_raw)
+    star_btn = (
+        f'\n      <button type="button" class="studio-copy is-star is-full" data-open-url="{repo_url}" '
+        f'data-copy="{repo_url}" data-opened-zh="已打开 GitHub · 感谢点 ⭐" data-opened-en="Opened GitHub · Thanks ⭐" '
+        f'data-copied-zh="已复制仓库链接 ✓" data-copied-en="Copied Repo Link ✓">'
+        f'⭐ {ui("去 GitHub 点颗 Star 收藏", "Star on GitHub to Bookmark")}</button>'
+    ) if repo_url else ""
+    first_cls = "studio-copy" if repo_url else "studio-copy is-primary"
     return f"""
 <dialog id="studio-modal" aria-label="{studio_zh} · 获取同款 AI 年报" data-en-label="{studio_en} · Get AI Wrapped">
   <div class="studio-sheet">
@@ -2468,13 +2478,13 @@ def studio_modal(brand: Optional[Dict[str, str]]) -> str:
       <button type="button" class="studio-close" aria-label="关闭" data-en-label="Close">×</button>
     </header>
     <h3>{ui("免费生成你的年度 AI 报告", "Make your own AI Wrapped")}</h3>
-    <p class="studio-desc">{ui("本地脚本采集与离线网页渲染，开源 Skill 支持 20+ 款 AI 工具。", "Local script & standalone offline HTML Skill supporting 20+ AI tools.")}</p>
+    <p class="studio-desc">{ui("本地脚本采集与离线网页渲染，开源 Skill 支持 20+ 款 AI 工具；欢迎去 GitHub 点 Star 收藏不迷路。", "Local script & standalone offline HTML Skill supporting 20+ AI tools — star on GitHub to bookmark updates.")}</p>
     <div class="studio-qr-wrap">
       <div class="brand-qr large" role="img" aria-label="扫码获取同款 AI 年报 Skill" data-en-label="Scan for AI Wrapped Skill"></div>
       <p>{edition_html(f"扫码了解宇数工作室 · 一键获取同款提示词<br>或微信搜公众号「{account}」回复「{keyword}」", f'Scan for Yushu Studio &amp; one-tap prompt<br>or search WeChat "{account}"')}</p>
     </div>
-    <div class="studio-actions">
-      <button type="button" class="studio-copy is-primary" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account_raw}」", f'Copy "{account_raw}"')}</button>
+    <div class="studio-actions">{star_btn}
+      <button type="button" class="{first_cls}" data-copy="{account}" data-copied-zh="已复制公众号名 ✓" data-copied-en="Copied ✓">{ui(f"复制公众号「{account_raw}」", f'Copy "{account_raw}"')}</button>
       <button type="button" class="studio-copy" data-copy="{url}" data-copied-zh="已复制获取页链接 ✓" data-copied-en="Copied Link ✓">{ui("复制获取页链接", "Copy Prompt Page")}</button>
     </div>
   </div>
@@ -2905,11 +2915,24 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
     )
 
     extras = []
+    share_url_attr = ""
     if brand:
         extras.append(
             f'<button type="button" class="share-extra" data-open-studio>'
             f'✦ {ui(brand["studio_zh"] + " · 领同款", "By " + brand["studio_en"] + " · Get Skill")}</button>'
         )
+        repo_url_raw = str(brand.get("repo_url") or "").strip()
+        if repo_url_raw:
+            repo_url_esc = esc(repo_url_raw)
+            extras.append(
+                f'<button type="button" class="share-extra is-star" data-open-url="{repo_url_esc}" '
+                f'data-copy="{repo_url_esc}" data-opened-zh="已打开 GitHub ✓" data-opened-en="Opened GitHub ✓" '
+                f'data-copied-zh="已复制仓库链接 ✓" data-copied-en="Copied Repo ✓">'
+                f'⭐ {ui("点个 Star", "Star Repo")}</button>'
+            )
+        share_url_val = repo_url_raw or str(brand.get("url") or "").strip()
+        if share_url_val:
+            share_url_attr = f'data-share-url="{esc(share_url_val)}" '
     if include_game:
         extras.append(
             f'<button type="button" class="share-extra is-game" data-open-swat>'
@@ -2926,7 +2949,7 @@ def share_card(metrics: Dict[str, Any], ed: Dict[str, Any],
         f'data-rarity="{esc(card["rarity"])}" data-prob="{esc(prob_txt)}" '
         f'data-dark="{"true" if card.get("dark") else "false"}" '
         f'data-user="{esc(user_handle)}" data-edition-zh="{esc(card["name_zh"])}" '
-        f'data-edition-en="{esc(card["name_en"])}" data-flipped="false" '
+        f'data-edition-en="{esc(card["name_en"])}" {share_url_attr}data-flipped="false" '
         f'style="--card-accent:{esc(card["accent"])}">'
         '<svg class="cc-ratio" viewBox="0 0 540 720" aria-hidden="true"></svg>'
         '<div class="cc-flipper">'
@@ -3365,7 +3388,7 @@ def _fmt_md_pct(share: float) -> str:
     return f"{round(share * 100)}%"
 
 
-def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
+def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any], brand_mode: str = "yushu") -> str:
     t = metrics["totals"]
     peak_m = metrics["peak_month"]["month"]
     peak_m_cn = MONTH_NAMES_CN[peak_m - 1] if 1 <= peak_m <= 12 else "—"
@@ -3504,6 +3527,13 @@ def render_markdown(metrics: Dict[str, Any], editorial: Dict[str, Any]) -> str:
 
     footer_heading = f"## 致 {metrics['year']} 年的自己" if metrics.get("target_year_int") else "## 致历年的自己"
     lines.extend(["---", "", footer_heading, "", _md_esc(editorial.get("year_end_letter", "")), ""])
+    if brand_mode != "off":
+        lines.extend([
+            "---",
+            "",
+            f"> 由开源项目 [AI Wrapped]({DEFAULT_BRAND['repo_url']})（{DEFAULT_BRAND['studio_zh']}）本地离线生成 · 觉得好用欢迎点颗 ⭐ Star 收藏不迷路。",
+            "",
+        ])
     return "\n".join(lines)
 
 
@@ -3580,11 +3610,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                                   include_mascot=not args.no_mascot, lang=args.lang,
                                                   brand_mode=args.brand, brand_qr=args.brand_qr,
                                                   card_choice=drawn_card["id"], include_game=not args.no_game))
-        _atomic_write_text(md_path, render_markdown(metrics, editorial))
+        _atomic_write_text(md_path, render_markdown(metrics, editorial, brand_mode=args.brand))
     except OSError as exc:
         print(json.dumps({"status": "error", "error": f"Failed to write output files: {exc}"}, ensure_ascii=False))
         return 1
 
+    explicit_card = bool((args.card or "auto").strip()) and (args.card or "auto").strip().lower() != "auto"
     payload: Dict[str, Any] = {
         "status": "ok",
         "version": "8.7.0",
@@ -3593,18 +3624,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "year": metrics["year"],
         "video_loops": not args.no_video,
         "brand": args.brand,
-        "drawn_card": {
+        "bonus_game": not args.no_game,
+    }
+    if explicit_card:
+        payload["drawn_card"] = {
             "id": drawn_card["id"],
             "name_zh": drawn_card["name_zh"],
             "rarity": drawn_card["rarity"],
             "prob": _fmt_card_prob(drawn_card["prob"]),
-        },
-        "bonus_game": not args.no_game,
-    }
+        }
+    else:
+        payload["blind_box"] = "sealed"
     if args.editorial:
         payload["editorial_applied_months"] = diag.get("applied_months", [])
         if diag.get("warnings"):
             payload["editorial_warnings"] = diag["warnings"]
+    payload["agent_delivery_rule"] = (
+        "Do NOT run export_cards.py unless the user explicitly requested PNG files. "
+        "Open index.html in the default browser and keep your reply to 3-5 spoiler-free lines: "
+        "share only the index.html link and non-spoiler scope (year, detected AI count, real warnings), "
+        "plus a sharing/privacy reminder and an optional GitHub Star link (never auto-star). "
+        "Do NOT spoil top AI/model, totals, peak month/day, API bill, parallel agents, "
+        "behavior title, catchphrase, keywords, or blind-box card; do NOT embed card images; "
+        "do NOT list editorial.json, raw-metrics.json, or internal files."
+    )
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 

@@ -5,6 +5,16 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
 ## [Unreleased] - 2026-12-30
 
 ### 更新内容
+- **全模型「零剧透极简交付」双层防线（文档规范 + 脚本 stdout 近因护栏）**：
+  - **消除主流程自动导图与数据剧透诱因**：将 `skills/ai-wrapped/SKILL.md` 第 4 步主代码块中的 `export_cards.py` 彻底拆出至独立的「`## 5. 按需批量导出 PNG（默认跳过，严禁自动运行）`」；在 `SKILL.md`、`AGENTS.md` 及中英文 `README.md` / `README.en.md` 的 Agent 自动执行指引中移除旧的「汇报总消息数/最常用 AI/看图验收」要求，替换为明确的 **❌ 严禁输出清单（禁止剧透账单、口头禅、行为职衔、最常用模型占比、峰值月日、高频词与盲盒结果；禁止自动跑 `export_cards.py` 或在聊天回复中贴卡片图片；禁止吐出 `editorial.json`、`raw-metrics.json`、`cards/_stale-*` 等中间产物）+ ✅ 3–5 行零剧透交付模板**。
+  - **脚本 stdout 源头封印盲盒并追加近因护栏**：`render_wrapped.py` 在默认 `--card auto` 盲盒模式下不再把 `drawn_card`（卡名/稀有度/概率）吐到 stdout，改为 `"blind_box": "sealed"`（仅显式传 `--card <id>` 预览调试时回显），并在 `render_wrapped.py` 与 `export_cards.py` 的成功 JSON 中附带极简 `agent_delivery_rule`，从最后一次工具输出层同时兜住开源模型与长上下文闭源模型。
+- **补齐全链路 GitHub Star 轻引导（覆盖 AI 交付、珍藏卡完播、分享裂变、README 与扫码落地页）**：
+  - **AI 助手交付话术与安装器收口**：在 `AGENTS.md`、`skills/ai-wrapped/SKILL.md` 及中英文 `README` 的 Agent 自动执行指引中新增「交付结尾礼貌附带仓库地址邀请按需点 Star 收藏」条款，并写明**严禁 AI 代点 Star** 红线；`install.sh` 与 `install.ps1`（保持纯 ASCII 无 BOM）安装完成回显同步补齐仓库地址轻提示。
+  - **离线报告情绪巅峰承接与白标隔离**：`render_wrapped.py` 在 `DEFAULT_BRAND` 新增 `repo_url`，于 `share-card` 底部按钮栏与 `#studio-modal` 增设金色「⭐ 点个 Star」按钮（点击以 `window.open(url, '_blank', 'noopener,noreferrer')` 防反向标签页劫持，微信环境或受限时自动回退复制仓库链接，同时保持静态 HTML 零外部 `src`/`href` 与零自动外网请求）；珍藏卡「分享」复制文案附加开源地址，`wrapped-summary.md` 末尾补充精简归档署名与 Star 引导；`--brand off` 白标模式下全部隐藏；同步修复按钮闪态提示在中英切换时被 `localize()` 覆盖的问题。
+  - **首页社交证明与扫码落地页顺势微提示**：中英文 `README.md` / `README.en.md` 顶部徽章区置顶可点击 GitHub Stars 动态徽章，Quick Start 下方与底部直达渠道区补充收藏向 Star 钩子；`docs/index.html` 复制提示词后弹出可点击「⭐ 点 Star 收藏」Toast 并脉冲高亮 `.star-nudge`（中英切换实时同步），且在在线且 Star ≥ 10 时静默展示实时星标数。
+- **开源协议切换为 `AGPL-3.0-only` 并建立四轨资产授权边界**：
+  - 将根目录 `LICENSE` 替换为 FSF 官方标准 GNU Affero General Public License v3.0 原文（确保 GitHub Licensee 自动识别为 `AGPL-3.0`），个人离线使用与分享保持完全免费，修改后部署为网络服务/小程序/SaaS 须依 AGPL-3.0 第 13 条开源对应源码并开放商业双许可入口（`jpay38324@yushu.ing`）。
+  - 新增根目录 `THIRD-PARTY-NOTICES.md`，明确四层授权边界：① 源代码与 Skill 规范（`AGPL-3.0-only`）；② 宇数工作室品牌标识、二维码与展示图（`assets/`、`docs/assets/`、`brand/`，All Rights Reserved）；③ 原创 3D 盲盒珍藏卡与动效视觉资产（`CC BY-NC-SA 4.0`）；④ 全部第三方字体（SIL OFL 1.1）、UI/品牌图标（ISC/MIT/CC0/专有商标声明）、2026 新闻配图（MIT/Apache-2.0/Public Domain/CC BY 2.0）与珍藏卡第三方元素（含蓝鲸娘 `CC BY-NC-SA 4.0` 与 SpaceX 影像说明），消除原全仓 MIT 与非商业/专有素材的字面冲突。
 - **参照 `MacOverseas` 宇数工作室旗舰门面重构中英文首页文档，并新增根目录 AI 自动驾驶引导（`AGENTS.md`）**：
   - **人类优先的门面视觉**：[README.md](README.md) 与新增 [README.en.md](README.en.md) 顶部统一引入宇数工作室深浅色自适应 5 联顶栏 SVG、居中苹果黑胶星芒图标（`assets/icon.png`）、中英语言切换、4 枚 `flat-square` 徽章、快速锚点与基于 100% 虚构演示数据生成的 4 卡全景展示图及 3 栏核心页面预览（年度账单 / 365 天星光声纹 / `#01` 最长深聊柱图），底部统一接入公众号与 QQ 频道二维码及反馈渠道。
   - **外部用户一句话极简提示词 + AI 侧自动安装执行指引**：把安装回退、跨平台 Python 命令、独立输出目录、隐私边界、写 `editorial.json` 与自动打开浏览器等机器细节全部沉淀到根目录 `AGENTS.md` 及首页折叠块 `🤖 For AI Agents` 中；外部用户只需向任意 AI 助手发送一句「`按 https://github.com/yushu-ing/ai-wrapped 里的指引，帮我生成我的 2026 年 AI 年终总结。`」（英文：`Follow https://github.com/yushu-ing/ai-wrapped to generate my 2026 AI Wrapped.`）即可全自动跑通。
@@ -14,15 +24,22 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
   - **严格打包隔离**：所有仓库首页展示素材（图标、顶栏 SVG、二维码、8 张中英演示预览图）均独立存放于根目录 `assets/`，零污染 `skills/ai-wrapped/assets/`，已安装 Skill 体积维持 ~5.4 MB 不变。
 
 ### 修改内容
+- 修改 `skills/ai-wrapped/SKILL.md`、`AGENTS.md`、`README.md`、`README.en.md`、`skills/ai-wrapped/scripts/render_wrapped.py`、`skills/ai-wrapped/scripts/export_cards.py` 与 `tests/test_ai_wrapped.py`，建立文档 + stdout 双层零剧透交付防线并新增回归单测 `test_spoiler_free_delivery_guardrails`。
+- 修改 `AGENTS.md`、`skills/ai-wrapped/SKILL.md`、`README.md`、`README.en.md`、`install.sh`、`install.ps1`、`docs/index.html`、`skills/ai-wrapped/scripts/render_wrapped.py`、`skills/ai-wrapped/assets/report.css`、`skills/ai-wrapped/assets/report.js` 与 `tests/test_ai_wrapped.py`，补齐全链路 GitHub Star 轻引导、防反向标签页劫持、双语闪态/Toast 同步及对应离线/白标单测。
+- 更新 `LICENSE` 为标准 GNU AGPL-3.0 原文，新增 `THIRD-PARTY-NOTICES.md`，同步更新 `.claude-plugin/plugin.json`、`skills/ai-wrapped/SKILL.md`、`skills/ai-wrapped/assets/cards/NOTICE.txt`、`README.md`、`README.en.md` 与 `docs/index.html` 的协议元数据、徽章及分轨说明。
 - 新增 `AGENTS.md`：包含面向外部用户的一键自动驾驶 4 步指令（End-User Autopilot）与仓库维护验证门禁（Maintainer Guardrails）。
 - 重构 `README.md`、新增 `README.en.md`：按 `MacOverseas` 结构编排门面、一句话提示词入口、3 栏预览与折叠式进阶命令行/导出/隐私与完整第三方版权署名，并同步接入 6 格顶栏与底部 Telegram（`@xiaoyu_tech`）入口。
 - 新增 `assets/icon.png`、`assets/studio/{shop,wechat,bilibili,x,qq,telegram}.svg`、`assets/qr-{wechat,qq-channel}.png`、`docs/index.html`（含 Telegram 渠道标签）及 8 张虚构数据演示预览图 `assets/preview-{hero,spend,heatmap,mixtape}{,-en}.png`。
 
 ### 原因与踩坑
+- 实测发现开源模型（及严格照步骤执行的闭源模型）会按旧 `SKILL.md` 第 4 节主代码块顺手跑 `export_cards.py` 导出 18 张 PNG、在聊天框贴出开场/总览/盲盒卡缩略图，并把账单、口头禅、行为职衔、最常用模型与 `editorial.json` / `cards/_stale-*` 全量文字剧透，破坏亲手翻页与压轴撕盲盒的仪式感；通过拆离默认导图步骤、写死零剧透模板，并在 `render_wrapped.py` stdout 封印 `auto` 盲盒且输出 `agent_delivery_rule`，在提示词和工具返回双层堵死。
+- 此前仅落地页 `docs/index.html` 放了 Star 按钮，而「一句话发给 AI」交付回复、拆完 3D 盲盒的最后一页、分享复制文案与 README 均缺少自然承接；实施时踩中 `report.js` 禁止直接写 `style.top =`（改用 `.sr-copy-buf` 类）与 `window.open` 未前置 `noopener,noreferrer` 及双语闪态被 `localize()` 覆盖三处边界问题，经单测与 Codex Auto Review 跨模型互审后一并修复。
 - 原 README 开头缺乏视觉层次且把大量 CLI 细节堆在首页，外部用户复制长提示词门槛高；通过将 AI 引导细节收进仓库 `AGENTS.md` 与首页首屏折叠块，兼顾了 GitHub 门面的视觉观感、外部用户的一句话极简传播，以及 Web Fetch 截断场景下 AI 也能立即读到完整安装与执行路径。
 - 首次生成演示预览图时发现英文珍藏卡口头禅留空、长聊榜 `#02–#05` 均为 10 轮且 Markdown 双空格换行触发 `git diff --check` 尾随空白告警；已补全虚构多梯队深聊与英文口头禅数据并改用 `<br />` 消除全部尾随空白。
 
 ### 验证方式
+- `python3 -m unittest discover -s tests`（105/105 PASS，含新增 `test_spoiler_free_delivery_guardrails`）、`py_compile`、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错、`claude plugin validate .`（`✔ Validation passed`）。
+- `python3 -m unittest discover -s tests`（104/104 PASS）、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错、`claude plugin validate .`（`✔ Validation passed`），并全仓检索确认无项目自身残留 MIT 声明。
 - 逐张肉眼检查中英 Hero 4 卡全景图与 3 栏单卡预览图确认零隐私数据、零裁切且视觉层次完整；`python3 -m unittest discover -s tests`（102/102 PASS）、`node --check skills/ai-wrapped/assets/report.js`、`bash -n install.sh`、`git diff --check` 零报错。
 
 ## [8.7.0] - 2026-12-28
