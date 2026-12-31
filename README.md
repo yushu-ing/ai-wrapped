@@ -24,8 +24,7 @@
   <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
-**把你的本机与网页 AI 聊天记录，一键做成网易云风格离线年度报告**<br />
-<sub>100% 本地只读离线 · 默认隐私脱敏 · 16 款 3D 盲盒珍藏卡 · 中英一键切换</sub>
+**本机与网页 AI 聊天记录** · 100% 本地只读离线 · 默认隐私脱敏 · 16 款 3D 盲盒珍藏卡 · 中英一键切换
 
 <p>
   <a href="https://github.com/yushu-ing/ai-wrapped/stargazers"><img src="https://img.shields.io/github/stars/yushu-ing/ai-wrapped?style=flat-square&amp;logo=github&amp;label=Stars&amp;color=F59E0B" alt="GitHub Stars" /></a>

@@ -24,8 +24,7 @@
   <a href="README.md">简体中文</a> · <b>English</b>
 </p>
 
-**Turn your local &amp; web AI chat histories into an offline, NetEase-inspired Year-in-Review.**<br />
-<sub>100% local &amp; read-only · Auto secret/PII redaction · 16 3D blind-box cards · EN / ZH toggle</sub>
+**Local &amp; Web AI Chat Histories** · 100% Offline &amp; Read-Only · Auto PII Redaction · 16 3D Cards · EN / ZH
 
 <p>
   <a href="https://github.com/yushu-ing/ai-wrapped/stargazers"><img src="https://img.shields.io/github/stars/yushu-ing/ai-wrapped?style=flat-square&amp;logo=github&amp;label=Stars&amp;color=F59E0B" alt="GitHub Stars" /></a>

@@ -7,7 +7,7 @@ All notable changes to `ai-wrapped-skill` will be documented in this file.
 ### 更新内容
 - **中英文 README 首屏升级：2027 新年深浅色装饰 + 一句话提示词直接前置**：
   - 参照 `MacOverseas` 首屏主操作位置，将可直接点击 GitHub 原生复制按钮的「一句话发给 AI」提示词代码块直接提至 `README.md` 与 `README.en.md` 最前（徽章正下方、`preview-hero*.png` 之上），不加多余的模拟下载按钮；并在代码框正上方配一行极简引导语与下方单行可选补充项。
-  - 精简标题下方的开头简介文案至 2 行，移除原首屏图下方重复的「方式一」段落；将 `🤖 For AI Agents` 自动执行指引保持折叠紧随首屏之后（保障 AI Web Fetch 不被截断），将手动安装 Skill 命令（`npx skills add` / `/plugin install` / `install.sh` / `install.ps1`）整理为独立的 `## 手动安装 Skill` / `## Manual Skill Install` 章节并同步修正顶部 7 项单行锚点导航。
+  - 精简标题下方的开头简介文案至单行（去掉「一键做成网易云风格离线年度报告」并将要点合并为一行），移除原首屏图下方重复的「方式一」段落；将 `🤖 For AI Agents` 自动执行指引保持折叠紧随首屏之后（保障 AI Web Fetch 不被截断），将手动安装 Skill 命令（`npx skills add` / `/plugin install` / `install.sh` / `install.ps1`）整理为独立的 `## 手动安装 Skill` / `## Manual Skill Install` 章节并同步修正顶部 7 项单行锚点导航。
   - 新增深浅色自适应（`<svg id="dark">` + `:target`）2027 新年节日丝带胶囊 `assets/holiday-newyear-2027.svg` 与 `assets/holiday-newyear-2027-en.svg`（仅存放于仓库根目录 `assets/`，零污染 `skills/ai-wrapped/assets/`）。
 
 ### 修改内容
